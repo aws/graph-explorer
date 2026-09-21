@@ -76,6 +76,22 @@ describe("useGraphStyles icons", () => {
     ).toBe(true);
   });
 
+  it("draws a blank node with the default icon when the schema has no vertex types", () => {
+    const dbState = new DbState();
+    dbState.activeSchema.vertices = [];
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "blank", type: LABELS.MISSING_TYPE } },
+    ]);
+
+    expect(
+      backgroundImage(cy.getElementById("blank")).startsWith(
+        "data:image/svg+xml;utf8,",
+      ),
+    ).toBe(true);
+  });
+
   it("draws a blank node with the default vertex style", () => {
     const dbState = new DbState();
     dbState.vertexStyles.clear();
