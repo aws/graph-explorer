@@ -160,6 +160,34 @@ describe("computeLayout", () => {
     cy.destroy();
   });
 
+  test("D3 posts positions while it runs", async () => {
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    const { request } = createLayoutRequest(cy, {
+      layoutName: "D3",
+      overrides: {},
+      animate: true,
+      fixedNodeIds: NO_FIXED_NODES,
+    });
+    const onProgress = vi.fn<(positions: Float64Array) => void>();
+
+    const result = await computeLayout(request, onProgress);
+
+    expect({
+      progressed: onProgress.mock.calls.length > 0,
+      frameLengths: [
+        ...new Set(
+          onProgress.mock.calls.map(([positions]) => positions.length),
+        ),
+      ],
+      resultLength: result.length,
+    }).toStrictEqual({
+      progressed: true,
+      frameLengths: [80],
+      resultLength: 80,
+    });
+    cy.destroy();
+  });
+
   test("D3 rejects with the reason when its signal aborts while it runs", async () => {
     const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
     const controller = new AbortController();
@@ -173,6 +201,26 @@ describe("computeLayout", () => {
     controller.abort(reason);
 
     await expect(result).rejects.toBe(reason);
+    cy.destroy();
+  });
+
+  test("D3 stops posting positions once its signal aborts", async () => {
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    const { request } = createLayoutRequest(cy, {
+      layoutName: "D3",
+      overrides: {},
+      animate: true,
+      fixedNodeIds: NO_FIXED_NODES,
+    });
+    const controller = new AbortController();
+    // Aborts after the tick returns, as a stop from the user would.
+    const onProgress = vi.fn(() => queueMicrotask(() => controller.abort()));
+
+    const result = computeLayout(request, onProgress, controller.signal);
+    await result.catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    expect(onProgress).toHaveBeenCalledOnce();
     cy.destroy();
   });
 });

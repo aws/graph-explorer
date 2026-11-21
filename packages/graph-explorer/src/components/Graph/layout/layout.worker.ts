@@ -11,7 +11,9 @@ const computeModule = import("./computeLayout");
 async function runCommand({ runId, request }: LayoutWorkerCommand) {
   try {
     const { computeLayout } = await computeModule;
-    const positions = await computeLayout(request, () => {});
+    const positions = await computeLayout(request, progress =>
+      post({ type: "progress", runId, positions: progress }, [progress.buffer]),
+    );
     post({ type: "done", runId, positions }, [positions.buffer]);
   } catch (error) {
     post(

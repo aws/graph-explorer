@@ -8,6 +8,8 @@ import {
   vi,
 } from "vite-plus/test";
 
+import { createLayoutTestCytoscape } from "@/utils/testing/layoutTesting";
+
 import type { LayoutWorkerCommand, LayoutWorkerEvent } from "./layoutProtocol";
 
 import { createLayoutRequest } from "./layoutRequest";
@@ -37,6 +39,31 @@ afterEach(() => {
 });
 
 describe("layout worker", () => {
+  test("posts D3 progress for the run before its result", async () => {
+    const scope = new FakeWorkerScope();
+    vi.stubGlobal("self", scope);
+    await import("./layout.worker");
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    const { request } = createLayoutRequest(cy, {
+      layoutName: "D3",
+      overrides: {},
+      animate: true,
+      fixedNodeIds: new Set(),
+    });
+    const command: LayoutWorkerCommand = { type: "run", runId: 7, request };
+
+    scope.dispatchEvent(new MessageEvent("message", { data: command }));
+    await vi.waitFor(() => expect(scope.posted.at(-1)?.type).toBe("done"), {
+      timeout: 10_000,
+    });
+
+    expect({
+      types: [...new Set(scope.posted.map(event => event.type))],
+      runIds: [...new Set(scope.posted.map(event => event.runId))],
+    }).toStrictEqual({ types: ["progress", "done"], runIds: [7] });
+    cy.destroy();
+  });
+
   test.each([
     {
       name: "a call stack overflow",

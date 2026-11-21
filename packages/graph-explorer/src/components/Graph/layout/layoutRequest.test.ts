@@ -49,6 +49,7 @@ describe("createLayoutRequest", () => {
     expect(request).toStrictEqual({
       layoutName: "DAGRE_TB",
       overrides: {},
+      streamProgress: false,
       viewport: { width: 800, height: 600 },
       center: null,
       nodeIds: ["a", "b", "c"],
@@ -241,4 +242,25 @@ describe("createLayoutRequest", () => {
     );
     cy.destroy();
   });
+
+  test.each([
+    ["D3", true, true],
+    ["D3", false, false],
+    ["F_COSE", true, false],
+  ] as const)(
+    "streams progress only for an animated D3 run (%s, animate %s)",
+    (layoutName, animate, streamProgress) => {
+      const cy = createThreeNodeCytoscape();
+
+      const { request } = createLayoutRequest(cy, {
+        layoutName,
+        overrides: {},
+        animate,
+        fixedNodeIds: NO_FIXED_NODES,
+      });
+
+      expect(request.streamProgress).toBe(streamProgress);
+      cy.destroy();
+    },
+  );
 });
