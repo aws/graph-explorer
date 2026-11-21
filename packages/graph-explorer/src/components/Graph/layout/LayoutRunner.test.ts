@@ -354,9 +354,13 @@ describe("LayoutRunner", () => {
     await fallback.load();
     await run;
 
-    expect(positionsById(cy)).toStrictEqual(
-      new Map(ids.map((id, i) => [id, expected[i]])),
-    );
+    expect({
+      positions: positionsById(cy),
+      placedNodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({
+      positions: new Map(ids.map((id, i) => [id, expected[i]])),
+      placedNodeIds: new Set(ids),
+    });
   });
 
   test("drops the main-thread fallback when a newer run replaces it", async () => {
@@ -469,6 +473,120 @@ describe("LayoutRunner", () => {
     await run;
 
     expect(nodePositions(cy)).toStrictEqual(expected.with(1, dropped));
+  });
+
+  test("records the layout and nodes it placed only when a run applies", async () => {
+    const { cy, runner, transports } = setup();
+    const originalIds = new Set(
+      Array.from({ length: 40 }, (_, i) => String(1000 + i)),
+    );
+    const before = {
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    };
+
+    const applied = runner.run(runOptions());
+    finish(only(transports), targetPositions(cy));
+    await applied;
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    const superseded = runner.run(runOptions({ layoutName: "KLAY_LR" }));
+    const failed = runner.run(runOptions({ layoutName: "KLAY_LR" }));
+    const transport = transports[1];
+    transport.handlers.onEvent({
+      type: "error",
+      runId: lastCommand(transport).runId,
+      kind: "failed",
+      message: "boom",
+    });
+    await Promise.allSettled([superseded, failed]);
+
+    expect({
+      before,
+      after: {
+        layoutName: runner.placedLayoutName,
+        nodeIds: new Set(runner.placedNodeIds),
+      },
+    }).toStrictEqual({
+      before: { layoutName: null, nodeIds: new Set() },
+      after: { layoutName: "DAGRE_TB", nodeIds: originalIds },
+    });
+  });
+
+  test("forgets what it placed once another layout moves nodes and is superseded", async () => {
+    const { cy, runner, transports } = setup();
+    const placed = targetPositions(cy);
+    const klay = placed.map(value => value * 3);
+
+    const applied = runner.run(runOptions());
+    const transport = only(transports);
+    finish(transport, placed);
+    await applied;
+    const interrupted = runner.run(
+      runOptions({ layoutName: "KLAY_LR", animate: true }),
+    );
+    finish(transport, klay);
+    await vi.waitFor(() => {
+      const { x } = cy.nodes()[1].position();
+      expect(x).toBeGreaterThan(100);
+      expect(x).toBeLessThan(300);
+    });
+    void runner.run(runOptions());
+    await interrupted.catch(() => {});
+
+    expect({
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+  });
+
+  test("forgets what it placed once a run of the same layout that doesn't hold them moves nodes and is superseded", async () => {
+    const { cy, runner, transports } = setup();
+    const placed = targetPositions(cy);
+    const rerun = placed.map(value => value * 3);
+
+    const applied = runner.run(runOptions());
+    const transport = only(transports);
+    finish(transport, placed);
+    await applied;
+    const interrupted = runner.run(runOptions({ animate: true }));
+    finish(transport, rerun);
+    await vi.waitFor(() => {
+      const { x } = cy.nodes()[1].position();
+      expect(x).toBeGreaterThan(100);
+      expect(x).toBeLessThan(300);
+    });
+    void runner.run(runOptions());
+    await interrupted.catch(() => {});
+
+    expect({
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+  });
+
+  test("keeps what it placed when a run that holds those nodes is superseded", async () => {
+    const { cy, runner, transports } = setup();
+    const placed = targetPositions(cy);
+    const originalIds = new Set(
+      Array.from({ length: 40 }, (_, i) => String(1000 + i)),
+    );
+
+    const applied = runner.run(runOptions());
+    const transport = only(transports);
+    finish(transport, placed);
+    await applied;
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    const interrupted = runner.run(
+      runOptions({ animate: true, fixedNodeIds: runner.placedNodeIds }),
+    );
+    finish(transport, targetPositions(cy));
+    void runner.run(runOptions());
+    await interrupted.catch(() => {});
+
+    expect({
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({ layoutName: "DAGRE_TB", nodeIds: originalIds });
   });
 
   test("computes on the main thread when the worker fails", async () => {

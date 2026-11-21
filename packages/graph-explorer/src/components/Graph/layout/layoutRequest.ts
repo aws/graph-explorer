@@ -10,6 +10,9 @@ import { LayoutError } from "./LayoutError";
 /** Layout options a caller layers over a layout's defaults. Data only. */
 export type LayoutOverrides = Partial<cytoscape.LayoutOptions>;
 
+/** Layout options by layout name, merged over the built-in options for that layout. */
+export type LayoutsConfig = { [layoutName: string]: LayoutOverrides };
+
 /** A point in model coordinates. */
 export type LayoutPoint = { x: number; y: number };
 

@@ -1,360 +1,593 @@
 // @vitest-environment happy-dom
-import cytoscape from "cytoscape";
-import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
+import type cytoscape from "cytoscape";
+
+import { toast } from "sonner";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { LayoutName } from "@/core/graphLayout";
 
 import { renderHookWithState } from "@/utils/testing";
+import {
+  createFakeLayoutTransport,
+  createLayoutTestCytoscape,
+  type FakeLayoutTransport,
+  lastCommand,
+} from "@/utils/testing/layoutTesting";
 
 import type { ExpandBehavior } from "../Graph.model";
-import type { LayoutsConfig } from "../helpers/layout";
 
 import { REVEAL_PADDING } from "../expand/camera";
+import { LayoutError } from "../layout/LayoutError";
+import { LayoutRunner } from "../layout/LayoutRunner";
 import useUpdateLayout from "./useRunLayout";
 
-type Point = { x: number; y: number };
+const graphs: cytoscape.Core[] = [];
 
-function reduceMotion(reduce: boolean) {
-  vi.spyOn(window, "matchMedia").mockImplementation(query => ({
-    matches: reduce,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }));
-}
+afterEach(() => {
+  graphs.splice(0).forEach(cy => cy.destroy());
+});
 
-function edge(source: string, target: string) {
-  return {
-    group: "edges" as const,
-    data: { id: `${source}->${target}`, source, target },
-  };
-}
-
-function node(id: string, at: Point = { x: 0, y: 0 }) {
-  return { group: "nodes" as const, data: { id }, position: at };
-}
-
-/** A headless canvas of 40 by 40 nodes on an 800 by 600 screen, with reduced motion. */
-function canvas(nodeIds: string[], edges: [string, string][]) {
-  reduceMotion(true);
-  const cy = cytoscape({
-    headless: true,
-    styleEnabled: true,
-    layout: { name: "preset", fit: false },
-    style: [{ selector: "node", style: { width: 40, height: 40 } }],
-    elements: [
-      ...nodeIds.map((id, i) => node(id, { x: i * 100, y: 0 })),
-      ...edges.map(([s, t]) => edge(s, t)),
-    ],
+function setup({
+  onLayoutError,
+  useAnimation = false,
+  initialLayout = "DAGRE_TB",
+}: {
+  onLayoutError?: (error: LayoutError) => void;
+  useAnimation?: boolean;
+  initialLayout?: LayoutName;
+} = {}) {
+  const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+  graphs.push(cy);
+  const { createTransport, transports } = createFakeLayoutTransport();
+  const runner = new LayoutRunner({
+    cy,
+    createTransport,
+    onPhaseChange: () => {},
   });
-  onTestFinished(() => cy.destroy());
-  vi.spyOn(cy, "width").mockReturnValue(800);
-  vi.spyOn(cy, "height").mockReturnValue(600);
-  return cy;
-}
-
-/** Runs the layout hook on `cy`; `update` reruns it the way a graph change does, `changeLayout` as a new Layout does. */
-function renderLayout(
-  cy: cytoscape.Core,
-  expandBehavior?: ExpandBehavior,
-  {
-    initialLayout = "CONCENTRIC",
-    useAnimation = false,
-    additionalLayoutsConfig = {},
-  }: {
-    initialLayout?: LayoutName;
-    useAnimation?: boolean;
-    additionalLayoutsConfig?: LayoutsConfig;
-  } = {},
-) {
+  const onLayoutUpdated = vi.fn();
   let version = 1;
   let layout = initialLayout;
   const { rerender } = renderHookWithState(() =>
     useUpdateLayout({
       cy,
+      runner,
       layout,
+      additionalLayoutsConfig: {},
       useAnimation,
-      additionalLayoutsConfig,
+      onLayoutUpdated,
+      onLayoutError,
       graphStructureVersion: version,
-      mounted: true,
-      expandBehavior,
     }),
   );
-  return {
-    update() {
-      version += 1;
-      rerender();
-    },
-    changeLayout(next: LayoutName) {
-      layout = next;
-      rerender();
-    },
-  };
+  function changeGraph() {
+    version += 1;
+    rerender();
+  }
+  function changeLayout(next: LayoutName) {
+    layout = next;
+    rerender();
+  }
+  return { cy, runner, transports, onLayoutUpdated, changeGraph, changeLayout };
 }
 
-function ringed(cy: cytoscape.Core) {
-  return cy
-    .nodes()
-    .filter(n => Number(n.style("underlay-opacity")) === 0.5)
-    .map(n => n.id())
-    .toSorted();
+function transport(transports: FakeLayoutTransport[]): FakeLayoutTransport {
+  const last = transports.at(-1);
+  if (!last) {
+    throw new Error("No transport was created.");
+  }
+  return last;
 }
 
-function expandBehavior(highlight = true): ExpandBehavior {
-  return { knownNodeIds: new Set(), highlight };
+function respond(
+  transports: FakeLayoutTransport[],
+  event:
+    | { type: "done"; positions: Float64Array<ArrayBuffer> }
+    | { type: "error"; kind: "failed"; message: string },
+) {
+  const fake = transport(transports);
+  fake.handlers.onEvent({ ...event, runId: lastCommand(fake).runId });
 }
 
-/** Adds `f1` and `f2` to the expanded node `a`, and links `f1` to `b`. */
-function expandA(cy: cytoscape.Core) {
-  cy.add([
-    node("f1"),
-    node("f2"),
-    edge("a", "f1"),
-    edge("a", "f2"),
-    edge("b", "f1"),
-  ]);
+function settle() {
+  return new Promise(resolve => setTimeout(resolve, 0));
 }
 
 describe("useUpdateLayout", () => {
-  test("rings the nodes an expand adds and the old nodes that gained an edge, but not the expanded node", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy, expandBehavior());
+  test("runs the layout when the graph changes", () => {
+    const { transports } = setup();
 
-    expandA(cy);
-    update();
-
-    expect(ringed(cy)).toStrictEqual(["b", "f1", "f2"]);
+    const fake = transport(transports);
+    expect({
+      commands: fake.commands.length,
+      locked: lastCommand(fake).request.locked,
+    }).toStrictEqual({ commands: 1, locked: new Uint8Array(40) });
   });
 
-  test("rings nothing when a filter shows known nodes again", () => {
-    const cy = canvas(
-      ["a", "b", "c"],
-      [
-        ["a", "b"],
-        ["a", "c"],
-      ],
-    );
-    const { update } = renderLayout(cy, expandBehavior());
+  test("holds the previous nodes in place when nodes are added", async () => {
+    const { cy, transports, changeGraph } = setup();
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await settle();
 
-    cy.getElementById("c").remove();
-    update();
-    cy.add([node("c"), edge("a", "c")]);
-    update();
+    cy.add([
+      { group: "nodes", data: { id: "new-1" } },
+      { group: "nodes", data: { id: "new-2" } },
+    ]);
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0, 0]),
+    );
+  });
+
+  test("re-arranges every node when nodes are added under an animated DAGRE_TB", async () => {
+    const { cy, transports, onLayoutUpdated, changeGraph } = setup({
+      useAnimation: true,
+    });
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await vi.waitFor(() => expect(onLayoutUpdated).toHaveBeenCalled());
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array(41),
+    );
+  });
+
+  test("holds the previous nodes when nodes are added under an animated F_COSE", async () => {
+    const { cy, transports, onLayoutUpdated, changeGraph } = setup({
+      useAnimation: true,
+      initialLayout: "F_COSE",
+    });
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await vi.waitFor(() => expect(onLayoutUpdated).toHaveBeenCalled());
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0]),
+    );
+  });
+
+  test("holds only placed nodes when a run is superseded", async () => {
+    const { cy, transports, changeGraph } = setup();
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await settle();
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+    cy.add({ group: "nodes", data: { id: "new-2" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0, 0]),
+    );
+  });
+
+  test("holds no nodes when the graph changes before a new layout applies", async () => {
+    const { cy, transports, changeGraph, changeLayout } = setup();
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await settle();
+
+    changeLayout("KLAY_LR");
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    const { layoutName, locked } = lastCommand(transport(transports)).request;
+    expect({ layoutName, locked }).toStrictEqual({
+      layoutName: "KLAY_LR",
+      locked: new Uint8Array(41),
+    });
+  });
+
+  test("holds no nodes when the graph changes after another layout moved them", async () => {
+    const { cy, transports, onLayoutUpdated, changeGraph, changeLayout } =
+      setup({ useAnimation: true, initialLayout: "F_COSE" });
+    const count = cy.nodes().length;
+    const klay = new Float64Array(2 * count);
+    for (let i = 0; i < count; i++) {
+      klay[2 * i] = i * 100;
+      klay[2 * i + 1] = i * 50;
+    }
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * count),
+    });
+    await vi.waitFor(() => expect(onLayoutUpdated).toHaveBeenCalled());
+
+    changeLayout("KLAY_LR");
+    respond(transports, { type: "done", positions: klay });
+    await vi.waitFor(() => {
+      const { x } = cy.nodes()[1].position();
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(100);
+    });
+    changeLayout("F_COSE");
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    const { layoutName, locked } = lastCommand(transport(transports)).request;
+    expect({ layoutName, locked }).toStrictEqual({
+      layoutName: "F_COSE",
+      locked: new Uint8Array(41),
+    });
+  });
+
+  test("holds the nodes a direct run placed when the graph changes", async () => {
+    const { cy, runner, transports, changeGraph } = setup();
+    const rerun = runner.run({
+      layoutName: "DAGRE_TB",
+      overrides: {},
+      animate: false,
+      fixedNodeIds: new Set(),
+    });
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await rerun;
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0]),
+    );
+  });
+
+  test("reports an update only after the result applies", async () => {
+    const onLayoutError = vi.fn();
+    const { cy, transports, onLayoutUpdated, changeGraph } = setup({
+      onLayoutError,
+    });
+
+    changeGraph();
+    await settle();
+    const callsBeforeResult = onLayoutUpdated.mock.calls.length;
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await settle();
+
+    expect({
+      callsBeforeResult,
+      calls: onLayoutUpdated.mock.calls,
+      errors: onLayoutError.mock.calls,
+    }).toStrictEqual({
+      callsBeforeResult: 0,
+      calls: [[cy, "DAGRE_TB"]],
+      errors: [],
+    });
+  });
+
+  test("sends failures to onLayoutError", async () => {
+    const onLayoutError = vi.fn();
+    const { transports } = setup({ onLayoutError });
+
+    respond(transports, { type: "error", kind: "failed", message: "boom" });
+    await settle();
+
+    expect(onLayoutError.mock.calls).toStrictEqual([[new LayoutError("boom")]]);
+  });
+
+  test("shows a toast when no error handler is given", async () => {
+    const { transports } = setup();
+
+    respond(transports, { type: "error", kind: "failed", message: "boom" });
+    await settle();
+
+    expect(vi.mocked(toast.error).mock.calls).toStrictEqual([
+      [
+        "Layout failed",
+        {
+          id: "layout-failed",
+          description:
+            "Graph Explorer couldn't arrange the graph. Reload the page and try again.",
+        },
+      ],
+    ]);
+  });
+});
+
+type Point = { x: number; y: number };
+
+describe("useUpdateLayout expand", () => {
+  function setupExpand({
+    highlight = true,
+    expandBehavior = true,
+    useAnimation = false,
+  }: {
+    highlight?: boolean;
+    expandBehavior?: boolean;
+    useAnimation?: boolean;
+  } = {}) {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      query => ({ matches: true, media: query }) as unknown as MediaQueryList,
+    );
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    graphs.push(cy);
+    const { createTransport, transports } = createFakeLayoutTransport();
+    const runner = new LayoutRunner({
+      cy,
+      createTransport,
+      onPhaseChange: () => {},
+    });
+    const behavior: ExpandBehavior = { knownNodeIds: new Set(), highlight };
+    let version = 1;
+    let layout: LayoutName = "DAGRE_TB";
+    const { rerender } = renderHookWithState(() =>
+      useUpdateLayout({
+        cy,
+        runner,
+        layout,
+        additionalLayoutsConfig: {},
+        useAnimation,
+        graphStructureVersion: version,
+        expandBehavior: expandBehavior ? behavior : undefined,
+      }),
+    );
+    function changeGraph() {
+      version += 1;
+      rerender();
+    }
+    function changeLayout(next: LayoutName) {
+      layout = next;
+      rerender();
+    }
+    /** Answers the latest run, moving the `at` nodes and leaving the rest where the request found them. */
+    function respondRun(at: Record<string, Point> = {}) {
+      const { request } = lastCommand(transport(transports));
+      const positions = request.positions.slice();
+      request.nodeIds.forEach((id, i) => {
+        const point = at[id];
+        if (point) {
+          positions[2 * i] = point.x;
+          positions[2 * i + 1] = point.y;
+        }
+      });
+      respond(transports, { type: "done", positions });
+    }
+    async function finishRun(at?: Record<string, Point>) {
+      respondRun(at);
+      await settle();
+    }
+    return {
+      cy,
+      transports,
+      behavior,
+      changeGraph,
+      changeLayout,
+      respondRun,
+      finishRun,
+    };
+  }
+
+  /** Adds `f1` and `f2` to the expanded node `1000`, and links `f1` to `1001`. */
+  function expand(cy: cytoscape.Core) {
+    cy.add([
+      { group: "nodes", data: { id: "f1" } },
+      { group: "nodes", data: { id: "f2" } },
+      { group: "edges", data: { id: "x1", source: "1000", target: "f1" } },
+      { group: "edges", data: { id: "x2", source: "1000", target: "f2" } },
+      { group: "edges", data: { id: "x3", source: "1001", target: "f1" } },
+    ]);
+  }
+
+  function ringed(cy: cytoscape.Core) {
+    return cy
+      .nodes()
+      .filter(n => Number(n.style("underlay-opacity")) === 0.5)
+      .map(n => n.id())
+      .toSorted();
+  }
+
+  function onScreen(cy: cytoscape.Core, ids: string[]) {
+    return ids.every(id => {
+      const p = cy.getElementById(id).renderedPosition();
+      return (
+        p.x >= REVEAL_PADDING &&
+        p.x <= cy.width() - REVEAL_PADDING &&
+        p.y >= REVEAL_PADDING &&
+        p.y <= cy.height() - REVEAL_PADDING
+      );
+    });
+  }
+
+  function camera(cy: cytoscape.Core) {
+    return { zoom: cy.zoom(), pan: { ...cy.pan() } };
+  }
+
+  test("rings the nodes an expand adds and links once the layout places them, but not the expanded node", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+
+    expand(cy);
+    changeGraph();
+    const beforeResult = ringed(cy);
+    await finishRun();
+
+    expect({ beforeResult, afterResult: ringed(cy) }).toStrictEqual({
+      beforeResult: [],
+      afterResult: ["1001", "f1", "f2"],
+    });
+  });
+
+  test("rings nothing when a filter shows known nodes again", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+
+    const removed = cy.getElementById("1039").remove();
+    changeGraph();
+    await finishRun();
+    cy.add(removed);
+    changeGraph();
+    await finishRun();
 
     expect(ringed(cy)).toStrictEqual([]);
   });
 
-  test("rings nothing when highlight is off", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy, expandBehavior(false));
+  test("rings nothing when highlight is off", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand({ highlight: false });
+    await finishRun();
 
-    expandA(cy);
-    update();
+    expand(cy);
+    changeGraph();
+    await finishRun();
+
+    expect(ringed(cy)).toStrictEqual([]);
+  });
+
+  test("rings nothing when the layout fails", async () => {
+    const { cy, transports, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+    vi.spyOn(toast, "error").mockImplementation(() => "");
+
+    expand(cy);
+    changeGraph();
+    respond(transports, { type: "error", kind: "failed", message: "boom" });
+    await settle();
 
     expect(ringed(cy)).toStrictEqual([]);
   });
 
   test("remembers every node it has shown", () => {
-    const cy = canvas(["a", "b", "c"], [["a", "b"]]);
-    const behavior = expandBehavior();
+    const { cy, behavior } = setupExpand();
 
-    renderLayout(cy, behavior);
-
-    expect(behavior.knownNodeIds).toStrictEqual(new Set(["a", "b", "c"]));
+    expect(behavior.knownNodeIds).toStrictEqual(
+      new Set(cy.nodes().map(n => n.id())),
+    );
   });
 
-  test("brings what an expand adds on screen without zooming in", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy, expandBehavior());
+  test("starts an expand's new nodes on the expanded node", async () => {
+    const { cy, transports, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+
+    expand(cy);
+    changeGraph();
+
+    const { request } = lastCommand(transport(transports));
+    const sent = (id: string) => {
+      const i = request.nodeIds.indexOf(id);
+      return { x: request.positions[2 * i], y: request.positions[2 * i + 1] };
+    };
+    const anchor = cy.getElementById("1000").position();
+    expect({ f1: sent("f1"), f2: sent("f2") }).toStrictEqual({
+      f1: anchor,
+      f2: anchor,
+    });
+  });
+
+  test("brings what an expand adds and links on screen without zooming in", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
     cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
 
-    expandA(cy);
-    update();
+    expand(cy);
+    changeGraph();
+    await finishRun({ f1: { x: 300, y: 900 }, f2: { x: 400, y: 900 } });
 
-    const inside = ["a", "f1", "f2"].every(id => {
-      const p = cy.getElementById(id).renderedPosition();
-      return (
-        p.x >= REVEAL_PADDING &&
-        p.x <= 800 - REVEAL_PADDING &&
-        p.y >= REVEAL_PADDING &&
-        p.y <= 600 - REVEAL_PADDING
-      );
-    });
-    expect(inside).toBe(true);
-    expect(cy.zoom()).toBeLessThanOrEqual(1);
+    expect({
+      onScreen: onScreen(cy, ["1000", "1001", "f1", "f2"]),
+      zoomedIn: cy.zoom() > 1,
+    }).toStrictEqual({ onScreen: true, zoomedIn: false });
   });
 
-  test("brings an old node an expand links on screen", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    cy.getElementById("b").position({ x: 1500, y: 0 });
-    const { update } = renderLayout(cy, expandBehavior(), {
-      initialLayout: "DAGRE_TB",
-      additionalLayoutsConfig: {
-        DAGRE_TB: {
-          name: "preset",
-          positions: {
-            a: { x: 0, y: 0 },
-            b: { x: 1500, y: 0 },
-            f1: { x: 0, y: 100 },
-            f2: { x: 100, y: 100 },
-          },
-        },
-      },
-    });
-    cy.viewport({ zoom: 1, pan: { x: 400, y: 300 } });
-
-    expandA(cy);
-    update();
-
-    const b = cy.getElementById("b").renderedPosition();
-    expect(b.x).toBeLessThanOrEqual(800 - REVEAL_PADDING);
-    expect(b.x).toBeGreaterThanOrEqual(REVEAL_PADDING);
-  });
-
-  test("moves the camera as an expand's layout starts, to where its nodes will land", async () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const positions = {
-      a: { x: 0, y: 0 },
-      b: { x: 100, y: 0 },
-      f1: { x: 3000, y: 3000 },
-      f2: { x: 3100, y: 3000 },
-    };
-    const { update } = renderLayout(cy, expandBehavior(), {
-      initialLayout: "DAGRE_TB",
+  test("moves the camera as an expand's result starts to apply, to where its nodes will land", async () => {
+    const { cy, changeGraph, finishRun, respondRun } = setupExpand({
       useAnimation: true,
-      additionalLayoutsConfig: {
-        DAGRE_TB: {
-          name: "preset",
-          animationDuration: 1000,
-          positions,
-        },
-      },
     });
-    await vi.advanceTimersByTimeAsync(2000);
+    await finishRun();
     cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
 
-    expandA(cy);
-    update();
-    const atStart = { zoom: cy.zoom(), pan: { ...cy.pan() } };
-    await vi.advanceTimersByTimeAsync(2000);
+    expand(cy);
+    changeGraph();
+    const landing = { f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } };
+    respondRun(landing);
 
-    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual(atStart);
-    const inside = ["f1", "f2"].every(id => {
-      const p = cy.getElementById(id).renderedPosition();
+    const { zoom, pan } = camera(cy);
+    const landsOnScreen = Object.values(landing).every(p => {
+      const x = p.x * zoom + pan.x;
+      const y = p.y * zoom + pan.y;
       return (
-        p.x >= REVEAL_PADDING &&
-        p.x <= 800 - REVEAL_PADDING &&
-        p.y >= REVEAL_PADDING &&
-        p.y <= 600 - REVEAL_PADDING
+        x >= REVEAL_PADDING &&
+        x <= cy.width() - REVEAL_PADDING &&
+        y >= REVEAL_PADDING &&
+        y <= cy.height() - REVEAL_PADDING
       );
     });
-    expect(inside).toBe(true);
+    expect(landsOnScreen).toBe(true);
   });
 
-  test("starts an expand's new nodes on the expanded node", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy, expandBehavior(), {
-      useAnimation: true,
-      additionalLayoutsConfig: {
-        CONCENTRIC: { name: "preset", animationDuration: 1000 },
-      },
-    });
+  test("keeps the camera still when what an expand adds is on screen", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+    cy.viewport({ zoom: 0.05, pan: { x: 600, y: 400 } });
 
-    expandA(cy);
-    update();
+    expand(cy);
+    changeGraph();
+    await finishRun();
 
-    const a = cy.getElementById("a").position();
-    expect(cy.getElementById("f1").position()).toStrictEqual(a);
-    expect(cy.getElementById("f2").position()).toStrictEqual(a);
+    expect(camera(cy)).toStrictEqual({ zoom: 0.05, pan: { x: 600, y: 400 } });
   });
 
-  test("keeps the camera still when what an expand adds is on screen", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy, expandBehavior());
-    cy.viewport({ zoom: 0.05, pan: { x: 400, y: 300 } });
-
-    expandA(cy);
-    update();
-
-    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual({
-      zoom: 0.05,
-      pan: { x: 400, y: 300 },
-    });
-  });
-
-  test("keeps the camera still when a filter shows known nodes again", () => {
-    const cy = canvas(
-      ["a", "b", "c"],
-      [
-        ["a", "b"],
-        ["a", "c"],
-      ],
-    );
-    const { update } = renderLayout(cy, expandBehavior());
-    cy.getElementById("c").remove();
-    update();
+  test("keeps the camera still when a filter shows known nodes again", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+    const removed = cy.getElementById("1039").remove();
+    changeGraph();
+    await finishRun();
     cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
 
-    cy.add([node("c"), edge("a", "c")]);
-    update();
+    cy.add(removed);
+    changeGraph();
+    await finishRun();
 
-    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual({
-      zoom: 1,
-      pan: { x: -5000, y: -5000 },
-    });
+    expect(camera(cy)).toStrictEqual({ zoom: 1, pan: { x: -5000, y: -5000 } });
   });
 
-  test("fits the whole graph after an expand without expand behavior", () => {
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update } = renderLayout(cy);
-    cy.viewport({ zoom: 0.05, pan: { x: 400, y: 300 } });
+  test("fits the whole graph after an expand without expand behavior", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand({
+      expandBehavior: false,
+    });
+    await finishRun();
+    cy.viewport({ zoom: 0.05, pan: { x: 600, y: 400 } });
 
-    expandA(cy);
-    update();
+    expand(cy);
+    changeGraph();
+    await finishRun();
 
     expect(cy.zoom()).not.toBe(0.05);
   });
 
-  test("keeps the fit when the layout changes before an expand's layout ends", async () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update, changeLayout } = renderLayout(cy, expandBehavior(), {
-      initialLayout: "DAGRE_TB",
-      useAnimation: true,
-      additionalLayoutsConfig: {
-        DAGRE_TB: {
-          name: "preset",
-          animationDuration: 1000,
-          positions: { f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } },
-        },
-        CONCENTRIC: { name: "preset", animationDuration: 100 },
-      },
-    });
-    await vi.advanceTimersByTimeAsync(2000);
+  test("fits the graph, with no reveal, when the layout changes before an expand's result applies", async () => {
+    const { cy, changeGraph, changeLayout, finishRun } = setupExpand();
+    await finishRun();
     cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
 
-    expandA(cy);
-    update();
+    expand(cy);
+    changeGraph();
     changeLayout("CONCENTRIC");
-    await vi.advanceTimersByTimeAsync(300);
-    const fit = { zoom: cy.zoom(), pan: { ...cy.pan() } };
-    await vi.advanceTimersByTimeAsync(2000);
+    await finishRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+    const afterFit = camera(cy);
+    cy.fit(undefined, 50);
 
-    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual(fit);
+    expect(afterFit).toStrictEqual(camera(cy));
   });
 });

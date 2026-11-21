@@ -17,9 +17,6 @@ export const REVEAL_PADDING = 60;
 export const GLIDE_MS = 300;
 export const GLIDE_EASING = "ease-in-out-cubic";
 
-/** The latest layout run on each canvas, so only its reveal moves the camera. */
-const latestRuns = new WeakMap<CytoscapeType, cytoscape.Layouts>();
-
 export function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -35,49 +32,32 @@ export function canvasView(cy: CytoscapeType): CanvasView {
 }
 
 /**
- * Moves the camera the least that shows the `ids` nodes, gliding with `run` so the nodes and the camera arrive
- * together, unless a later run started on this canvas first. `finalPositions` is filled by the layout as it starts,
- * and a node it leaves out stays put; a layout that reports no final positions moves the camera when it stops instead. A run with no `ids` only cancels
- * an earlier run's reveal.
+ * Moves the camera the least that shows the `ids` nodes at their final positions, gliding alongside the layout's
+ * tween so the nodes and the camera arrive together. A node missing from `finalPositions` stays put.
  */
-export function revealWithLayout(
+export function revealNodes(
   cy: CytoscapeType,
-  run: cytoscape.Layouts,
   ids: string[],
   finalPositions: ReadonlyMap<string, cytoscape.Position>,
 ) {
-  latestRuns.set(cy, run);
-  if (!ids.length) {
+  if (!ids.length || cy.destroyed()) {
     return;
   }
-  let revealed = false;
-  const reveal = () => {
-    if (revealed || latestRuns.get(cy) !== run || cy.destroyed()) {
-      return;
-    }
-    revealed = true;
-    const target = revealViewport(
-      canvasView(cy),
-      finalBox(cy, ids, finalPositions),
+  const target = revealViewport(
+    canvasView(cy),
+    finalBox(cy, ids, finalPositions),
+  );
+  if (!target) {
+    return;
+  }
+  if (prefersReducedMotion()) {
+    cy.viewport(target);
+  } else {
+    cy.animate(
+      { zoom: target.zoom, pan: target.pan },
+      { duration: GLIDE_MS, easing: GLIDE_EASING },
     );
-    if (!target) {
-      return;
-    }
-    if (prefersReducedMotion()) {
-      cy.viewport(target);
-    } else {
-      cy.animate(
-        { zoom: target.zoom, pan: target.pan },
-        { duration: GLIDE_MS, easing: GLIDE_EASING },
-      );
-    }
-  };
-  run.one("layoutready", () => {
-    if (finalPositions.size) {
-      reveal();
-    }
-  });
-  run.one("layoutstop", reveal);
+  }
 }
 
 /** The label-inclusive box around the `ids` nodes once each sits at its final position. */
