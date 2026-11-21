@@ -1,6 +1,13 @@
 // Imported by path so other tests don't load cytoscape.
 import cytoscape from "cytoscape";
 
+import type { LayoutWorkerCommand } from "@/components/Graph/layout/layoutProtocol";
+import type {
+  CreateLayoutTransport,
+  LayoutTransport,
+  LayoutTransportHandlers,
+} from "@/components/Graph/layout/layoutTransport";
+
 import { seedViewportSize } from "@/components/Graph/layout/seedViewportSize";
 
 /** A deterministic random number generator (mulberry32). */
@@ -101,4 +108,44 @@ export function createLayoutTestCytoscape({
   });
   seedViewportSize(cy, { width: 1200, height: 800 });
   return cy;
+}
+
+/** A layout transport that records what it's sent, for tests to answer. */
+export type FakeLayoutTransport = LayoutTransport & {
+  handlers: LayoutTransportHandlers;
+  commands: LayoutWorkerCommand[];
+  terminated: boolean;
+};
+
+/** Creates fake layout transports and keeps each one it creates. */
+export function createFakeLayoutTransport(): {
+  createTransport: CreateLayoutTransport;
+  transports: FakeLayoutTransport[];
+} {
+  const transports: FakeLayoutTransport[] = [];
+  function createTransport(handlers: LayoutTransportHandlers) {
+    const fake: FakeLayoutTransport = {
+      handlers,
+      commands: [],
+      terminated: false,
+      post(command) {
+        fake.commands.push(command);
+      },
+      terminate() {
+        fake.terminated = true;
+      },
+    };
+    transports.push(fake);
+    return fake;
+  }
+  return { createTransport, transports };
+}
+
+/** The last command a fake transport was sent. */
+export function lastCommand(fake: FakeLayoutTransport): LayoutWorkerCommand {
+  const command = fake.commands.at(-1);
+  if (!command) {
+    throw new Error("No layout command was posted.");
+  }
+  return command;
 }

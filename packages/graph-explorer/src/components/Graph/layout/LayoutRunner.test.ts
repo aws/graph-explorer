@@ -1,0 +1,704 @@
+// @vitest-environment happy-dom
+import type cytoscape from "cytoscape";
+
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+
+import { logger } from "@/utils";
+import { isCancellationError } from "@/utils/isCancellationError";
+import {
+  createFakeLayoutTransport,
+  createLayoutTestCytoscape,
+  type FakeLayoutTransport,
+  lastCommand,
+} from "@/utils/testing/layoutTesting";
+
+import type { LayoutRunOptions } from "./LayoutRunner";
+import type { CreateLayoutTransport } from "./layoutTransport";
+
+import { computeLayout } from "./computeLayout";
+import { LayoutError } from "./LayoutError";
+import { createLayoutRequest } from "./layoutRequest";
+import { LayoutRunner } from "./LayoutRunner";
+
+const NO_FIXED_NODES = new Set<string>();
+const graphs: cytoscape.Core[] = [];
+
+afterEach(() => {
+  vi.doUnmock("./computeLayout");
+  graphs.splice(0).forEach(cy => cy.destroy());
+});
+
+function setup({ compound = false }: { compound?: boolean } = {}) {
+  const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound });
+  graphs.push(cy);
+  const { createTransport, transports } = createFakeLayoutTransport();
+  const onPhaseChange = vi.fn();
+  const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
+  return { cy, runner, transports, onPhaseChange };
+}
+
+function runOptions(
+  overrides: Partial<LayoutRunOptions> = {},
+): LayoutRunOptions {
+  return {
+    layoutName: "DAGRE_TB",
+    overrides: {},
+    animate: false,
+    fixedNodeIds: NO_FIXED_NODES,
+    ...overrides,
+  };
+}
+
+/** Node `i` goes to `(i * 100, i * 50)`. */
+function targetPositions(cy: cytoscape.Core): Float64Array<ArrayBuffer> {
+  const count = cy.nodes().length;
+  const positions = new Float64Array(2 * count);
+  for (let i = 0; i < count; i++) {
+    positions[2 * i] = i * 100;
+    positions[2 * i + 1] = i * 50;
+  }
+  return positions;
+}
+
+function toPoints(positions: Float64Array): cytoscape.Position[] {
+  return Array.from({ length: positions.length / 2 }, (_, i) => ({
+    x: positions[2 * i],
+    y: positions[2 * i + 1],
+  }));
+}
+
+function nodePositions(cy: cytoscape.Core): cytoscape.Position[] {
+  return cy.nodes().map(node => ({ ...node.position() }));
+}
+
+function only(transports: FakeLayoutTransport[]): FakeLayoutTransport {
+  expect(transports).toHaveLength(1);
+  return transports[0];
+}
+
+function finish(
+  transport: FakeLayoutTransport,
+  positions: Float64Array<ArrayBuffer>,
+) {
+  transport.handlers.onEvent({
+    type: "done",
+    runId: lastCommand(transport).runId,
+    positions,
+  });
+}
+
+/** Reports that the run overflowed the worker's stack. */
+function overflow(transport: FakeLayoutTransport) {
+  transport.handlers.onEvent({
+    type: "error",
+    runId: lastCommand(transport).runId,
+    kind: "stackOverflow",
+    message: "Maximum call stack size exceeded.",
+  });
+}
+
+/** Where the main thread lays out the graph as it is now. */
+async function mainThreadLayout(
+  cy: cytoscape.Core,
+  options: LayoutRunOptions,
+): Promise<cytoscape.Position[]> {
+  const { request } = createLayoutRequest(cy, options);
+  return toPoints(await computeLayout(request, () => {}));
+}
+
+/**
+ * Holds the main-thread fallback's module load until `load()` is called, and
+ * counts the fallback's computes in `compute`.
+ */
+function holdFallbackLoad() {
+  const compute = vi.fn(computeLayout);
+  let load = () => {};
+  const loaded = new Promise<void>(resolve => {
+    load = resolve;
+  });
+  vi.doMock("./computeLayout", async () => {
+    await loaded;
+    return { computeLayout: compute };
+  });
+  return {
+    compute,
+    /** Lets the fallback's module load, and waits until it has. */
+    async load() {
+      load();
+      await vi.dynamicImportSettled();
+    },
+  };
+}
+
+/** How the fallback's first compute ended, or its result if it didn't fail. */
+async function fallbackComputeError(
+  compute: ReturnType<typeof holdFallbackLoad>["compute"],
+): Promise<unknown> {
+  const [first] = compute.mock.results;
+  if (first?.type !== "return") {
+    throw new Error("The fallback didn't start a compute.");
+  }
+  return first.value.catch((reason: unknown) => reason);
+}
+
+function positionsById(cy: cytoscape.Core): Map<string, cytoscape.Position> {
+  return new Map(cy.nodes().map(node => [node.id(), { ...node.position() }]));
+}
+
+/** Waits until node 1 is part way from where it started to its target. */
+async function waitForMidTween(cy: cytoscape.Core, start: cytoscape.Position) {
+  await vi.waitFor(() => {
+    const { x } = cy.nodes()[1].position();
+    expect(x).toBeGreaterThan(Math.min(start.x, 100));
+    expect(x).toBeLessThan(Math.max(start.x, 100));
+  });
+}
+
+function wait(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+describe("LayoutRunner", () => {
+  test("applies a completed run", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const { request: expectedRequest } = createLayoutRequest(cy, runOptions());
+    const target = targetPositions(cy);
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    const command = lastCommand(transport);
+    finish(transport, target);
+    await run;
+
+    expect({
+      command,
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      command: { type: "run", runId: command.runId, request: expectedRequest },
+      positions: toPoints(target),
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("moves to applying when the result arrives, before its animation ends", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+
+    const run = runner.run(runOptions({ animate: true }));
+    finish(only(transports), targetPositions(cy));
+    const atResult = [...onPhaseChange.mock.calls];
+    await run;
+
+    expect({ atResult, phases: onPhaseChange.mock.calls }).toStrictEqual({
+      atResult: [["computing"], ["applying"]],
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("applies compound results to the children", async () => {
+    const { cy, runner, transports } = setup({ compound: true });
+    const target = targetPositions(cy);
+
+    const run = runner.run(runOptions());
+    finish(only(transports), target);
+    await run;
+
+    const leaves = cy.nodes(":childless");
+    const parents = cy.nodes(":parent");
+    expect({
+      leaves: leaves.map(node => ({ ...node.position() })),
+      parents: parents.map(parent => ({ ...parent.position() })),
+    }).toStrictEqual({
+      leaves: toPoints(target).slice(3),
+      parents: parents.map(parent => {
+        const bounds = parent.children().boundingBox({});
+        return { x: bounds.x1 + bounds.w / 2, y: bounds.y1 + bounds.h / 2 };
+      }),
+    });
+  });
+
+  test("supersedes a running layout", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const target = targetPositions(cy);
+    const before = nodePositions(cy);
+
+    const first = runner.run(runOptions());
+    const firstTransport = only(transports);
+    const firstCommand = lastCommand(firstTransport);
+    const second = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+    const firstError = await first.catch((error: unknown) => error);
+
+    firstTransport.handlers.onEvent({
+      type: "done",
+      runId: firstCommand.runId,
+      positions: new Float64Array(target.length),
+    });
+    const positionsAfterStaleResult = nodePositions(cy);
+    finish(transports[1], target);
+    await second;
+
+    expect({
+      superseded: isCancellationError(firstError),
+      firstTerminated: firstTransport.terminated,
+      transports: transports.length,
+      positionsAfterStaleResult,
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      superseded: true,
+      firstTerminated: true,
+      transports: 2,
+      positionsAfterStaleResult: before,
+      positions: toPoints(target),
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("supersedes a run during its apply animation", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+    const start = { ...cy.nodes()[1].position() };
+
+    const first = runner.run(runOptions({ animate: true }));
+    const transport = only(transports);
+    finish(transport, target);
+    await waitForMidTween(cy, start);
+
+    const second = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+    const firstError = await first.catch((error: unknown) => error);
+    const stoppedAt = nodePositions(cy);
+    await wait(700);
+    const positionsAfterWait = nodePositions(cy);
+    finish(transport, target);
+    await second;
+
+    expect({
+      superseded: isCancellationError(firstError),
+      positionsAfterWait,
+      positions: nodePositions(cy),
+    }).toStrictEqual({
+      superseded: true,
+      positionsAfterWait: stoppedAt,
+      positions: toPoints(target),
+    });
+  });
+
+  test("rejects when the worker posts an error", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const before = nodePositions(cy);
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    transport.handlers.onEvent({
+      type: "error",
+      runId: lastCommand(transport).runId,
+      kind: "failed",
+      message: "boom",
+    });
+
+    await expect(run).rejects.toThrow(new LayoutError("boom"));
+    expect({
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({ positions: before, phases: [["computing"], ["idle"]] });
+  });
+
+  test("computes on the main thread when the worker runs out of stack", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const expected = await mainThreadLayout(cy, runOptions());
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    overflow(transport);
+    await run;
+
+    expect({
+      positions: nodePositions(cy),
+      commands: transport.commands.length,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      positions: expected,
+      commands: 1,
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("rejects when the main thread can't compute the layout either", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const before = nodePositions(cy);
+
+    const run = runner.run(runOptions({ overrides: { name: "missing" } }));
+    overflow(only(transports));
+
+    await expect(run).rejects.toThrow(
+      new LayoutError(
+        "No such layout `missing` found.  Did you forget to import it and `cytoscape.use()` it?",
+      ),
+    );
+    expect({
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({ positions: before, phases: [["computing"], ["idle"]] });
+  });
+
+  test("applies the main-thread result to the graph as it is once the fallback loads", async () => {
+    const { cy, runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+
+    const run = runner.run(runOptions());
+    overflow(only(transports));
+    cy.remove(cy.getElementById("1005"));
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    const ids = cy.nodes().map(node => node.id());
+    const expected = await mainThreadLayout(cy, runOptions());
+    await fallback.load();
+    await run;
+
+    expect(positionsById(cy)).toStrictEqual(
+      new Map(ids.map((id, i) => [id, expected[i]])),
+    );
+  });
+
+  test("drops the main-thread fallback when a newer run replaces it", async () => {
+    const { cy, runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+    const target = targetPositions(cy);
+    const before = nodePositions(cy);
+
+    const first = runner.run(runOptions());
+    overflow(only(transports));
+    const second = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+    const firstError = await first.catch((error: unknown) => error);
+    await fallback.load();
+    const positionsBeforeSecondResult = nodePositions(cy);
+    finish(transports[1], target);
+    await second;
+
+    expect({
+      superseded: isCancellationError(firstError),
+      computes: fallback.compute.mock.calls.length,
+      positionsBeforeSecondResult,
+      positions: nodePositions(cy),
+    }).toStrictEqual({
+      superseded: true,
+      computes: 0,
+      positionsBeforeSecondResult: before,
+      positions: toPoints(target),
+    });
+  });
+
+  test("drops the main-thread fallback when disposed", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const fallback = holdFallbackLoad();
+    const before = nodePositions(cy);
+
+    const run = runner.run(runOptions());
+    overflow(only(transports));
+    runner.dispose();
+    const error = await run.catch((reason: unknown) => reason);
+    await fallback.load();
+
+    expect({
+      aborted: isCancellationError(error),
+      computes: fallback.compute.mock.calls.length,
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      aborted: true,
+      computes: 0,
+      positions: before,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("stops a main-thread D3 compute when a newer run replaces it", async () => {
+    const { cy, runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+    const expected = await mainThreadLayout(cy, runOptions());
+
+    const first = runner.run(runOptions({ layoutName: "D3" }));
+    only(transports).handlers.onFailure(
+      new LayoutError("The layout worker could not load."),
+    );
+    await fallback.load();
+    await vi.waitFor(() => expect(fallback.compute).toHaveBeenCalledOnce());
+    const second = runner.run(runOptions());
+    const firstError = await first.catch((reason: unknown) => reason);
+    const computeError = await fallbackComputeError(fallback.compute);
+    await second;
+
+    expect({
+      superseded: isCancellationError(firstError),
+      computeStoppedWithTheRun: computeError === firstError,
+      positions: nodePositions(cy),
+    }).toStrictEqual({
+      superseded: true,
+      computeStoppedWithTheRun: true,
+      positions: expected,
+    });
+  });
+
+  test("stops a main-thread D3 compute when disposed", async () => {
+    const { runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+
+    const run = runner.run(runOptions({ layoutName: "D3" }));
+    only(transports).handlers.onFailure(
+      new LayoutError("The layout worker could not load."),
+    );
+    await fallback.load();
+    await vi.waitFor(() => expect(fallback.compute).toHaveBeenCalledOnce());
+    runner.dispose();
+    const error = await run.catch((reason: unknown) => reason);
+    const computeError = await fallbackComputeError(fallback.compute);
+
+    expect({
+      aborted: isCancellationError(error),
+      computeStoppedWithTheRun: computeError === error,
+    }).toStrictEqual({ aborted: true, computeStoppedWithTheRun: true });
+  });
+
+  test("leaves a node dragged during compute where it was dropped when the main thread computes", async () => {
+    const { cy, runner, transports } = setup();
+    const expected = await mainThreadLayout(cy, runOptions());
+    const dropped = { x: -500, y: -400 };
+
+    const run = runner.run(runOptions());
+    cy.nodes()[1].position(dropped).emit("drag");
+    overflow(only(transports));
+    await run;
+
+    expect(nodePositions(cy)).toStrictEqual(expected.with(1, dropped));
+  });
+
+  test("computes on the main thread when the worker fails", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const failure = new LayoutError("The layout worker failed: boom");
+    const expected = await mainThreadLayout(cy, runOptions());
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    transport.handlers.onEvent({
+      type: "error",
+      runId: 999,
+      kind: "failed",
+      message: "an event for another run",
+    });
+    transport.handlers.onFailure(failure);
+    await run;
+
+    expect({
+      positions: nodePositions(cy),
+      terminated: transport.terminated,
+      warnings: vi.mocked(logger.warn).mock.calls,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      positions: expected,
+      terminated: true,
+      warnings: [
+        [
+          "The layout worker failed, so layouts run on the main thread.",
+          failure,
+        ],
+      ],
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("computes later runs on the main thread once the worker fails to load", async () => {
+    const { cy, runner, transports } = setup();
+    const expected = await mainThreadLayout(
+      cy,
+      runOptions({ layoutName: "DAGRE_LR" }),
+    );
+
+    const first = runner.run(runOptions());
+    only(transports).handlers.onFailure(
+      new LayoutError("The layout worker could not load."),
+    );
+    await first;
+    await runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+
+    expect({
+      positions: nodePositions(cy),
+      transports: transports.length,
+    }).toStrictEqual({ positions: expected, transports: 1 });
+  });
+
+  test("ignores a worker failure while the main-thread fallback loads", async () => {
+    const { cy, runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+    const expected = await mainThreadLayout(cy, runOptions());
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    overflow(transport);
+    transport.handlers.onFailure(
+      new LayoutError("The layout worker failed: boom"),
+    );
+    await fallback.load();
+    await run;
+
+    expect({
+      positions: nodePositions(cy),
+      computes: fallback.compute.mock.calls.length,
+    }).toStrictEqual({ positions: expected, computes: 1 });
+  });
+
+  test("computes this run and later ones on the main thread when the worker can't start", async () => {
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    graphs.push(cy);
+    const cause = new Error("Workers are blocked.");
+    const createTransport = vi.fn<CreateLayoutTransport>(() => {
+      throw cause;
+    });
+    const onPhaseChange = vi.fn();
+    const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
+    const expectedFirst = await mainThreadLayout(cy, runOptions());
+
+    await runner.run(runOptions());
+    const positionsAfterFirst = nodePositions(cy);
+    const expectedSecond = await mainThreadLayout(
+      cy,
+      runOptions({ layoutName: "DAGRE_LR" }),
+    );
+    await runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+
+    expect({
+      positionsAfterFirst,
+      positionsAfterSecond: nodePositions(cy),
+      spawns: createTransport.mock.calls.length,
+      warnings: vi.mocked(logger.warn).mock.calls,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      positionsAfterFirst: expectedFirst,
+      positionsAfterSecond: expectedSecond,
+      spawns: 1,
+      warnings: [
+        [
+          "The layout worker failed, so layouts run on the main thread.",
+          new LayoutError("The layout worker could not start.", { cause }),
+        ],
+      ],
+      phases: [
+        ["computing"],
+        ["applying"],
+        ["idle"],
+        ["computing"],
+        ["applying"],
+        ["idle"],
+      ],
+    });
+  });
+
+  test("rejects invalid options without stopping the active run", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+
+    const active = runner.run(runOptions());
+    const invalid = runner.run(
+      runOptions({ overrides: { transform: (_node, position) => position } }),
+    );
+    await expect(invalid).rejects.toThrow(
+      new LayoutError(
+        "The transform option for the DAGRE_TB layout is a function. Layouts run in a worker, so additionalLayoutsConfig can hold only data.",
+      ),
+    );
+    finish(only(transports), target);
+    await active;
+
+    expect(nodePositions(cy)).toStrictEqual(toPoints(target));
+  });
+
+  test("stops the run and the worker when disposed", async () => {
+    const { runner, transports, onPhaseChange } = setup();
+
+    const run = runner.run(runOptions());
+    runner.dispose();
+    const error = await run.catch((error: unknown) => error);
+
+    expect({
+      aborted: isCancellationError(error),
+      terminated: only(transports).terminated,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      aborted: true,
+      terminated: true,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("stops the worker when disposed after a completed run", async () => {
+    const { cy, runner, transports } = setup();
+
+    const run = runner.run(runOptions());
+    finish(only(transports), targetPositions(cy));
+    await run;
+    runner.dispose();
+
+    expect(only(transports).terminated).toBe(true);
+  });
+
+  test("keeps two graphs' runs apart", async () => {
+    const one = setup();
+    const two = setup();
+    const target = targetPositions(two.cy);
+
+    void one.runner.run(runOptions()).catch(() => {});
+    const twoRun = two.runner.run(runOptions());
+    void one.runner.run(runOptions({ layoutName: "DAGRE_LR" })).catch(() => {});
+    finish(only(two.transports), target);
+    await twoRun;
+
+    expect({
+      positions: nodePositions(two.cy),
+      twoTerminated: two.transports[0].terminated,
+      oneTransports: one.transports.length,
+    }).toStrictEqual({
+      positions: toPoints(target),
+      twoTerminated: false,
+      oneTransports: 2,
+    });
+    one.runner.dispose();
+  });
+
+  test("leaves nodes dragged during compute where they were dropped", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+    const dropped = { x: -500, y: -400 };
+
+    const run = runner.run(runOptions());
+    cy.nodes()[1].position(dropped).emit("drag");
+    finish(only(transports), target);
+    await run;
+
+    expect(nodePositions(cy)).toStrictEqual(toPoints(target).with(1, dropped));
+  });
+
+  test("leaves a node held when the result arrives where it is", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+    const held = cy.nodes()[1];
+    const before = { ...held.position() };
+
+    const run = runner.run(runOptions({ animate: true }));
+    // Headless Cytoscape has no renderer to grab a node.
+    vi.spyOn(held, "grabbed").mockReturnValue(true);
+    finish(only(transports), target);
+    await run;
+
+    expect(nodePositions(cy)).toStrictEqual(toPoints(target).with(1, before));
+  });
+
+  test("lays out nodes dragged before the run started", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+
+    cy.nodes()[1].position({ x: -500, y: -400 }).emit("drag");
+    const run = runner.run(runOptions());
+    finish(only(transports), target);
+    await run;
+
+    expect(nodePositions(cy)).toStrictEqual(toPoints(target));
+  });
+});
