@@ -2,18 +2,21 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import type { CytoscapeType } from "../Graph.model";
 
+import { useSetGraphLayoutPhase } from "../GraphContext";
 import { LayoutRunner } from "./LayoutRunner";
 import { createWorkerTransport } from "./layoutTransport";
 
 /**
  * Gives a graph its own layout runner, disposed with the graph, and reports
- * when it starts and stops running.
+ * its phase to the graph's `GraphProvider` and when it starts and stops
+ * running to `onRunningChange`.
  */
 export function useLayoutRunner(
   cy: CytoscapeType | undefined,
   onRunningChange: (running: boolean) => void,
 ): LayoutRunner | undefined {
   const [runner, setRunner] = useState<LayoutRunner | undefined>();
+  const setLayoutPhase = useSetGraphLayoutPhase();
   const onRunningChangeEvent = useEffectEvent(onRunningChange);
 
   useEffect(() => {
@@ -25,6 +28,7 @@ export function useLayoutRunner(
       cy,
       createTransport: createWorkerTransport,
       onPhaseChange: phase => {
+        setLayoutPhase(phase);
         const nowRunning = phase !== "idle";
         if (nowRunning !== running) {
           running = nowRunning;
@@ -39,7 +43,7 @@ export function useLayoutRunner(
       runner.dispose();
       setRunner(undefined);
     };
-  }, [cy]);
+  }, [cy, setLayoutPhase]);
 
   return runner;
 }

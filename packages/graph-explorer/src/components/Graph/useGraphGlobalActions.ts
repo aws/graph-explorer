@@ -158,6 +158,10 @@ export function useGraphGlobalActions() {
     }
   };
 
+  const onCancelLayout = () => {
+    graphRef.current?.cancelLayout();
+  };
+
   const onCenterEntireGraph = () => {
     const cy = graphRef?.current?.cytoscape;
     if (!cy) {
@@ -235,6 +239,7 @@ export function useGraphGlobalActions() {
     onFitEdgeToCanvas,
     onFitAllToCanvas,
     onRunLayout,
+    onCancelLayout,
     onCenterGraph,
     onCenterVertex,
     onCenterEdge,
