@@ -22,6 +22,8 @@ export type LayoutRequest = {
   layoutName: LayoutName;
   /** Options layered over the layout's defaults. */
   overrides: LayoutOverrides;
+  /** Whether the worker posts positions while it runs. */
+  streamProgress: boolean;
   /** The size of the area the layout fills. */
   viewport: LayoutViewport;
   /**
@@ -157,6 +159,7 @@ export function createLayoutRequest(
   const request: LayoutRequest = {
     layoutName,
     overrides,
+    streamProgress: options.animate && layoutName === "D3",
     viewport: { width: cy.width(), height: cy.height() },
     // Measuring labels is main-thread work, so only the run that uses it pays.
     center:

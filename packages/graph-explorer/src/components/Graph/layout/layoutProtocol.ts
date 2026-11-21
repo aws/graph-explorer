@@ -9,6 +9,7 @@ export type LayoutWorkerCommand = {
 
 /** A message the layout worker sends the main thread. */
 export type LayoutWorkerEvent =
+  | { type: "progress"; runId: number; positions: Float64Array<ArrayBuffer> }
   | { type: "done"; runId: number; positions: Float64Array<ArrayBuffer> }
   | {
       type: "error";

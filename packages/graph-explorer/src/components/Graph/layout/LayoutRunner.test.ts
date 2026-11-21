@@ -87,6 +87,17 @@ function finish(
   });
 }
 
+function progress(
+  transport: FakeLayoutTransport,
+  positions: Float64Array<ArrayBuffer>,
+) {
+  transport.handlers.onEvent({
+    type: "progress",
+    runId: lastCommand(transport).runId,
+    positions,
+  });
+}
+
 /** Reports that the run overflowed the worker's stack. */
 function overflow(transport: FakeLayoutTransport) {
   transport.handlers.onEvent({
@@ -130,6 +141,38 @@ function holdFallbackLoad() {
   };
 }
 
+/**
+ * Records each progress frame the main-thread fallback computes, by node id,
+ * and calls `onFrame` with the count once the runner has the frame. A stop
+ * from `onFrame` goes in a microtask, after the tick returns, as a click would.
+ */
+function recordFallbackFrames(onFrame: (count: number) => void = () => {}) {
+  const frames: Map<string, cytoscape.Position>[] = [];
+  const recordingCompute: typeof computeLayout = (
+    request,
+    onProgress,
+    signal,
+  ) =>
+    computeLayout(
+      request,
+      positions => {
+        frames.push(
+          new Map(
+            request.nodeIds.map((id, i) => [
+              id,
+              { x: positions[2 * i], y: positions[2 * i + 1] },
+            ]),
+          ),
+        );
+        onProgress(positions);
+        onFrame(frames.length);
+      },
+      signal,
+    );
+  vi.doMock("./computeLayout", () => ({ computeLayout: recordingCompute }));
+  return frames;
+}
+
 /** How the fallback's first compute ended, or its result if it didn't fail. */
 async function fallbackComputeError(
   compute: ReturnType<typeof holdFallbackLoad>["compute"],
@@ -139,6 +182,16 @@ async function fallbackComputeError(
     throw new Error("The fallback didn't start a compute.");
   }
   return first.value.catch((reason: unknown) => reason);
+}
+
+function equalPositions(
+  a: ReadonlyMap<string, cytoscape.Position>,
+  b: ReadonlyMap<string, cytoscape.Position>,
+): boolean {
+  return (
+    a.size === b.size &&
+    [...a].every(([id, { x, y }]) => b.get(id)?.x === x && b.get(id)?.y === y)
+  );
 }
 
 function positionsById(cy: cytoscape.Core): Map<string, cytoscape.Position> {
@@ -895,6 +948,306 @@ describe("LayoutRunner", () => {
       terminated: false,
       phases: [["computing"], ["applying"], ["idle"]],
     });
+  });
+
+  test("applies D3 progress as it streams", async () => {
+    const { cy, runner, transports } = setup();
+    const frame = targetPositions(cy);
+    const done = frame.map(value => value + 10);
+    const viewportBefore = { zoom: cy.zoom(), pan: cy.pan() };
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
+    );
+    const viewportAfterFrame = { zoom: cy.zoom(), pan: cy.pan() };
+    const panningWhileStreaming = cy.userPanningEnabled();
+    const zoomingWhileStreaming = cy.userZoomingEnabled();
+    const ungrabbableWhileStreaming = cy.autoungrabify();
+    finish(transport, done);
+    // A tween shows only from its first frame on.
+    await wait(50);
+    const positionsOnDone = nodePositions(cy);
+    await run;
+
+    expect({
+      frameFitsViewport:
+        viewportAfterFrame.zoom !== viewportBefore.zoom &&
+        (viewportAfterFrame.pan.x !== viewportBefore.pan.x ||
+          viewportAfterFrame.pan.y !== viewportBefore.pan.y),
+      positionsOnDone,
+      panningWhileStreaming,
+      zoomingWhileStreaming,
+      ungrabbableWhileStreaming,
+      panningAfter: cy.userPanningEnabled(),
+      zoomingAfter: cy.userZoomingEnabled(),
+      ungrabbableAfter: cy.autoungrabify(),
+    }).toStrictEqual({
+      frameFitsViewport: true,
+      positionsOnDone: toPoints(done),
+      panningWhileStreaming: false,
+      zoomingWhileStreaming: false,
+      ungrabbableWhileStreaming: true,
+      panningAfter: true,
+      zoomingAfter: true,
+      ungrabbableAfter: false,
+    });
+  });
+
+  test("forgets what it placed once D3 streams a frame and is superseded", async () => {
+    const { cy, runner, transports } = setup();
+    const frame = targetPositions(cy);
+
+    const applied = runner.run(runOptions());
+    const transport = only(transports);
+    finish(transport, new Float64Array(frame.length));
+    await applied;
+    const streaming = runner.run(
+      runOptions({ layoutName: "D3", animate: true }),
+    );
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
+    );
+    void runner.run(runOptions());
+    await streaming.catch(() => {});
+
+    expect({
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+  });
+
+  test("forgets what it placed once a D3 run that doesn't hold them streams a frame and is superseded", async () => {
+    const { cy, runner, transports } = setup();
+    const frame = targetPositions(cy);
+
+    const applied = runner.run(runOptions({ layoutName: "D3" }));
+    const transport = only(transports);
+    finish(transport, new Float64Array(frame.length));
+    await applied;
+    const streaming = runner.run(
+      runOptions({ layoutName: "D3", animate: true }),
+    );
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
+    );
+    void runner.run(runOptions({ layoutName: "D3" }));
+    await streaming.catch(() => {});
+
+    expect({
+      layoutName: runner.placedLayoutName,
+      nodeIds: new Set(runner.placedNodeIds),
+    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+  });
+
+  test("leaves a node dragged before D3 streams where it was dropped", async () => {
+    const { cy, runner, transports } = setup();
+    const frame = targetPositions(cy);
+    const dropped = { x: -500, y: -400 };
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    cy.nodes()[1].position(dropped).emit("drag");
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)[0]).toStrictEqual(toPoints(frame)[0]),
+    );
+    const positionsAfterFrame = nodePositions(cy);
+    finish(transport, frame);
+    await run;
+
+    expect({
+      positionsAfterFrame,
+      positionsOnDone: nodePositions(cy),
+    }).toStrictEqual({
+      positionsAfterFrame: toPoints(frame).with(1, dropped),
+      positionsOnDone: toPoints(frame).with(1, dropped),
+    });
+  });
+
+  test("stops a D3 run while it streams progress", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const frame = targetPositions(cy);
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
+    );
+    runner.cancel();
+    const error = await run.catch((reason: unknown) => reason);
+    progress(transport, new Float64Array(frame.length));
+    finish(transport, new Float64Array(frame.length));
+    await wait(50);
+
+    expect({
+      stopped: isCancellationError(error),
+      positions: nodePositions(cy),
+      terminated: transport.terminated,
+      panning: cy.userPanningEnabled(),
+      zooming: cy.userZoomingEnabled(),
+      ungrabbable: cy.autoungrabify(),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      stopped: true,
+      positions: toPoints(frame),
+      terminated: true,
+      panning: true,
+      zooming: true,
+      ungrabbable: false,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("draws D3 progress on the main thread when the worker fails, for the graph as it is when the fallback starts", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    let drawnWhileComputing: Map<string, cytoscape.Position>[] = [];
+    const frames = recordFallbackFrames(count => {
+      drawnWhileComputing = [...drawnWhileComputing, positionsById(cy)];
+      if (count === 5) {
+        queueMicrotask(() => runner.cancel());
+      }
+    });
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    only(transports).handlers.onFailure(
+      new LayoutError("The layout worker could not load."),
+    );
+    cy.remove(cy.getElementById("1005"));
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    const before = positionsById(cy);
+    await run.catch(() => {});
+
+    expect({
+      drewAFrame: drawnWhileComputing.some(
+        drawn =>
+          !equalPositions(drawn, before) &&
+          frames.some(frame => equalPositions(drawn, frame)),
+      ),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({ drewAFrame: true, phases: [["computing"], ["idle"]] });
+  });
+
+  test("doesn't draw a worker frame left pending when the fallback takes over", async () => {
+    const { cy, runner, transports } = setup();
+    const fallback = holdFallbackLoad();
+    // A compute that hasn't drawn its first frame yet.
+    fallback.compute.mockImplementation(() => new Promise(() => {}));
+    const frames: FrameRequestCallback[] = [];
+    const requestFrame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation(callback => frames.push(callback));
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    progress(transport, targetPositions(cy));
+    transport.handlers.onFailure(
+      new LayoutError("The layout worker could not load."),
+    );
+    cy.remove(cy.getElementById("1005"));
+    const before = positionsById(cy);
+    await fallback.load();
+    frames[0](0);
+    const drawn = positionsById(cy);
+    runner.cancel();
+    await run.catch(() => {});
+    requestFrame.mockRestore();
+
+    expect(equalPositions(drawn, before)).toBe(true);
+  });
+
+  test.each([
+    { name: "stopped", end: (runner: LayoutRunner) => runner.cancel() },
+    {
+      name: "superseded",
+      end: (runner: LayoutRunner) => {
+        runner.run(runOptions()).catch(() => {});
+      },
+    },
+  ])(
+    "stops a main-thread D3 simulation when the run is $name",
+    async ({ end }) => {
+      const { runner, transports } = setup();
+      const frames = recordFallbackFrames(count => {
+        if (count === 1) {
+          queueMicrotask(() => end(runner));
+        }
+      });
+
+      const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+      only(transports).handlers.onFailure(
+        new LayoutError("The layout worker could not load."),
+      );
+      const error = await run.catch((reason: unknown) => reason);
+      await wait(100);
+
+      expect({
+        stopped: isCancellationError(error),
+        frames: frames.length,
+      }).toStrictEqual({ stopped: true, frames: 1 });
+    },
+  );
+
+  test("gives back pan, zoom, and grabbing when a D3 run fails while streaming", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const frame = targetPositions(cy);
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
+    );
+    transport.handlers.onEvent({
+      type: "error",
+      runId: lastCommand(transport).runId,
+      kind: "failed",
+      message: "boom",
+    });
+    const error = await run.catch((reason: unknown) => reason);
+
+    expect({
+      error,
+      panning: cy.userPanningEnabled(),
+      zooming: cy.userZoomingEnabled(),
+      ungrabbable: cy.autoungrabify(),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      error: new LayoutError("boom"),
+      panning: true,
+      zooming: true,
+      ungrabbable: false,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("applies D3 progress to compound children", async () => {
+    const { cy, runner, transports } = setup({ compound: true });
+    const frame = targetPositions(cy);
+
+    void runner
+      .run(runOptions({ layoutName: "D3", animate: true }))
+      .catch(() => {});
+    progress(only(transports), frame);
+    await vi.waitFor(() =>
+      expect(
+        cy.nodes(":childless").map(node => ({ ...node.position() })),
+      ).toStrictEqual(toPoints(frame).slice(3)),
+    );
+
+    const parents = cy.nodes(":parent");
+    expect(parents.map(parent => ({ ...parent.position() }))).toStrictEqual(
+      parents.map(parent => {
+        const bounds = parent.children().boundingBox({});
+        return { x: bounds.x1 + bounds.w / 2, y: bounds.y1 + bounds.h / 2 };
+      }),
+    );
+    runner.dispose();
   });
 
   test("leaves nodes dragged during compute where they were dropped", async () => {

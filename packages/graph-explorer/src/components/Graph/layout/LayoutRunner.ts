@@ -52,10 +52,15 @@ type ActiveRun = {
   /** What the caller asked for. */
   runOptions: LayoutRunOptions;
   options: ResolvedLayoutOptions;
+  streamProgress: boolean;
+  nodes: cytoscape.NodeCollection;
   phase: Exclude<LayoutPhase, "idle">;
   /** Stops the run's main-thread compute, once the run falls back to it. */
   mainThread: AbortController | null;
   preset: cytoscape.Layouts | null;
+  latestProgress: Float64Array | null;
+  frame: number | null;
+  releaseInteraction: (() => void) | null;
   resolve(): void;
   reject(reason: unknown): void;
 };
@@ -106,6 +111,7 @@ export class LayoutRunner {
    */
   async run(options: LayoutRunOptions): Promise<void> {
     const { request, indexById } = createLayoutRequest(this.#cy, options);
+    const nodes = this.#cy.nodes();
     this.#stop(
       new DOMException("A newer layout replaced this one.", "AbortError"),
     );
@@ -121,9 +127,14 @@ export class LayoutRunner {
         movedNodeIds: new Set(),
         runOptions: options,
         options: resolveLayoutOptions(options.layoutName, options.overrides),
+        streamProgress: request.streamProgress,
+        nodes,
         phase: "computing",
         mainThread: null,
         preset: null,
+        latestProgress: null,
+        frame: null,
+        releaseInteraction: null,
         resolve,
         reject,
       };
@@ -192,12 +203,20 @@ export class LayoutRunner {
     if (run?.runId !== event.runId || run.phase !== "computing") {
       return;
     }
-    if (event.type === "done") {
-      this.#apply(run, event.positions);
-    } else if (event.kind === "stackOverflow") {
-      void this.#computeOnMainThread(run);
-    } else {
-      this.#fail(run, new LayoutError(event.message));
+    switch (event.type) {
+      case "progress":
+        this.#showProgress(run, event.positions);
+        return;
+      case "done":
+        this.#apply(run, event.positions);
+        return;
+      case "error":
+        if (event.kind === "stackOverflow") {
+          void this.#computeOnMainThread(run);
+        } else {
+          this.#fail(run, new LayoutError(event.message));
+        }
+        return;
     }
   }
 
@@ -220,13 +239,16 @@ export class LayoutRunner {
         this.#cy,
         run.runOptions,
       );
+      run.indexById = indexById;
+      run.nodes = this.#cy.nodes();
+      // A worker frame still waiting to draw is indexed by the old nodes.
+      run.latestProgress = null;
       const positions = await computeLayout(
         request,
-        () => {},
+        progress => this.#showProgress(run, progress),
         mainThread.signal,
       );
       if (this.#active === run) {
-        run.indexById = indexById;
         this.#apply(run, positions);
       }
     } catch (cause) {
@@ -235,6 +257,66 @@ export class LayoutRunner {
         this.#fail(run, new LayoutError(message, { cause }));
       }
     }
+  }
+
+  #showProgress(run: ActiveRun, positions: Float64Array): void {
+    run.latestProgress = positions;
+    // Each frame fits the viewport and moves every node, as D3 does today, so
+    // a user's pan or drag would be undone every frame.
+    run.releaseInteraction ??= this.#holdInteraction();
+    run.frame ??= requestAnimationFrame(() => {
+      run.frame = null;
+      this.#drawProgress(run);
+    });
+  }
+
+  #drawProgress(run: ActiveRun): void {
+    const positions = run.latestProgress;
+    if (!positions || this.#active !== run) {
+      return;
+    }
+    this.#leavePlacedLayout(run);
+    const { nodes, options, movedNodeIds } = run;
+    this.#cy.batch(() => {
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        // A parent's position moves its children.
+        if (
+          !node.removed() &&
+          !node.isParent() &&
+          !movedNodeIds.has(node.id())
+        ) {
+          node.position({ x: positions[2 * i], y: positions[2 * i + 1] });
+        }
+      }
+    });
+    if (options.fit) {
+      this.#cy.fit(undefined, options.padding);
+    }
+  }
+
+  #holdInteraction(): () => void {
+    const cy = this.#cy;
+    const panning = cy.userPanningEnabled();
+    const zooming = cy.userZoomingEnabled();
+    const ungrabbable = cy.autoungrabify();
+    cy.userPanningEnabled(false);
+    cy.userZoomingEnabled(false);
+    cy.autoungrabify(true);
+    return () => {
+      cy.userPanningEnabled(panning);
+      cy.userZoomingEnabled(zooming);
+      cy.autoungrabify(ungrabbable);
+    };
+  }
+
+  #endProgress(run: ActiveRun): void {
+    if (run.frame !== null) {
+      cancelAnimationFrame(run.frame);
+      run.frame = null;
+    }
+    run.releaseInteraction?.();
+    run.releaseInteraction = null;
   }
 
   #handleFailure(error: LayoutError): void {
@@ -251,6 +333,7 @@ export class LayoutRunner {
   }
 
   #apply(run: ActiveRun, positions: Float64Array): void {
+    this.#endProgress(run);
     run.phase = "applying";
     this.#setPhase("applying");
     this.#leavePlacedLayout(run);
@@ -272,7 +355,7 @@ export class LayoutRunner {
       name: "preset",
       // cytoscape passes the node, though its types say the node's id.
       positions: positionOf as unknown as cytoscape.NodePositionFunction,
-      animate: run.runOptions.animate,
+      animate: run.runOptions.animate && !run.streamProgress,
       animationDuration,
       animationEasing,
       fit,
@@ -319,6 +402,7 @@ export class LayoutRunner {
       return;
     }
     this.#active = null;
+    this.#endProgress(run);
     if (run.phase === "computing") {
       this.#discardTransport();
       run.mainThread?.abort(reason);
@@ -332,12 +416,14 @@ export class LayoutRunner {
     this.#active = null;
     this.#placedLayoutName = run.runOptions.layoutName;
     this.#placedNodeIds = new Set(run.indexById.keys());
+    this.#endProgress(run);
     this.#setPhase("idle");
     run.resolve();
   }
 
   #fail(run: ActiveRun, error: LayoutError): void {
     this.#active = null;
+    this.#endProgress(run);
     if (run.phase === "computing") {
       this.#discardTransport();
     }

@@ -22,7 +22,7 @@ cytoscape.use(fcose);
  */
 export function computeLayout(
   request: LayoutRequest,
-  _onProgress: (positions: Float64Array<ArrayBuffer>) => void,
+  onProgress: (positions: Float64Array<ArrayBuffer>) => void,
   signal?: AbortSignal,
 ): Promise<Float64Array<ArrayBuffer>> {
   const cy = cytoscape({
@@ -63,8 +63,15 @@ export function computeLayout(
     ...availableLayoutsConfig[request.layoutName],
     ...request.overrides,
     fit: false,
-    animate: false,
+    animate: request.streamProgress,
     nodeDimensionsIncludeLabels: false,
+    ...(request.streamProgress
+      ? {
+          // d3-force calls tick before it refreshes positions, so each frame
+          // trails the simulation by one tick.
+          tick: () => onProgress(readPositions(nodes)),
+        }
+      : {}),
     ...(isFcose
       ? {
           fixedNodeConstraint: lockedNodes.map(node => ({
