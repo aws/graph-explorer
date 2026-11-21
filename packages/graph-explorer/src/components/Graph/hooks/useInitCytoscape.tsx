@@ -14,14 +14,12 @@ export interface UseInitCytoscapeProps extends Required<
   minZoom?: number;
   maxZoom?: number;
   pan?: { x: number; y: number };
-  onLayoutRunningChanged?: (isRunning: boolean) => void;
   onZoomChanged?: (e: unknown) => void;
   onPanChanged?: (e: unknown) => void;
 }
 
 const useInitCytoscape = ({
   wrapper,
-  onLayoutRunningChanged,
   onPanChanged,
   onZoomChanged,
   ...config
@@ -39,18 +37,16 @@ const useInitCytoscape = ({
 
   // holds the event handlers so we do not need to keep re-attaching them
   const eventHandlerRefs = useRef({
-    onLayoutRunningChanged,
     onPanChanged,
     onZoomChanged,
   });
 
   useEffect(() => {
     eventHandlerRefs.current = {
-      onLayoutRunningChanged,
       onPanChanged,
       onZoomChanged,
     };
-  }, [onLayoutRunningChanged, onPanChanged, onZoomChanged]);
+  }, [onPanChanged, onZoomChanged]);
 
   useEffect(() => {
     layoutGraphConfig.current = {
@@ -71,7 +67,6 @@ const useInitCytoscape = ({
       cy.on("layoutstart", () => {
         cy.userPanningEnabled(false);
         cy.userZoomingEnabled(false);
-        eventHandlerRefs.current.onLayoutRunningChanged?.(true);
       });
 
       cy.on("layoutstop", () => {
@@ -80,7 +75,6 @@ const useInitCytoscape = ({
         if (layoutGraphConfig.current.autolock) {
           cy.nodes().lock();
         }
-        eventHandlerRefs.current.onLayoutRunningChanged?.(false);
       });
 
       // Avoid to notify every single change during animation

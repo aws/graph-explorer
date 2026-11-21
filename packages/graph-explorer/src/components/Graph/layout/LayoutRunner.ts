@@ -1,5 +1,7 @@
 import type cytoscape from "cytoscape";
 
+import type { LayoutName } from "@/core/graphLayout";
+
 import { logger } from "@/utils";
 
 import type { CytoscapeType } from "../Graph.model";
@@ -66,12 +68,28 @@ export class LayoutRunner {
   #phase: LayoutPhase = "idle";
   #nextRunId = 1;
   #active: ActiveRun | null = null;
+  #placedLayoutName: LayoutName | null = null;
+  #placedNodeIds: ReadonlySet<string> = new Set();
 
   constructor({ cy, createTransport, onPhaseChange }: LayoutRunnerOptions) {
     this.#cy = cy;
     this.#createTransport = createTransport;
     this.#onPhaseChange = onPhaseChange;
     cy.on("drag", "node", this.#onDrag);
+  }
+
+  /**
+   * The layout of the last applied run, or null before any run applies or once
+   * a run moves nodes without holding the placed ones, such as a run of another
+   * layout or a re-run of the same one.
+   */
+  get placedLayoutName(): LayoutName | null {
+    return this.#placedLayoutName;
+  }
+
+  /** The nodes the last applied run placed, or none when `placedLayoutName` is null. */
+  get placedNodeIds(): ReadonlySet<string> {
+    return this.#placedNodeIds;
   }
 
   /**
@@ -223,6 +241,7 @@ export class LayoutRunner {
   #apply(run: ActiveRun, positions: Float64Array): void {
     run.phase = "applying";
     this.#setPhase("applying");
+    this.#leavePlacedLayout(run);
     // A node the user holds now would fight the tween, so it stays put.
     this.#cy.nodes(":grabbed").forEach(node => {
       run.movedNodeIds.add(node.id());
@@ -256,6 +275,22 @@ export class LayoutRunner {
     preset.run();
   }
 
+  /**
+   * Forgets the placed nodes once a run moves them, since a stop or a newer run
+   * can leave them part way. Only a run of the same layout whose fixed nodes
+   * are `placedNodeIds` itself holds them in place.
+   */
+  #leavePlacedLayout(run: ActiveRun): void {
+    const { layoutName, fixedNodeIds } = run.runOptions;
+    if (
+      layoutName !== this.#placedLayoutName ||
+      fixedNodeIds !== this.#placedNodeIds
+    ) {
+      this.#placedLayoutName = null;
+      this.#placedNodeIds = new Set();
+    }
+  }
+
   #stop(reason: unknown): void {
     const run = this.#active;
     if (!run) {
@@ -273,6 +308,8 @@ export class LayoutRunner {
 
   #finish(run: ActiveRun): void {
     this.#active = null;
+    this.#placedLayoutName = run.runOptions.layoutName;
+    this.#placedNodeIds = new Set(run.indexById.keys());
     this.#setPhase("idle");
     run.resolve();
   }

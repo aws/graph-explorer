@@ -1,0 +1,49 @@
+import type { LayoutName } from "@/core/graphLayout";
+
+import type { LayoutError } from "./LayoutError";
+import type { LayoutOverrides } from "./layoutRequest";
+import type { LayoutRunner } from "./LayoutRunner";
+
+import { notifyLayoutError, reportLayoutRejection } from "./notifyLayoutError";
+
+const NO_FIXED_NODES: ReadonlySet<string> = new Set<string>();
+
+/** The layout members of a graph's `GraphRef`. */
+export type GraphLayoutHandle = {
+  runLayout(): Promise<void>;
+};
+
+/**
+ * Gives a graph's `GraphRef` its layout members. `runLayout` sends a failed
+ * run to `onLayoutError`, or to a toast without one, and rejects with it.
+ */
+export function useGraphLayoutHandle({
+  runner,
+  layout,
+  additionalLayoutsConfig,
+  onLayoutError,
+}: {
+  runner: LayoutRunner | undefined;
+  layout: LayoutName;
+  additionalLayoutsConfig: { [layoutName: string]: LayoutOverrides };
+  onLayoutError?: (error: LayoutError) => void;
+}): GraphLayoutHandle {
+  return {
+    async runLayout() {
+      if (!runner) {
+        return;
+      }
+      try {
+        await runner.run({
+          layoutName: layout,
+          overrides: additionalLayoutsConfig[layout] ?? {},
+          animate: true,
+          fixedNodeIds: NO_FIXED_NODES,
+        });
+      } catch (error) {
+        reportLayoutRejection(error, onLayoutError ?? notifyLayoutError);
+        throw error;
+      }
+    },
+  };
+}

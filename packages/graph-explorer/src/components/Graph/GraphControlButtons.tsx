@@ -20,7 +20,7 @@ export function RerunLayoutButton() {
       tooltip="Re-run Layout"
       variant="ghost"
       size="icon"
-      onClick={onRunLayout}
+      onClick={() => void onRunLayout()}
     >
       <GitCompareArrowsIcon />
     </Button>
