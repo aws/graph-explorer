@@ -420,6 +420,35 @@ describe("createApp", () => {
       expect(response.body.error.message).toContain("level");
     });
 
+    it.each([
+      "constructor",
+      "__proto__",
+      "toString",
+      "hasOwnProperty",
+      "fatal",
+    ])(
+      "returns 400 and writes no client entry for the level %s, which is outside the client levels",
+      async level => {
+        const app = createTestApp();
+        const levelSpies = (
+          ["fatal", "error", "warn", "info", "debug", "trace"] as const
+        ).map(name => vi.spyOn(app.locals.logger, name));
+
+        const response = await request(app)
+          .post("/logger")
+          .send({ level, message: "msg" });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.message).toContain("level");
+        for (const spy of levelSpies) {
+          expect(spy).not.toHaveBeenCalledWith(
+            expect.objectContaining({ source: "client" }),
+            expect.anything(),
+          );
+        }
+      },
+    );
+
     it("returns 400 when the message is longer than the limit", async () => {
       const app = createTestApp();
       const response = await request(app)
