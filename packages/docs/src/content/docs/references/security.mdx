@@ -158,7 +158,7 @@ When a reverse proxy in front of Graph Explorer terminates TLS, Graph Explorer c
 
 Let only the reverse proxy reach that port:
 
-- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`.
+- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`. On that loopback listen address the server answers only local hostnames and [`HOST`](../configuration/#host), so set `HOST` to the hostname the reverse proxy forwards, or have the reverse proxy send `Host: 127.0.0.1`.
 - When it runs on another host, limit the port to the reverse proxy with network rules you provide. Running from source, also set `PROXY_SERVER_LISTEN_ADDRESS` to the address of the interface the reverse proxy connects to.
 
 Confirm your rules apply to the port you publish. Container platforms can publish ports in a way host firewalls don't filter.

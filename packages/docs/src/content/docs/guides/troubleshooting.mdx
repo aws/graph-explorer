@@ -129,6 +129,13 @@ This can manifest as different types of errors depending on the root cause. You 
 >
 > The API paths could change in a future release. Any change will be noted in the release notes.
 
+### Hostname refused over HTTP
+
+A 403 response whose message says the server answers only requests addressed to `localhost`, a `.localhost` name, an IP address, or `HOST` means the browser reached Graph Explorer through another hostname, such as an alias in `/etc/hosts` or a reverse proxy on the same machine that forwards its own hostname. The proxy server checks the hostname when it serves plain HTTP on a loopback listen address, such as the default `127.0.0.1` when running from source. To fix it, either:
+
+- Open Graph Explorer at `localhost` or `127.0.0.1`
+- Set the [`HOST`](../../references/configuration/#host) environment variable to the hostname you use, without a port, such as in `.env.local` in your configuration folder, then restart the server
+
 ### Database Cannot Be Reached
 
 These errors mean the browser reached the proxy server, but the proxy server could not reach the database. Graph Explorer names the failure with one of three titles, and each one points at a different fix.

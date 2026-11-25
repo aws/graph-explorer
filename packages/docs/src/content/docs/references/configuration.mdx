@@ -15,14 +15,27 @@ These variables control server behavior, networking, and security.
 
 <Badge text="string" />
 
-The public hostname of the server. It feeds the Subject Alternative Name of the self-signed SSL certificate and the UI URL the server prints at startup. It doesn't choose where the server listens or limit who can reach it. See [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) and [Supported Hosting](../security/#supported-hosting).
+The hostname you open Graph Explorer at, such as `localhost` or `graph.example.com`, without a port. The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does.
 
-In Docker with HTTPS on, `HOST` decides where the certificate comes from. When it is set, a new container generates a fresh self-signed certificate for that hostname, which invalidates any trust you granted to the previous one. When it is unset, the container reuses the certificate files already in `cert-info` and stops if any are missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
+**With HTTPS**, `HOST` names the self-signed certificate, as its Subject Alternative Name. In Docker, it also decides where the certificate comes from. When it is set, a new container generates a fresh self-signed certificate for that hostname, which invalidates any trust you granted to the previous one. When it is unset, the container reuses the certificate files already in `cert-info` and stops if any are missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
+
+**Hostnames the server answers.** In some setups the server answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`, and refuses others with a 403 response. Find your setup:
+
+| Setup | Hostnames answered |
+| --- | --- |
+| HTTP on a loopback address, such as the default `127.0.0.1` from source or `::1` | Local names and `HOST` |
+| Docker, HTTP on host networking with `127.0.0.1` | Local names and `HOST` |
+| Amazon SageMaker sample lifecycle script, including host networking | Every hostname |
+| Docker, HTTP on the default listen address | Every hostname |
+| HTTP on a listen address that isn't loopback | Every hostname |
+| Any setup serving HTTPS | Every hostname |
+
+The check runs when the server serves plain HTTP on a loopback listen address, except in the container the Amazon SageMaker sample lifecycle script starts. To open Graph Explorer through another name in a "Local names and `HOST`" setup, such as an alias in `/etc/hosts` or a reverse proxy that forwards its own hostname, set `HOST` to that name and restart the server. See [Hostname refused over HTTP](../../guides/troubleshooting/#hostname-refused-over-http).
 
 Example: `localhost`
 
 - Required in Docker with HTTPS on, unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume
-- Default: none. When unset, the URL the server prints at startup uses `localhost`.
+- Default: none. The startup URL uses `localhost`.
 
 ### `PROXY_SERVER_PORT`
 
