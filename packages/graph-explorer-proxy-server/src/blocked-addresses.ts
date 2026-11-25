@@ -31,6 +31,25 @@ function withoutZone(address: string) {
   return address.replace(/%.*$/, "");
 }
 
+const loopbackAddresses = new BlockList();
+loopbackAddresses.addSubnet("127.0.0.0", 8, "ipv4");
+loopbackAddresses.addAddress("::1", "ipv6");
+
+/**
+ * True when the address is an IPv4 or IPv6 loopback address in any spelling,
+ * including IPv4-mapped IPv6 and a zoned `::1`.
+ */
+export function isLoopbackAddress(address: string): boolean {
+  const family = isIP(address);
+  return (
+    family !== 0 &&
+    loopbackAddresses.check(
+      withoutZone(address),
+      family === 6 ? "ipv6" : "ipv4",
+    )
+  );
+}
+
 /**
  * True when the value is an IP address in `reservedAddresses`, or an IPv6
  * address that embeds one of its IPv4 addresses in a form

@@ -29,6 +29,7 @@ function createTestApp(
   configPath = ".",
   corsOrigin?: string[],
   allowedDbOrigins?: Set<string>,
+  allowedHost?: string,
 ) {
   const app = createApp({
     configPath,
@@ -37,6 +38,7 @@ function createTestApp(
     version: testVersion,
     corsOrigin,
     allowedDbOrigins,
+    allowedHost,
   });
   app.locals.logger = createLogger(createTestEnvironment());
   return app;
@@ -286,6 +288,64 @@ describe("createApp", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  // ── Host check ────────────────────────────────────────────────────
+
+  describe("host check", () => {
+    it("refuses a request addressed to another hostname", async () => {
+      const app = createTestApp(".", undefined, undefined, "localhost");
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.message).toContain(
+        "set the HOST environment variable to the hostname you use, without a port, and restart the server",
+      );
+    });
+
+    it("refuses another hostname before serving the default connection", async () => {
+      const app = createTestApp(".", undefined, undefined, "localhost");
+      const response = await request(app)
+        .get("/defaultConnection")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(403);
+    });
+
+    it("answers a request addressed to localhost", async () => {
+      const app = createTestApp(".", undefined, undefined, "localhost");
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "localhost:8080");
+
+      expect(response.status).toBe(200);
+      expect(response.text).toBe("OK");
+    });
+
+    it("answers a request addressed to the HOST name", async () => {
+      const app = createTestApp(
+        ".",
+        undefined,
+        undefined,
+        "graph.example.test",
+      );
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "graph.example.test:8080");
+
+      expect(response.status).toBe(200);
+    });
+
+    it("answers any hostname when the check is off", async () => {
+      const app = createTestApp();
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(200);
+    });
   });
 
   // ── Static mount redirect ─────────────────────────────────────────

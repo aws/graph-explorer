@@ -434,6 +434,25 @@ describe("resolveServerConfig", () => {
       );
     });
   });
+
+  it("sets allowedHost to HOST over HTTP on a loopback listen address", () => {
+    const config = resolveServerConfig(
+      createTestEnvironment({ HOST: "graph.example.test" }),
+    );
+
+    expect(config.allowedHost).toBe("graph.example.test");
+  });
+
+  it("leaves allowedHost unset on a non-loopback listen address", () => {
+    const config = resolveServerConfig(
+      createTestEnvironment({
+        HOST: "graph.example.test",
+        PROXY_SERVER_LISTEN_ADDRESS: "::",
+      }),
+    );
+
+    expect(config.allowedHost).toBeUndefined();
+  });
 });
 
 describe("buildBaseUrl", () => {

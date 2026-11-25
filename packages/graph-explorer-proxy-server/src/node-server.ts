@@ -47,6 +47,7 @@ try {
 logStartupWarnings(serverConfig.startupWarnings, logger);
 
 const {
+  allowedHost,
   listenAddress,
   port,
   baseUrl,
@@ -64,6 +65,7 @@ const app = createApp({
   version: packageJson.version,
   corsOrigin: env.PROXY_SERVER_CORS_ORIGIN,
   allowedDbOrigins: env.PROXY_SERVER_ALLOWED_DB_ORIGINS,
+  allowedHost,
 });
 
 // Store logger on app.locals for access in middleware and routes
