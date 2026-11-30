@@ -15,9 +15,9 @@
   },
   "devDependencies": {
     "@astrojs/markdown-satteri": "0.4.10",
-    "@astrojs/starlight": "0.43.1",
+    "@astrojs/starlight": "0.43.2",
     "@fontsource/inter": "^5.3.0",
-    "@lucide/astro": "^1.77.0",
+    "@lucide/astro": "^1.82.0",
     "astro": "7.4.13",
     "astro-vtbot": "^3.1.0",
     "playwright-core": "^1.65.1",
