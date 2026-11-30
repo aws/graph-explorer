@@ -44,7 +44,7 @@
 - Key an `atomFamily` on a branded id, never on a freshly allocated array or object: the family never evicts, so each new key interns an entry nothing can reach again. To map an array, read the shared inputs from one plain atom and map in the hook, as `useDisplayVerticesFromVertices` does.
 - Server state goes in TanStack Query
 - Don't hand-roll loading state with a fetch inside `useEffect` when a query fits
-- **Exception: vertex icons.** They resolve through the `core/icons/` registry, read via `useSyncExternalStore`, because a per-hook subscription scaled with vertex-type count and locked up the schema view at 10k types. Don't move icon resolution back into TanStack Query — see `docs/adr/20260813-icon-registry-not-react-query.md`
+- **Exception: vertex icons.** They resolve through the `core/icons/` registry, read via `useSyncExternalStore` in components and `iconRegistry.subscribe` in the canvas style cache (`useGraphStyles.ts`), because a per-hook subscription scaled with vertex-type count and locked up the schema view at 10k types. Don't move icon resolution back into TanStack Query — see `docs/adr/20260813-icon-registry-not-react-query.md`
 
 ## Forms & validation
 

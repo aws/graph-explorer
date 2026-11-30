@@ -46,7 +46,7 @@ function preventContextMenu(e: MouseEvent<HTMLDivElement>) {
 /** Main schema graph visualization component */
 export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
   const { nodes, edges } = useSchemaGraphData();
-  const styles = useSchemaGraphStyles();
+  const { styles, subscribeStyles } = useSchemaGraphStyles();
   const layout = useAtomValue(schemaViewLayoutAlgorithmAtom);
 
   const [selection, setSelection] = useState<SchemaGraphSelection>(null);
@@ -101,6 +101,7 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 selectedEdgesIds={graphSelection?.edgeIds}
                 onSelectedElementIdsChange={handleSelectionChange}
                 styles={styles}
+                subscribeStyles={subscribeStyles}
                 layout={layout}
                 className="size-full"
                 onContextMenu={preventContextMenu}

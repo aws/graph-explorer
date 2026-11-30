@@ -202,6 +202,17 @@ describe("iconRegistry", () => {
     expect(iconRegistry.getSnapshot().size).toBe(0);
   });
 
+  it("notifies subscribers when a lucide icon fails to resolve", async () => {
+    const listener = vi.fn();
+    const unsubscribe = iconRegistry.subscribe(listener);
+
+    iconRegistry.request([lucideSource("not-a-real-icon-name-xyz")]);
+    await settle();
+    unsubscribe();
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
   it("notifies subscribers when an icon resolves and stops after unsubscribe", () => {
     const listener = vi.fn();
     const unsubscribe = iconRegistry.subscribe(listener);

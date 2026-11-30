@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, renderHook, waitFor } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import { VertexSymbol } from "@/components/VertexSymbol/VertexSymbol";
@@ -9,7 +9,10 @@ import {
   createVertexType,
   type VertexStyle,
 } from "@/core";
-import { useBackgroundImageMap } from "@/modules/GraphViewer/useBackgroundImageMap";
+import {
+  canvasBackgroundImage,
+  requestCanvasIcons,
+} from "@/modules/GraphViewer/canvasBackgroundImage";
 import { createSvgIconDataUrl } from "@/utils/testing";
 
 import { iconRegistry } from "./iconRegistry";
@@ -31,14 +34,21 @@ function style(overrides: Partial<VertexStyle>): VertexStyle {
   };
 }
 
+/** The style's canvas background image once its icon has resolved. */
+async function resolvedBackgroundImage(vertexStyle: VertexStyle) {
+  requestCanvasIcons([vertexStyle]);
+  return await waitFor(() => {
+    const image = canvasBackgroundImage(vertexStyle);
+    expect(image).not.toBeNull();
+    return image!;
+  });
+}
+
 describe("icon resolution across surfaces", () => {
   // The DOM surface and the canvas are keyed by icon identity in one registry,
   // so the same icon is resolved once no matter how many surfaces want it.
   it("resolves a shared icon once for both the canvas and a vertex symbol", async () => {
-    const canvas = renderHook(() =>
-      useBackgroundImageMap([style({ type: createVertexType("A") })]),
-    );
-    await waitFor(() => expect(canvas.result.current.size).toBe(1));
+    await resolvedBackgroundImage(style({ type: createVertexType("A") }));
     const resolved = iconRegistry.getSnapshot();
 
     render(<VertexSymbol vertexStyle={style({})} />);
@@ -48,19 +58,12 @@ describe("icon resolution across surfaces", () => {
 
   // A set-shaped cache key made adding one vertex type re-resolve every icon.
   it("does not re-resolve existing icons when the vertex set grows", async () => {
-    const first = [style({ type: createVertexType("A") })];
-    const { result, rerender } = renderHook(
-      (configs: VertexStyle[]) => useBackgroundImageMap(configs),
-      { initialProps: first },
-    );
-    await waitFor(() => expect(result.current.size).toBe(1));
+    await resolvedBackgroundImage(style({ type: createVertexType("A") }));
     const [sharedEntry] = iconRegistry.getSnapshot().values();
 
-    rerender([
-      ...first,
+    await resolvedBackgroundImage(
       style({ type: createVertexType("B"), iconUrl: OTHER_ICON }),
-    ]);
-    await waitFor(() => expect(result.current.size).toBe(2));
+    );
 
     // The new icon is added alongside the existing entry, not in place of it.
     expect([...iconRegistry.getSnapshot().values()]).toContain(sharedEntry);
@@ -73,19 +76,14 @@ describe("icon resolution across surfaces", () => {
   // `preserveAspectRatio` has no ratio to fit and the icon fills the padded box
   // square. So this covers viewBox synthesis end to end.
   it("carries a synthesized viewBox through to the canvas image for a wide custom icon", async () => {
-    const canvas = renderHook(() =>
-      useBackgroundImageMap([
-        style({
-          type: createVertexType("Wide"),
-          iconUrl: createSvgIconDataUrl(
-            `<svg width="400" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="100"/></svg>`,
-          ),
-        }),
-      ]),
+    const url = await resolvedBackgroundImage(
+      style({
+        type: createVertexType("Wide"),
+        iconUrl: createSvgIconDataUrl(
+          `<svg width="400" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="100"/></svg>`,
+        ),
+      }),
     );
-    await waitFor(() => expect(canvas.result.current.size).toBe(1));
-
-    const url = canvas.result.current.get(createVertexType("Wide"))!;
     // The wrapper nests the icon as its own data uri, hence the double decode.
     expect(decodeURIComponent(decodeURIComponent(url))).toContain(
       'viewBox="0 0 400 100"',

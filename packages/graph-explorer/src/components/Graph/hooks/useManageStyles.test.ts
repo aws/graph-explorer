@@ -58,4 +58,19 @@ describe("useManageStyles", () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
+
+  it("tells the subscriber which types the canvas draws", () => {
+    const cy = createGraph();
+    let drawnTypes: () => ReadonlySet<string> = () => new Set();
+    const subscribeStyles: StyleSubscriber = (_onStale, callback) => {
+      drawnTypes = callback;
+      return () => {};
+    };
+
+    renderHook(() =>
+      useManageStyles({ cy, styles: {}, layout: "F_COSE", subscribeStyles }),
+    );
+
+    expect(drawnTypes()).toStrictEqual(new Set(["A"]));
+  });
 });

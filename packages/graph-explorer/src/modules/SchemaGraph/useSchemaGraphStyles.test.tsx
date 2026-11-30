@@ -33,7 +33,7 @@ it("labels schema nodes and edges by display label over the per-type styles", ()
   dbState.addEdgeStyle(knows, edgeConfig);
 
   const { result } = renderHookWithState(() => useSchemaGraphStyles(), dbState);
-  const cy = createHeadlessGraph(result.current, [
+  const cy = createHeadlessGraph(result.current.styles, [
     {
       group: "nodes",
       data: { id: person, type: person, displayLabel: "A Person" },

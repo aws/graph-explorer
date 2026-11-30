@@ -9,13 +9,12 @@ import type { VertexStyle } from "@/core";
 
 import { createVertexType } from "@/core/entities/vertex";
 import { iconRegistry } from "@/core/icons";
-import {
-  createRandomVertexStyle,
-  createSvgIconDataUrl,
-  renderHookWithState,
-} from "@/utils/testing";
+import { createRandomVertexStyle, createSvgIconDataUrl } from "@/utils/testing";
 
-import { useBackgroundImageMap } from "./useBackgroundImageMap";
+import {
+  canvasBackgroundImage,
+  requestCanvasIcons,
+} from "./canvasBackgroundImage";
 
 const SVG_A = createSvgIconDataUrl(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v16H4z"/></svg>`,
@@ -29,8 +28,14 @@ function makeConfig(icon: Partial<VertexStyle>): VertexStyle {
   return { ...base, ...icon };
 }
 
-function renderMap(vtConfigs: VertexStyle[]) {
-  return renderHookWithState(() => useBackgroundImageMap(vtConfigs));
+/** The config's background image once its icon has resolved. */
+async function resolvedBackgroundImage(config: VertexStyle): Promise<string> {
+  requestCanvasIcons([config]);
+  return await waitFor(() => {
+    const image = canvasBackgroundImage(config);
+    expect(image).not.toBeNull();
+    return image!;
+  });
 }
 
 /**
@@ -42,14 +47,9 @@ function decodeIcon(url: string): string {
   return decodeURIComponent(decodeURIComponent(url));
 }
 
-describe("useBackgroundImageMap", () => {
+describe("canvasBackgroundImage", () => {
   beforeEach(() => {
     iconRegistry.reset();
-  });
-
-  it("returns an empty map when given no configs", async () => {
-    const { result } = renderMap([]);
-    await waitFor(() => expect(result.current.size).toBe(0));
   });
 
   // Issue #2108, the case the wrapper alone does not solve: without a viewBox
@@ -66,14 +66,9 @@ describe("useBackgroundImageMap", () => {
       iconImageType: "image/svg+xml",
     });
 
-    const { result } = renderMap([config]);
-
-    await waitFor(() =>
-      expect(result.current.has(createVertexType("NoViewBox"))).toBe(true),
+    expect(decodeIcon(await resolvedBackgroundImage(config))).toContain(
+      'viewBox="0 0 400 100"',
     );
-    expect(
-      decodeIcon(result.current.get(createVertexType("NoViewBox"))!),
-    ).toContain('viewBox="0 0 400 100"');
   });
 
   // Same fix, the other axis: a tall icon must synthesize a viewBox that
@@ -87,14 +82,9 @@ describe("useBackgroundImageMap", () => {
       iconImageType: "image/svg+xml",
     });
 
-    const { result } = renderMap([config]);
-
-    await waitFor(() =>
-      expect(result.current.has(createVertexType("TallNoViewBox"))).toBe(true),
+    expect(decodeIcon(await resolvedBackgroundImage(config))).toContain(
+      'viewBox="0 0 100 400"',
     );
-    expect(
-      decodeIcon(result.current.get(createVertexType("TallNoViewBox"))!),
-    ).toContain('viewBox="0 0 100 400"');
   });
 
   it("styles an svg into a data uri", async () => {
@@ -105,12 +95,7 @@ describe("useBackgroundImageMap", () => {
       color: "#FF0000",
     });
 
-    const { result } = renderMap([config]);
-
-    await waitFor(() =>
-      expect(result.current.has(createVertexType("Svg"))).toBe(true),
-    );
-    const url = result.current.get(createVertexType("Svg"))!;
+    const url = await resolvedBackgroundImage(config);
     expect(url.startsWith("data:image/svg+xml;utf8,")).toBe(true);
     expect(decodeIcon(url)).toContain("color:#FF0000");
   });
@@ -123,37 +108,28 @@ describe("useBackgroundImageMap", () => {
       color: "#00FF00",
     });
 
-    const { result } = renderMap([config]);
-
-    await waitFor(() =>
-      expect(result.current.has(createVertexType("Lucide"))).toBe(true),
-    );
-    const url = result.current.get(createVertexType("Lucide"))!;
+    const url = await resolvedBackgroundImage(config);
     expect(url.startsWith("data:image/svg+xml;utf8,")).toBe(true);
     expect(decodeIcon(url)).toContain("color:#00FF00");
   });
 
-  it("omits configs with no icon and unresolvable icons", async () => {
+  it("returns none for a style without an icon", () => {
     const none = makeConfig({ type: createVertexType("None"), iconUrl: "" });
+
+    expect(canvasBackgroundImage(none)).toBe("none");
+  });
+
+  it("returns none for an icon that cannot resolve", async () => {
     const unknownLucide = makeConfig({
       type: createVertexType("Unknown"),
       iconUrl: "lucide:not-a-real-icon-name-xyz",
       iconImageType: "image/svg+xml",
     });
-    const raster = makeConfig({
-      type: createVertexType("Raster"),
-      iconUrl: "data:image/png;base64,QUJD",
-      iconImageType: "image/png",
-    });
 
-    const { result } = renderMap([none, unknownLucide, raster]);
+    requestCanvasIcons([unknownLucide]);
+    await waitFor(() => expect(iconRegistry.pendingCount).toBe(0));
 
-    await waitFor(() =>
-      expect(result.current.has(createVertexType("Raster"))).toBe(true),
-    );
-    expect(result.current.has(createVertexType("None"))).toBe(false);
-    expect(result.current.has(createVertexType("Unknown"))).toBe(false);
-    expect(result.current.size).toBe(1);
+    expect(canvasBackgroundImage(unknownLucide)).toBe("none");
   });
 
   it("renders one icon in two colors for two vertex types", async () => {
@@ -170,13 +146,10 @@ describe("useBackgroundImageMap", () => {
       color: "#0000FF",
     });
 
-    const { result } = renderMap([red, blue]);
-
-    await waitFor(() => expect(result.current.size).toBe(2));
-    expect(decodeIcon(result.current.get(createVertexType("Red"))!)).toContain(
+    expect(decodeIcon(await resolvedBackgroundImage(red))).toContain(
       "color:#FF0000",
     );
-    expect(decodeIcon(result.current.get(createVertexType("Blue"))!)).toContain(
+    expect(decodeIcon(await resolvedBackgroundImage(blue))).toContain(
       "color:#0000FF",
     );
     // One icon identity, so one entry — color is applied by a pure transform.
@@ -208,11 +181,15 @@ describe("useBackgroundImageMap", () => {
         }),
       );
     }
-    const expectedResolvable = configs.filter(c => c.iconUrl).length;
+    const resolvable = configs.filter(c => c.iconUrl);
 
-    const { result } = renderMap(configs);
-
-    await waitFor(() => expect(result.current.size).toBe(expectedResolvable));
+    requestCanvasIcons(configs);
+    await waitFor(() => {
+      const images = configs.map(canvasBackgroundImage);
+      expect(
+        images.filter(image => image !== null && image !== "none"),
+      ).toHaveLength(resolvable.length);
+    });
 
     expect(iconRegistry.getSnapshot().size).toBe(5);
   });

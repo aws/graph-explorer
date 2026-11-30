@@ -5,7 +5,8 @@
 - **Updated:** 2026-10-02 — the canvas wraps every icon in a padded square `data:` SVG for aspect fit (issue #2108, PR #2142). See Canvas sizing below. The icon allowlist is owned by ADR `styling-file-format`.
 - **Updated:** 2026-10-05 — SVG icons decode from their `data:` url in place, and a failed resolution is final rather than retried (issue #2354). See Decision 1.
 - **Updated:** 2026-10-14 — `VertexIcon` draws user SVG through the registry as an image, so no surface inlines untrusted markup, and image urls are cached per resolved icon and color (issue #2408). See Decision 2.
-- **Related:** PR #2102; issues #2091, #2103, #2105, #2107. Supersedes the icon-resolution decisions in PR #1777. Affects `core/icons/`, `modules/GraphViewer/useBackgroundImageMap.ts`, `components/VertexSymbol/`.
+- **Updated:** 2026-11-30 — the canvas no longer reads icons through a hook. `useBackgroundImageMap` and `useResolvedIcons` were removed; the canvas style cache in `modules/GraphViewer/useGraphStyles.ts` holds one `iconRegistry.subscribe` and builds each type's image with `canvasBackgroundImage` when Cytoscape first draws it. Decision 1 is unchanged.
+- **Related:** PR #2102; issues #2091, #2103, #2105, #2107. Supersedes the icon-resolution decisions in PR #1777. Affects `core/icons/`, `modules/GraphViewer/useGraphStyles.ts`, `components/VertexSymbol/`.
 
 ## Context
 

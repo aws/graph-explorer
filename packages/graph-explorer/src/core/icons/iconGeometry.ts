@@ -1,6 +1,6 @@
 /**
  * Shared inset geometry for every icon surface. The canvas
- * (`useBackgroundImageMap`) and the style preview (`VertexSymbol`) each fit an
+ * (`canvasBackgroundImage`) and the style preview (`VertexSymbol`) each fit an
  * icon into a square box by `preserveAspectRatio`, and both must agree on how
  * much of that box the icon occupies — changing one without the other would
  * silently desync what the preview shows from what the canvas renders.
