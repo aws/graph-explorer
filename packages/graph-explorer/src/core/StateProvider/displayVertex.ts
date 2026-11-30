@@ -16,6 +16,7 @@ import {
   vertexStyleByTypeAtom,
   type VertexStyle,
   type VertexType,
+  typeDisplayLabel,
 } from "@/core";
 import { type TextTransformer, textTransformSelector } from "@/hooks";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
@@ -48,7 +49,7 @@ export function useDisplayVerticesInCanvas() {
 
 /** Maps a `Vertex` instance to a `DisplayVertex` instance using the schema and any user styles. */
 export function useDisplayVertexFromVertex(vertex: Vertex) {
-  return useAtomValue(displayVertexSelector(vertex));
+  return toDisplayVertex(vertex, useAtomValue(displayVertexContextSelector));
 }
 
 /** Maps the `Vertex` instances to a `DisplayVertex` instances using the schema and any user styles. */
@@ -59,14 +60,11 @@ export function useDisplayVerticesFromVertices(vertices: Vertex[]) {
   );
 }
 
-const selectedDisplayVerticesSelector = atom(get => {
-  const selectedIds = get(nodesSelectedIdsAtom);
-  return Array.from(selectedIds)
-    .map(id => get(nodeSelector(id)))
-    .filter(n => n != null)
-    .map(n => get(displayVertexSelector(n)))
-    .filter(n => n != null);
-});
+const selectedDisplayVerticesSelector = atom(get =>
+  Array.from(get(nodesSelectedIdsAtom), id =>
+    get(displayVertexSelector(id)),
+  ).filter(vertex => vertex != null),
+);
 
 /** Maps all `Vertex` instances which are selected in the graph canvas to `DisplayVertex` instances. */
 export function useSelectedDisplayVertices() {
@@ -91,7 +89,9 @@ function toDisplayVertex(
   const vertexTypes =
     vertex.types && vertex.types.length > 0 ? vertex.types : [vertex.type];
   const displayTypes = vertexTypes
-    .map(type => styleOf(type).displayLabel ?? textTransform(type))
+    .map(type =>
+      typeDisplayLabel(type, styleOf(type).displayLabel, textTransform),
+    )
     .join(", ");
 
   // Map all the attributes for displaying
@@ -136,16 +136,20 @@ function toDisplayVertex(
   };
 }
 
-/** Maps a `Vertex` to its `DisplayVertex`, using the schema and any user styles. */
-export const displayVertexSelector = atomFamily((vertex: Vertex) =>
-  atom(get =>
-    toDisplayVertex(vertex, {
+/** The `DisplayVertex` for a canvas vertex, or `null` when the id is not on the canvas. Keyed on the id, so re-deriving a vertex does not intern a second entry. */
+export const displayVertexSelector = atomFamily((id: VertexId) =>
+  atom(get => {
+    const vertex = get(nodeSelector(id));
+    if (!vertex) {
+      return null;
+    }
+    return toDisplayVertex(vertex, {
       textTransform: get(textTransformSelector),
       isSparql: get(queryEngineSelector) === "sparql",
       // Read per type, so a vertex recomputes only when one of its own types' styles changes.
       styleOf: type => get(vertexStyleByTypeAtom(type)),
-    }),
-  ),
+    });
+  }),
 );
 
 /** The `DisplayVertexContext` for vertices mapped outside the family, read once per store change. */
@@ -158,12 +162,13 @@ const displayVertexContextSelector = atom((get): DisplayVertexContext => {
   };
 });
 
-const displayVerticesInCanvasSelector = atom(
-  get =>
-    new Map(
-      Array.from(get(nodesAtom).values(), vertex => [
-        vertex.id,
-        get(displayVertexSelector(vertex)),
-      ]),
-    ),
-);
+const displayVerticesInCanvasSelector = atom(get => {
+  const result = new Map<VertexId, DisplayVertex>();
+  for (const id of get(nodesAtom).keys()) {
+    const vertex = get(displayVertexSelector(id));
+    if (vertex) {
+      result.set(id, vertex);
+    }
+  }
+  return result;
+});

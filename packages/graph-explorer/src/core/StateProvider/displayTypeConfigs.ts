@@ -165,6 +165,15 @@ export const displayEdgeTypeConfigsSelector = atom(get => {
   );
 });
 
+/** The label a type is shown by: the user's display label, otherwise the transformed type name. */
+export function typeDisplayLabel(
+  type: VertexType | EdgeType,
+  displayLabel: string | undefined,
+  textTransform: TextTransformer,
+): string {
+  return displayLabel || textTransform(type) || LABELS.MISSING_TYPE;
+}
+
 export function mapToDisplayVertexTypeConfig(
   typeConfig: VertexTypeConfig,
   displayLabel: string | undefined,
@@ -181,8 +190,11 @@ export function mapToDisplayVertexTypeConfig(
 
   const result: DisplayVertexTypeConfig = {
     type: typeConfig.type,
-    displayLabel:
-      displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE,
+    displayLabel: typeDisplayLabel(
+      typeConfig.type,
+      displayLabel,
+      textTransform,
+    ),
     attributes,
   };
   return result;
@@ -204,8 +216,11 @@ export function mapToDisplayEdgeTypeConfig(
 
   const result: DisplayEdgeTypeConfig = {
     type: typeConfig.type,
-    displayLabel:
-      displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE,
+    displayLabel: typeDisplayLabel(
+      typeConfig.type,
+      displayLabel,
+      textTransform,
+    ),
     attributes,
   };
   return result;
