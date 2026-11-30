@@ -13,8 +13,6 @@ export type CytoscapeType = cytoscape.Core & Partial<CytoscapeCanvas>;
 export type Config = {
   minZoom?: number;
   maxZoom?: number;
-  motionBlur?: boolean;
-  hideEdgesOnViewport?: boolean;
   boxSelectionEnabled?: boolean;
   zoom?: number;
   autounselectify?: boolean;
