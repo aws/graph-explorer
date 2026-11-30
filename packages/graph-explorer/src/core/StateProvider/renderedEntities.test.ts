@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   createEdgeId,
+  createEdgeType,
+  createVertex,
   createVertexId,
   createVertexType,
 } from "@/core/entities";
@@ -12,10 +14,13 @@ import {
   createRandomEdge,
   createRandomVertex,
   createTestableVertex,
+  createRandomVertexId,
   DbState,
   renderHookWithJotai,
+  renderHookWithState,
 } from "@/utils/testing";
 
+import { getAppStore } from "./appStore";
 import {
   createRenderedEdgeId,
   createRenderedVertexId,
@@ -25,6 +30,7 @@ import {
   type RenderedVertexId,
   useRenderedEntities,
 } from "./renderedEntities";
+import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 describe("createRenderedVertexId", () => {
   it("should create a rendered vertex id out of a string", () => {
@@ -317,5 +323,48 @@ describe("useRenderedEntities edges", () => {
       const edgeIds = result.current.edges.map(e => e.data.id);
       expect(edgeIds).toEqual(expectedRenderedEdges);
     });
+  });
+});
+
+describe("useRenderedEntities", () => {
+  it("keeps the drawn vertices and edges when an undrawn type's style changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph(createRandomEdge(source, target));
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+    dbState.addEdgeStyle(worksAt, { lineColor: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, { type: company, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
   });
 });

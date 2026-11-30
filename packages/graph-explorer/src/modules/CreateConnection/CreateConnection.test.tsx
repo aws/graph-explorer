@@ -136,12 +136,7 @@ describe("CreateConnection", () => {
       const store = renderCreateConnection(
         <CreateConnection
           existingConfig={{
-            ...mergeConfiguration(
-              null,
-              existingConnection,
-              new Map(),
-              new Map(),
-            ),
+            ...mergeConfiguration(null, existingConnection),
             totalVertices: 0,
             vertexTypes: [],
             totalEdges: 0,
@@ -392,7 +387,7 @@ describe("CreateConnection", () => {
       const store = renderCreateConnection(
         <CreateConnection
           existingConfig={{
-            ...mergeConfiguration(null, connection, new Map(), new Map()),
+            ...mergeConfiguration(null, connection),
             totalVertices: 0,
             vertexTypes: [],
             totalEdges: 0,
@@ -723,7 +718,7 @@ describe("CreateConnection", () => {
     renderCreateConnection(
       <CreateConnection
         existingConfig={{
-          ...mergeConfiguration(null, connection, new Map(), new Map()),
+          ...mergeConfiguration(null, connection),
           totalVertices: 0,
           vertexTypes: [],
           totalEdges: 0,

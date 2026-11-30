@@ -245,7 +245,7 @@ function DisplayNameAndDescriptionOptions({
   vertexType: VertexType;
 }) {
   const t = useTranslations();
-  const vertexConfig = useVertexTypeConfig(vertexType);
+  const { vertexStyle, setVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
   const selectOptions = (() => {
     const options = displayConfig.attributes.map(attr => ({
@@ -265,7 +265,6 @@ function DisplayNameAndDescriptionOptions({
     return options;
   })();
 
-  const { setVertexStyle } = useVertexStyling(vertexType);
   const onDisplayNameChange =
     (field: "name" | "longName") => (value: string | string[]) => {
       if (field === "name") {
@@ -281,7 +280,7 @@ function DisplayNameAndDescriptionOptions({
     <div className="flex flex-wrap gap-2">
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.displayNameAttribute || ""}
+        value={vertexStyle.displayNameAttribute}
         onValueChange={onDisplayNameChange("name")}
         options={selectOptions}
         label="Display Name"
@@ -289,7 +288,7 @@ function DisplayNameAndDescriptionOptions({
       />
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.longDisplayNameAttribute || ""}
+        value={vertexStyle.longDisplayNameAttribute}
         onValueChange={onDisplayNameChange("longName")}
         options={selectOptions}
         label="Display Description"

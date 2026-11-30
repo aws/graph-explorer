@@ -144,16 +144,16 @@ export function createEdgeConnection(options: {
 
 /**
  * A configuration assembled in memory by merging the stored
- * {@link SavedConnection} with its active schema and user styling. Unlike the
- * persisted {@link SavedConnection}, this carries the schema inline for the UI
- * to consume.
+ * {@link SavedConnection} with its active schema. Unlike the persisted
+ * {@link SavedConnection}, this carries the schema inline for the UI to
+ * consume.
  */
 export type MergedConfiguration = SavedConnection & {
   /**
    * Database schema: types, names, labels, icons, ...
    *
-   * Always present — `mergeConfiguration` builds it from the active schema and
-   * user styling, defaulting to empty type lists when there is no schema yet.
+   * Always present — `mergeConfiguration` builds it from the active schema,
+   * defaulting to empty type lists when there is no schema yet.
    */
   schema: SchemaStorageModel;
 };

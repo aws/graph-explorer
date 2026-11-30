@@ -91,7 +91,7 @@ describe("useDisplayEdgeFromEdge", () => {
     );
   });
 
-  it("should have display name that matches the types when displayNameAttribute is 'type'", () => {
+  it("ignores a display name attribute stored on the schema", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
