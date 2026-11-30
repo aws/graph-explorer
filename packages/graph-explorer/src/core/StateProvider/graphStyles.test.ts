@@ -4,19 +4,22 @@ import { useAtomValue } from "jotai";
 import { act } from "react";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createEdgeType, createVertexType } from "@/core";
+import { createEdgeType, createVertexType, getAppStore } from "@/core";
 import { DbState, renderHookWithState } from "@/utils/testing";
 
 import {
   appDefaultEdgeStyle,
   appDefaultVertexStyle,
   edgeStyleAtom,
+  edgeStyleByTypeAtom,
   type EdgeStyleStorage,
   useEdgeStyling,
   useVertexStyling,
   vertexStyleAtom,
+  vertexStyleByTypeAtom,
   type VertexStyleStorage,
 } from "./graphStyles";
+import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 function createExpectedVertex(existing: VertexStyleStorage) {
   return {
@@ -460,5 +463,107 @@ describe("edgeStyleAtom", () => {
     expect(result.current.get(edgeType)).toStrictEqual(
       createExpectedEdge({ type: edgeType }),
     );
+  });
+});
+
+describe("vertexStyleByTypeAtom", () => {
+  it("keeps a type's resolved style when another type's style changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    dbState.addVertexStyle(person, { color: "#ff0000" });
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexStyleByTypeAtom(person)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, {
+          ...prev.get(company),
+          color: "#0000ff",
+          type: company,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("resolves a new style when the type's own style changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    dbState.addVertexStyle(person, { color: "#ff0000" });
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexStyleByTypeAtom(person)),
+      dbState,
+    );
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          color: "#0000ff",
+          type: person,
+        }),
+      );
+    });
+
+    expect(result.current.color).toBe("#0000ff");
+  });
+});
+
+describe("edgeStyleByTypeAtom", () => {
+  it("keeps a type's resolved style when another type's style changes", () => {
+    const dbState = new DbState();
+    const knows = createEdgeType("KNOWS");
+    const worksAt = createEdgeType("WORKS_AT");
+    dbState.addEdgeStyle(knows, { lineColor: "#ff0000" });
+    dbState.addEdgeStyle(worksAt, { lineColor: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeStyleByTypeAtom(knows)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          lineColor: "#0000ff",
+          type: worksAt,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("resolves a new style when the type's own style changes", () => {
+    const dbState = new DbState();
+    const knows = createEdgeType("KNOWS");
+    dbState.addEdgeStyle(knows, { lineColor: "#ff0000" });
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeStyleByTypeAtom(knows)),
+      dbState,
+    );
+
+    act(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(knows, {
+          ...prev.get(knows),
+          lineColor: "#0000ff",
+          type: knows,
+        }),
+      );
+    });
+
+    expect(result.current.lineColor).toBe("#0000ff");
   });
 });

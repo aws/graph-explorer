@@ -25,6 +25,7 @@ import {
   useDisplayVertexFromVertex,
   useDisplayVerticesFromVertices,
   useDisplayVerticesInCanvas,
+  userVertexStylesAtom,
   type Vertex,
 } from "@/core";
 import { formatDate, LABELS } from "@/utils";
@@ -306,6 +307,36 @@ describe("useDisplayVerticesInCanvas", () => {
     });
 
     expect(result.current.has(added.id)).toBe(true);
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("keeps a vertex's display object when another type's style changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(vertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, {
+          ...prev.get(company),
+          color: "#0000ff",
+          type: company,
+        }),
+      );
+    });
+
     expect(result.current.get(vertex.id)).toBe(before);
   });
 });
