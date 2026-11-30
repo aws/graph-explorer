@@ -25,7 +25,7 @@ export const getStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy">) => {
+}: Omit<UseManageStylesProps, "cy" | "subscribeStyles">) => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
 
   if (!hideDefaultNodeLabels) {
@@ -146,11 +146,15 @@ export type StyleSelector =
         | undefined;
     };
 
+/** Calls `onStale` whenever a value the style mappers read has changed. Returns the unsubscribe. */
+export type StyleSubscriber = (onStale: () => void) => () => void;
+
 export type UseManageStylesProps = {
   cy?: CytoscapeType;
   styles?: {
     [selector: string]: StyleSelector;
   };
+  subscribeStyles?: StyleSubscriber;
   layout: string;
   badgesEnabled?: boolean;
   hideDefaultNodeLabels?: boolean;
@@ -162,6 +166,7 @@ export type UseManageStylesProps = {
 const useManageStyles = ({
   cy,
   styles,
+  subscribeStyles,
   layout,
   badgesEnabled,
   hideDefaultEdgeLabels,
@@ -192,6 +197,14 @@ const useManageStyles = ({
     defaultNodeLabelAttribute,
     defaultEdgeLabelAttribute,
   ]);
+
+  useEffect(() => {
+    if (!cy || !subscribeStyles) {
+      return;
+    }
+    // Re-runs the mappers without rebuilding the stylesheet.
+    return subscribeStyles(() => cy.style().update());
+  }, [cy, subscribeStyles]);
 };
 
 export default useManageStyles;
