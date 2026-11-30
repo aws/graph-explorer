@@ -3,6 +3,7 @@
 import type { QueryEngine } from "@shared/types";
 
 import { createRandomDate, createRandomName } from "@shared/utils/testing";
+import { act as actOnStore } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
@@ -16,10 +17,14 @@ import {
   createVertexId,
   createVertexType,
   type DisplayAttribute,
+  getAppStore,
   getRawId,
+  nodesAtom,
   schemaAtom,
   type SchemaStorageModel,
   useDisplayVertexFromVertex,
+  useDisplayVerticesFromVertices,
+  useDisplayVerticesInCanvas,
   type Vertex,
 } from "@/core";
 import { formatDate, LABELS } from "@/utils";
@@ -239,4 +244,68 @@ describe("useDisplayVertexFromVertex", () => {
       store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("useDisplayVerticesFromVertices", () => {
+  it("maps vertices that are not on the canvas", () => {
+    const first = createRandomVertex();
+    const second = createRandomVertex();
+
+    const { result } = renderHookWithState(() =>
+      useDisplayVerticesFromVertices([first, second]),
+    );
+
+    expect(
+      Array.from(result.current, ([id, vertex]) => [id, vertex.displayTypes]),
+    ).toStrictEqual([
+      [first.id, first.type],
+      [second.id, second.type],
+    ]);
+  });
+
+  it("uses the display label from user styles", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+
+    const vtConfig = createRandomVertexTypeConfig();
+    vtConfig.type = vertex.type;
+    vtConfig.displayLabel = createRandomName("schema");
+    dbState.activeSchema.vertices.push(vtConfig);
+
+    const userPrefs = createRandomVertexStyleStorage();
+    userPrefs.type = vertex.type;
+    userPrefs.displayLabel = createRandomName("userPrefs");
+    dbState.vertexStyles.set(userPrefs.type, userPrefs);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesFromVertices([vertex]),
+      dbState,
+    );
+
+    expect(result.current.get(vertex.id)?.displayTypes).toStrictEqual(
+      userPrefs.displayLabel,
+    );
+  });
+});
+
+describe("useDisplayVerticesInCanvas", () => {
+  it("keeps an unchanged vertex's display object when another vertex is added", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(vertex.id);
+
+    const added = createRandomVertex();
+    actOnStore(() => {
+      getAppStore().set(nodesAtom, prev => new Map(prev).set(added.id, added));
+    });
+
+    expect(result.current.has(added.id)).toBe(true);
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
 });

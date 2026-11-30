@@ -12,10 +12,12 @@ import {
   useVertex,
   type Vertex,
   type VertexId,
+  vertexStyleAtom,
   vertexStyleByTypeAtom,
+  type VertexStyle,
   type VertexType,
 } from "@/core";
-import { textTransformSelector } from "@/hooks";
+import { type TextTransformer, textTransformSelector } from "@/hooks";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /** Represents a vertex's display information after all transformations have been applied. */
@@ -51,7 +53,10 @@ export function useDisplayVertexFromVertex(vertex: Vertex) {
 
 /** Maps the `Vertex` instances to a `DisplayVertex` instances using the schema and any user styles. */
 export function useDisplayVerticesFromVertices(vertices: Vertex[]) {
-  return useAtomValue(displayVerticesSelector(vertices));
+  const context = useAtomValue(displayVertexContextSelector);
+  return new Map(
+    vertices.map(vertex => [vertex.id, toDisplayVertex(vertex, context)]),
+  );
 }
 
 const selectedDisplayVerticesSelector = atom(get => {
@@ -68,78 +73,97 @@ export function useSelectedDisplayVertices() {
   return useAtomValue(selectedDisplayVerticesSelector);
 }
 
-/** Maps a `Vertex` to its `DisplayVertex`, using the schema and any user styles. */
-export const displayVertexSelector = atomFamily((vertex: Vertex) =>
-  atom(get => {
-    const textTransform = get(textTransformSelector);
-    const queryEngine = get(queryEngineSelector);
-    const isSparql = queryEngine === "sparql";
+/** What a vertex needs, besides itself, to become a `DisplayVertex`. */
+type DisplayVertexContext = {
+  textTransform: TextTransformer;
+  isSparql: boolean;
+  styleOf(type: VertexType): VertexStyle;
+};
 
-    const rawStringId = String(getRawId(vertex.id));
-    const displayId = isSparql ? textTransform(rawStringId) : rawStringId;
+function toDisplayVertex(
+  vertex: Vertex,
+  { textTransform, isSparql, styleOf }: DisplayVertexContext,
+): DisplayVertex {
+  const rawStringId = String(getRawId(vertex.id));
+  const displayId = isSparql ? textTransform(rawStringId) : rawStringId;
 
-    // List all vertex types for displaying
-    const vertexTypes =
-      vertex.types && vertex.types.length > 0 ? vertex.types : [vertex.type];
-    const displayTypes = vertexTypes
-      .map(
-        type =>
-          get(vertexStyleByTypeAtom(type)).displayLabel ?? textTransform(type),
-      )
-      .join(", ");
+  // List all vertex types for displaying
+  const vertexTypes =
+    vertex.types && vertex.types.length > 0 ? vertex.types : [vertex.type];
+  const displayTypes = vertexTypes
+    .map(type => styleOf(type).displayLabel ?? textTransform(type))
+    .join(", ");
 
-    // Map all the attributes for displaying
-    const sortedAttributes = getSortedDisplayAttributes(vertex, textTransform);
+  // Map all the attributes for displaying
+  const sortedAttributes = getSortedDisplayAttributes(vertex, textTransform);
 
-    // Get the display name and description for the vertex
-    function getDisplayAttributeValueByName(name: string | undefined) {
-      if (name === RESERVED_ID_PROPERTY) {
-        return displayId;
-      } else if (name === RESERVED_TYPES_PROPERTY) {
-        return displayTypes;
-      } else if (name) {
-        return (
-          sortedAttributes.find(attr => attr.name === name)?.displayValue ??
-          LABELS.MISSING_VALUE
-        );
-      }
-
-      return LABELS.MISSING_VALUE;
+  // Get the display name and description for the vertex
+  function getDisplayAttributeValueByName(name: string | undefined) {
+    if (name === RESERVED_ID_PROPERTY) {
+      return displayId;
+    } else if (name === RESERVED_TYPES_PROPERTY) {
+      return displayTypes;
+    } else if (name) {
+      return (
+        sortedAttributes.find(attr => attr.name === name)?.displayValue ??
+        LABELS.MISSING_VALUE
+      );
     }
 
-    const vertexStyle = get(vertexStyleByTypeAtom(vertex.type));
-    const displayName = getDisplayAttributeValueByName(
-      vertexStyle.displayNameAttribute,
-    );
-    const displayDescription = getDisplayAttributeValueByName(
-      vertexStyle.longDisplayNameAttribute,
-    );
+    return LABELS.MISSING_VALUE;
+  }
 
-    const result: DisplayVertex = {
-      entityType: "vertex",
-      id: vertex.id,
-      primaryType: vertex.type,
-      types: vertexTypes,
-      displayId,
-      displayTypes,
-      displayName,
-      displayDescription,
-      attributes: sortedAttributes,
-      isBlankNode: vertex.isBlankNode ?? false,
-      original: vertex,
-    };
-    return result;
-  }),
+  const vertexStyle = styleOf(vertex.type);
+  const displayName = getDisplayAttributeValueByName(
+    vertexStyle.displayNameAttribute,
+  );
+  const displayDescription = getDisplayAttributeValueByName(
+    vertexStyle.longDisplayNameAttribute,
+  );
+
+  return {
+    entityType: "vertex",
+    id: vertex.id,
+    primaryType: vertex.type,
+    types: vertexTypes,
+    displayId,
+    displayTypes,
+    displayName,
+    displayDescription,
+    attributes: sortedAttributes,
+    isBlankNode: vertex.isBlankNode ?? false,
+    original: vertex,
+  };
+}
+
+/** Maps a `Vertex` to its `DisplayVertex`, using the schema and any user styles. */
+export const displayVertexSelector = atomFamily((vertex: Vertex) =>
+  atom(get =>
+    toDisplayVertex(vertex, {
+      textTransform: get(textTransformSelector),
+      isSparql: get(queryEngineSelector) === "sparql",
+      // Read per type, so a vertex recomputes only when one of its own types' styles changes.
+      styleOf: type => get(vertexStyleByTypeAtom(type)),
+    }),
+  ),
 );
 
-const displayVerticesSelector = atomFamily((vertices: Vertex[]) =>
-  atom(get => {
-    return new Map(
-      vertices.map(vertex => [vertex.id, get(displayVertexSelector(vertex))]),
-    );
-  }),
-);
-
-const displayVerticesInCanvasSelector = atom(get => {
-  return get(displayVerticesSelector(Array.from(get(nodesAtom).values())));
+/** The `DisplayVertexContext` for vertices mapped outside the family, read once per store change. */
+const displayVertexContextSelector = atom((get): DisplayVertexContext => {
+  const styles = get(vertexStyleAtom);
+  return {
+    textTransform: get(textTransformSelector),
+    isSparql: get(queryEngineSelector) === "sparql",
+    styleOf: type => styles.get(type),
+  };
 });
+
+const displayVerticesInCanvasSelector = atom(
+  get =>
+    new Map(
+      Array.from(get(nodesAtom).values(), vertex => [
+        vertex.id,
+        get(displayVertexSelector(vertex)),
+      ]),
+    ),
+);
