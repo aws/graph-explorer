@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@aws-crypto/sha256-js": "^5.2.0",
-    "@aws-sdk/credential-providers": "^3.1175.0",
+    "@aws-sdk/credential-providers": "^3.1178.0",
     "@graph-explorer/shared": "workspace:*",
     "@smithy/protocol-http": "^5.6.2",
     "@smithy/signature-v4": "^5.7.4",
@@ -31,7 +31,7 @@
     "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.2",
     "vite-plus": "catalog:"
