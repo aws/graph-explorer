@@ -7,12 +7,10 @@ import {
   activeSchemaAtom,
   type AttributeConfig,
   edgeStyleByTypeAtom,
-  type EdgeStyle,
   type EdgeType,
   type EdgeTypeConfig,
   edgeTypeConfigSelector,
   vertexStyleByTypeAtom,
-  type VertexStyle,
   type VertexType,
   type VertexTypeConfig,
   vertexTypeConfigSelector,
@@ -111,13 +109,27 @@ export function useSearchableAttributes(type: string) {
   );
 }
 
+/** A type's user display label, so a color edit does not rebuild the type's display config. */
+const vertexDisplayLabelByTypeAtom = atomFamily((type: VertexType) =>
+  atom(get => get(vertexStyleByTypeAtom(type)).displayLabel),
+);
+
+/** A type's user display label, so a color edit does not rebuild the type's display config. */
+const edgeDisplayLabelByTypeAtom = atomFamily((type: EdgeType) =>
+  atom(get => get(edgeStyleByTypeAtom(type)).displayLabel),
+);
+
 /** Gets the matching vertex type config or a generated default value. */
 export const displayVertexTypeConfigSelector = atomFamily((type: VertexType) =>
   atom(get => {
     const textTransform = get(textTransformSelector);
-    const style = get(vertexStyleByTypeAtom(type));
+    const displayLabel = get(vertexDisplayLabelByTypeAtom(type));
     const typeConfig = get(vertexTypeConfigSelector(type));
-    return mapToDisplayVertexTypeConfig(typeConfig, style, textTransform);
+    return mapToDisplayVertexTypeConfig(
+      typeConfig,
+      displayLabel,
+      textTransform,
+    );
   }),
 );
 
@@ -136,9 +148,9 @@ export const displayVertexTypeConfigsSelector = atom(get => {
 export const displayEdgeTypeConfigSelector = atomFamily((type: EdgeType) =>
   atom(get => {
     const textTransform = get(textTransformSelector);
-    const style = get(edgeStyleByTypeAtom(type));
+    const displayLabel = get(edgeDisplayLabelByTypeAtom(type));
     const typeConfig = get(edgeTypeConfigSelector(type));
-    return mapToDisplayEdgeTypeConfig(typeConfig, style, textTransform);
+    return mapToDisplayEdgeTypeConfig(typeConfig, displayLabel, textTransform);
   }),
 );
 
@@ -155,12 +167,9 @@ export const displayEdgeTypeConfigsSelector = atom(get => {
 
 export function mapToDisplayVertexTypeConfig(
   typeConfig: VertexTypeConfig,
-  style: VertexStyle,
+  displayLabel: string | undefined,
   textTransform: TextTransformer,
 ): DisplayVertexTypeConfig {
-  const displayLabel =
-    style.displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE;
-
   const attributes: DisplayConfigAttribute[] = typeConfig.attributes
     .map(attr => ({
       name: attr.name,
@@ -172,7 +181,8 @@ export function mapToDisplayVertexTypeConfig(
 
   const result: DisplayVertexTypeConfig = {
     type: typeConfig.type,
-    displayLabel,
+    displayLabel:
+      displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE,
     attributes,
   };
   return result;
@@ -180,12 +190,9 @@ export function mapToDisplayVertexTypeConfig(
 
 export function mapToDisplayEdgeTypeConfig(
   typeConfig: EdgeTypeConfig,
-  style: EdgeStyle,
+  displayLabel: string | undefined,
   textTransform: TextTransformer,
 ): DisplayEdgeTypeConfig {
-  const displayLabel =
-    style.displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE;
-
   const attributes: DisplayConfigAttribute[] = typeConfig.attributes
     .map(attr => ({
       name: attr.name,
@@ -197,7 +204,8 @@ export function mapToDisplayEdgeTypeConfig(
 
   const result: DisplayEdgeTypeConfig = {
     type: typeConfig.type,
-    displayLabel,
+    displayLabel:
+      displayLabel || textTransform(typeConfig.type) || LABELS.MISSING_TYPE,
     attributes,
   };
   return result;

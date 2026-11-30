@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 
 import { createRandomName } from "@shared/utils/testing";
+import { act } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TextTransformer } from "@/hooks";
 
-import { createEdgeType, createVertexType } from "@/core";
+import {
+  createEdgeType,
+  createVertexType,
+  getAppStore,
+  userEdgeStylesAtom,
+  userVertexStylesAtom,
+} from "@/core";
 import { LABELS, SEARCH_TOKENS } from "@/utils";
 import {
   createRandomEdgeStyle,
@@ -20,7 +27,9 @@ import {
   mapToDisplayEdgeTypeConfig,
   mapToDisplayVertexTypeConfig,
   useDisplayEdgeTypeConfig,
+  useDisplayEdgeTypeConfigs,
   useDisplayVertexTypeConfig,
+  useDisplayVertexTypeConfigs,
   useSearchableAttributes,
 } from "./displayTypeConfigs";
 import { RDFS_LABEL_URI } from "./sortAttributeByName";
@@ -89,7 +98,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -120,7 +129,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -143,7 +152,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -167,7 +176,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -190,7 +199,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -221,7 +230,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -239,7 +248,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -256,7 +265,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -283,7 +292,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -305,7 +314,7 @@ describe("mapToDisplayVertexTypeConfig", () => {
 
     const result = mapToDisplayVertexTypeConfig(
       vtConfig,
-      style,
+      style.displayLabel,
       uppercaseTransform,
     );
 
@@ -329,7 +338,7 @@ describe("mapToDisplayEdgeTypeConfig", () => {
 
     const result = mapToDisplayEdgeTypeConfig(
       etConfig,
-      style,
+      style.displayLabel,
       identityTextTransform,
     );
 
@@ -539,5 +548,85 @@ describe("useSearchableAttributes", () => {
       "middle",
       "zebra",
     ]);
+  });
+});
+
+describe("useDisplayVertexTypeConfigs", () => {
+  it("keeps every display config when a type's color changes", () => {
+    const dbState = new DbState();
+    const first = createRandomVertexTypeConfig();
+    const second = createRandomVertexTypeConfig();
+    dbState.activeSchema.vertices = [first, second];
+
+    const { result } = renderHookWithState(
+      () => useDisplayVertexTypeConfigs(),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(first.type, {
+          ...prev.get(first.type),
+          color: "#0000ff",
+          type: first.type,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("re-sorts the display configs when a display label changes", () => {
+    const dbState = new DbState();
+    const a = {
+      ...createRandomVertexTypeConfig(),
+      type: createVertexType("A"),
+    };
+    const b = {
+      ...createRandomVertexTypeConfig(),
+      type: createVertexType("B"),
+    };
+    dbState.activeSchema.vertices = [a, b];
+
+    const { result } = renderHookWithState(
+      () => useDisplayVertexTypeConfigs(),
+      dbState,
+    );
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(a.type, { type: a.type, displayLabel: "Z" }),
+      );
+    });
+
+    expect(Array.from(result.current.keys())).toStrictEqual([b.type, a.type]);
+  });
+});
+
+describe("useDisplayEdgeTypeConfigs", () => {
+  it("keeps every display config when a type's color changes", () => {
+    const dbState = new DbState();
+    const first = createRandomEdgeTypeConfig();
+    const second = createRandomEdgeTypeConfig();
+    dbState.activeSchema.edges = [first, second];
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgeTypeConfigs(),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(first.type, {
+          ...prev.get(first.type),
+          lineColor: "#0000ff",
+          type: first.type,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
   });
 });
