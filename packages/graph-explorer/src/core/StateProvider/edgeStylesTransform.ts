@@ -5,7 +5,11 @@ import type { EdgeStyleStorage } from "./graphStyles";
 
 import { findUnusableColors, trimColors } from "./colorFields";
 
-const COLOR_FIELDS = ["labelColor", "labelBorderColor", "lineColor"] as const;
+const COLOR_FIELDS = [
+  "labelColor",
+  "labelBorderColor",
+  "lineColor",
+] as const satisfies readonly (keyof EdgeStyleStorage)[];
 
 /**
  * ReadTransform for edge style maps: trims padded colors and drops colors that

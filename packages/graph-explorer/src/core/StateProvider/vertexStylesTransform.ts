@@ -31,9 +31,15 @@ export function coerceBrokenShape(shape: ShapeStyle): ShapeStyle {
   return BROKEN_SHAPE_REPLACEMENTS.get(shape) ?? shape;
 }
 
-const COLOR_FIELDS = ["color", "borderColor"] as const;
+const COLOR_FIELDS = [
+  "color",
+  "borderColor",
+] as const satisfies readonly (keyof VertexStyleStorage)[];
 
-const ICON_FIELDS = ["iconUrl", "iconImageType"] as const;
+const ICON_FIELDS = [
+  "iconUrl",
+  "iconImageType",
+] as const satisfies readonly (keyof VertexStyleStorage)[];
 
 /**
  * The icon fields to drop when the icon is outside the allowlist, so the
