@@ -62,7 +62,8 @@ export function useDisplayEdgeFromEdge(edge: Edge) {
   return useAtomValue(displayEdgeSelector(edge));
 }
 
-const displayEdgeSelector = atomFamily((edge: Edge) =>
+/** Maps an `Edge` to its `DisplayEdge`, using the schema and any user styles. */
+export const displayEdgeSelector = atomFamily((edge: Edge) =>
   atom(get => {
     const textTransform = get(textTransformSelector);
     const queryEngine = get(queryEngineSelector);

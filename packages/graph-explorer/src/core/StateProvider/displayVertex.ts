@@ -68,7 +68,8 @@ export function useSelectedDisplayVertices() {
   return useAtomValue(selectedDisplayVerticesSelector);
 }
 
-const displayVertexSelector = atomFamily((vertex: Vertex) =>
+/** Maps a `Vertex` to its `DisplayVertex`, using the schema and any user styles. */
+export const displayVertexSelector = atomFamily((vertex: Vertex) =>
   atom(get => {
     const textTransform = get(textTransformSelector);
     const queryEngine = get(queryEngineSelector);

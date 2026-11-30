@@ -1,18 +1,22 @@
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 
 import type { Branded } from "@/utils";
 
 import {
   type DisplayEdge,
+  displayEdgeSelector,
   type DisplayVertex,
+  displayVertexSelector,
+  type Edge,
+  edgesAtom,
   edgesFilteredIdsAtom,
   edgesTypesFilteredAtom,
   type EntityRawId,
+  nodesAtom,
   nodesFilteredIdsAtom,
   nodesTypesFilteredAtom,
   useAllNeighbors,
-  useDisplayEdgesInCanvas,
-  useDisplayVerticesInCanvas,
+  type Vertex,
   type VertexId,
 } from "@/core";
 
@@ -30,69 +34,68 @@ export type RenderedVertex = ReturnType<typeof createRenderedVertex>;
 /** A representation of an edge that Cytoscape can use. */
 export type RenderedEdge = ReturnType<typeof createRenderedEdge>;
 
-/** Returns the filtered array of `RenderedVertex` instances for use by Cytoscape. */
-export function useRenderedVertices(): RenderedVertex[] {
-  const filteredIds = useAtomValue(nodesFilteredIdsAtom);
-  const filteredTypes = useAtomValue(nodesTypesFilteredAtom);
-  const displayVerticesInGraph = useDisplayVerticesInCanvas();
-  const neighborCounts = useAllNeighbors();
-
-  const result: RenderedVertex[] = [];
-
-  for (const vertex of displayVerticesInGraph.values()) {
+/** The canvas vertices not hidden by id or by any of their types. Reads raw vertices, so a style edit does not re-run the filter. */
+const visibleCanvasVerticesAtom = atom(get => {
+  const filteredIds = get(nodesFilteredIdsAtom);
+  const filteredTypes = get(nodesTypesFilteredAtom);
+  const result: Vertex[] = [];
+  for (const vertex of get(nodesAtom).values()) {
     // Filters the nodes added to the graph by:
     // - Individual nodes hidden using the table view
     // - Vertex types unselected in the filter sidebar
     if (filteredIds.has(vertex.id)) continue;
-
-    // Check if any vertex type is in the filtered types
-    let hasFilteredType = false;
-    for (const type of vertex.types) {
-      if (filteredTypes.has(type)) {
-        hasFilteredType = true;
-        break;
-      }
+    if (
+      filteredTypes.has(vertex.type) ||
+      vertex.types.some(type => filteredTypes.has(type))
+    ) {
+      continue;
     }
-    if (hasFilteredType) continue;
-
-    const neighborCount = neighborCounts.get(vertex.id)?.unfetched ?? 0;
-    result.push(createRenderedVertex(vertex, neighborCount));
+    result.push(vertex);
   }
-
   return result;
-}
+});
 
-/** Returns the filtered array of `RenderedEdge` instances for use by Cytoscape. */
-export function useRenderedEdges(): RenderedEdge[] {
-  const edges = useDisplayEdgesInCanvas();
-  const filteredEdgeIds = useAtomValue(edgesFilteredIdsAtom);
-  const filteredEdgeTypes = useAtomValue(edgesTypesFilteredAtom);
-  const vertices = useRenderedVertices();
-
-  // Get the IDs of the existing vertices
-  const existingVertexIds = new Set(vertices.map(v => v.data.vertexId));
-
-  const result: RenderedEdge[] = [];
-
-  for (const edge of edges.values()) {
+/** The canvas edges not hidden by id or type, with both endpoints visible. */
+const visibleCanvasEdgesAtom = atom(get => {
+  const filteredIds = get(edgesFilteredIdsAtom);
+  const filteredTypes = get(edgesTypesFilteredAtom);
+  const visibleVertexIds = new Set(
+    get(visibleCanvasVerticesAtom).map(vertex => vertex.id),
+  );
+  const result: Edge[] = [];
+  for (const edge of get(edgesAtom).values()) {
     // Filters the edges added to the graph by:
     // - Edge types unselected in the filter sidebar
     // - Individual edges hidden using the table view
     // - Missing source or target vertex
-    if (filteredEdgeTypes.has(edge.type)) continue;
-    if (filteredEdgeIds.has(edge.id)) continue;
-    if (!existingVertexIds.has(edge.sourceId)) continue;
-    if (!existingVertexIds.has(edge.targetId)) continue;
-
-    result.push(createRenderedEdge(edge));
+    if (filteredTypes.has(edge.type)) continue;
+    if (filteredIds.has(edge.id)) continue;
+    if (!visibleVertexIds.has(edge.sourceId)) continue;
+    if (!visibleVertexIds.has(edge.targetId)) continue;
+    result.push(edge);
   }
-
   return result;
-}
+});
 
+const visibleDisplayVerticesAtom = atom(get =>
+  get(visibleCanvasVerticesAtom).map(vertex =>
+    get(displayVertexSelector(vertex)),
+  ),
+);
+
+const visibleDisplayEdgesAtom = atom(get =>
+  get(visibleCanvasEdgesAtom).map(edge => get(displayEdgeSelector(edge))),
+);
+
+/** Returns the vertices and edges Graph View draws, as Cytoscape elements. */
 export function useRenderedEntities() {
-  const vertices = useRenderedVertices();
-  const edges = useRenderedEdges();
+  const neighborCounts = useAllNeighbors();
+  const vertices = useAtomValue(visibleDisplayVerticesAtom).map(vertex =>
+    createRenderedVertex(vertex, neighborCounts.get(vertex.id)?.unfetched ?? 0),
+  );
+  const edges = useAtomValue(visibleDisplayEdgesAtom).map(edge =>
+    createRenderedEdge(edge),
+  );
   return { vertices, edges };
 }
 
