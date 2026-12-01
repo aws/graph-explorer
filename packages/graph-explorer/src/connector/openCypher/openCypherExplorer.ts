@@ -1,3 +1,5 @@
+import type { NeptuneServiceType } from "@shared/types";
+
 import type { NormalizedConnection } from "@/connections";
 import type { FeatureFlags } from "@/core";
 
@@ -121,33 +123,58 @@ export function createOpenCypherExplorer(
   } satisfies Explorer;
 }
 
+/** Response of Neptune Database's `pg/statistics/summary` endpoint. */
+type NeptuneDbSummaryResponse = { payload: { graphSummary: GraphSummary } };
+
+/** Response of Neptune Analytics' `summary` endpoint. */
+type NeptuneAnalyticsSummaryResponse = { graphSummary: GraphSummary };
+
 async function fetchSummary(
-  serviceType: string,
+  serviceType: NeptuneServiceType,
   connection: NormalizedConnection,
   featureFlags: FeatureFlags,
   options?: RequestInit,
 ) {
   try {
-    const endpoint =
-      serviceType === DEFAULT_SERVICE_TYPE
-        ? "pg/statistics/summary?mode=basic"
-        : "summary?mode=basic";
-    const response = await fetchDatabaseRequest<{
-      payload?: { graphSummary: GraphSummary };
-      graphSummary?: GraphSummary;
-    }>(connection, featureFlags, endpoint, {
-      method: "GET",
-      ...options,
-    });
-
-    return (
-      (response.payload
-        ? response.payload.graphSummary
-        : response.graphSummary) || undefined
+    if (serviceType === DEFAULT_SERVICE_TYPE) {
+      return await fetchNeptuneDbSummary(connection, featureFlags, options);
+    }
+    return await fetchNeptuneAnalyticsSummary(
+      connection,
+      featureFlags,
+      options,
     );
   } catch (e) {
     if (env.DEV) {
       logger.error("[Summary API]", e);
     }
   }
+}
+
+async function fetchNeptuneDbSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneDbSummaryResponse>(
+    connection,
+    featureFlags,
+    "pg/statistics/summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.payload.graphSummary;
+}
+
+async function fetchNeptuneAnalyticsSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneAnalyticsSummaryResponse>(
+    connection,
+    featureFlags,
+    "summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.graphSummary;
 }
