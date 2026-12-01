@@ -92,7 +92,7 @@ describe("getEdgeIdFromRenderedEdgeId", () => {
   });
 });
 
-describe("useRenderedVertices", () => {
+describe("useRenderedEntities vertices", () => {
   it("should return the filtered vertices by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());
@@ -139,9 +139,33 @@ describe("useRenderedVertices", () => {
       expect(vertexIds).toStrictEqual([vertex3.id]);
     });
   });
+
+  it("should hide a vertex when any of its types is filtered", async () => {
+    const dbState = new DbState();
+
+    const multiTypeVertex = createTestableVertex().with({
+      types: [createVertexType("Person"), createVertexType("Employee")],
+    });
+    const plainVertex = createTestableVertex();
+
+    dbState.addTestableVertexToGraph(multiTypeVertex);
+    dbState.addTestableVertexToGraph(plainVertex);
+
+    dbState.filterVertexType(createVertexType("Employee"));
+
+    const { result } = renderHookWithJotai(
+      () => useRenderedEntities(),
+      store => dbState.applyTo(store),
+    );
+
+    await waitFor(() => {
+      const vertexIds = result.current.vertices.map(v => v.data.vertexId);
+      expect(vertexIds).toStrictEqual([plainVertex.id]);
+    });
+  });
 });
 
-describe("useRenderedEdges", () => {
+describe("useRenderedEntities edges", () => {
   it("should return the filtered edges by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());

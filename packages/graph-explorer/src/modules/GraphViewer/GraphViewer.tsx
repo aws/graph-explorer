@@ -42,8 +42,7 @@ import {
   type RenderedVertex,
   type RenderedVertexId,
   useDisplayVertexTypeConfigs,
-  useRenderedEdges,
-  useRenderedVertices,
+  useRenderedEntities,
 } from "@/core";
 import { edgesOutOfFocusIdsAtom } from "@/core/StateProvider/edges";
 import { nodesOutOfFocusIdsAtom } from "@/core/StateProvider/nodes";
@@ -146,8 +145,7 @@ function GraphViewerContent({
 
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
 
-  const nodes = useRenderedVertices();
-  const edges = useRenderedEdges();
+  const { vertices: nodes, edges } = useRenderedEntities();
 
   const isEmpty = !nodes.length && !edges.length;
 

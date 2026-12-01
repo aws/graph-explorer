@@ -100,7 +100,7 @@ export function useAllNeighbors() {
   const vertexIds = useMemo(() => Array.from(vertices.keys()), [vertices]);
 
   const queryClient = useQueryClient();
-  const fetchedNeighbors = useAtomValue(allFetchedNeighborsSelector(vertexIds));
+  const fetchedNeighbors = useAtomValue(allFetchedNeighborsAtom);
   const { data } = useQuery(bulkNeighborCountsQuery(vertexIds, queryClient));
 
   return useMemo(() => {
@@ -227,8 +227,13 @@ const fetchedNeighborIdsAtom = atomFamily((id: VertexId) =>
   }),
 );
 
-const allFetchedNeighborsSelector = atomFamily((ids: VertexId[]) =>
-  atom(get => {
-    return new Map(ids.map(id => [id, get(fetchedNeighborsSelector(id))]));
-  }),
+/** Each canvas vertex's fetched neighbors, keyed by its id. */
+const allFetchedNeighborsAtom = atom(
+  get =>
+    new Map(
+      Array.from(get(nodesAtom).keys(), id => [
+        id,
+        get(fetchedNeighborsSelector(id)),
+      ]),
+    ),
 );

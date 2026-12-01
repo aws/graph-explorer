@@ -17,6 +17,7 @@ import {
 
 import {
   calculateNeighbors,
+  useAllNeighbors,
   useFetchedNeighborsCallback,
   useNeighbors,
 } from "./neighbors";
@@ -399,6 +400,45 @@ describe("useNeighbors", () => {
         byType: new Map([
           [createVertexType("nodeType1"), { all: 5, fetched: 0, unfetched: 5 }],
           [createVertexType("nodeType2"), { all: 3, fetched: 0, unfetched: 3 }],
+        ]),
+      });
+    });
+  });
+});
+
+describe("useAllNeighbors", () => {
+  it("counts the neighbors not yet on the canvas", async () => {
+    const dbState = new DbState();
+    const airport = createVertexType("Airport");
+    const country = createVertexType("Country");
+    const vertex = createTestableVertex().with({ types: [airport] });
+    const neighbor = createTestableVertex().with({ types: [country] });
+    dbState.addTestableEdgeToGraph(
+      createTestableEdge().withSource(vertex).withTarget(neighbor),
+    );
+    vi.mocked(dbState.explorer.neighborCounts).mockResolvedValue({
+      counts: [
+        {
+          vertexId: vertex.id,
+          totalCount: 3,
+          counts: new Map([
+            [country, 1],
+            [airport, 2],
+          ]),
+        },
+      ],
+    });
+
+    const { result } = renderHookWithState(() => useAllNeighbors(), dbState);
+
+    await waitFor(() => {
+      expect(result.current.get(vertex.id)).toEqual({
+        all: 3,
+        fetched: 1,
+        unfetched: 2,
+        byType: new Map([
+          [country, { all: 1, fetched: 1, unfetched: 0 }],
+          [airport, { all: 2, fetched: 0, unfetched: 2 }],
         ]),
       });
     });
