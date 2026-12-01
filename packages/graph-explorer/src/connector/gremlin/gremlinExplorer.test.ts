@@ -100,16 +100,18 @@ describe("createGremlinExplorer", () => {
     });
 
     it("falls back to query-based discovery when summary API fails", async () => {
-      mockFetch
-        .mockResolvedValueOnce(
-          new Response("Not Found", {
-            status: 404,
-            headers: { "Content-Type": "text/plain" },
-          }),
-        )
-        .mockImplementation(() =>
-          Promise.resolve(jsonResponse(emptyGremlinList)),
+      // The server logger also calls fetch, so route by path, not call order.
+      mockFetch.mockImplementation(input => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        return Promise.resolve(
+          url.pathname.endsWith("/statistics/summary")
+            ? new Response("Not Found", {
+                status: 404,
+                headers: { "Content-Type": "text/plain" },
+              })
+            : jsonResponse(emptyGremlinList),
         );
+      });
 
       const explorer = createGremlinExplorer(
         createConnection(),
@@ -117,9 +119,8 @@ describe("createGremlinExplorer", () => {
       );
       const schema = await explorer.fetchSchema();
 
-      expect(schema).toBeDefined();
-      expect(schema).toHaveProperty("vertices");
-      expect(schema).toHaveProperty("edges");
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
     });
   });
 
