@@ -1,48 +1,36 @@
+// @vitest-environment happy-dom
+
 import { createRandomName } from "@shared/utils/testing";
+import { act } from "@testing-library/react";
+import { useAtomValue } from "jotai";
 import { describe, expect, it, test } from "vite-plus/test";
 
 import type { NormalizedConnection, SavedConnection } from "@/connections";
 
+import { createEdgeType, createVertexType } from "@/core/entities";
 import {
-  createEdgeType,
-  createVertexType,
-  type EdgeType,
-  type VertexType,
-} from "@/core/entities";
-import { RESERVED_TYPES_PROPERTY } from "@/utils";
-import {
-  createRandomEdgeStyleStorage,
   createRandomEdgeTypeConfig,
   createRandomSavedConnection,
   createRandomSchema,
-  createRandomVertexStyleStorage,
   createRandomVertexTypeConfig,
+  DbState,
+  renderHookWithState,
 } from "@/utils/testing";
 
-import type { EdgeStyleStorage, VertexStyleStorage } from "./graphStyles";
 import type { SchemaStorageModel } from "./schema";
 import type { MergedConfiguration, VertexTypeConfig } from "./typeConfigTypes";
 
+import { getAppStore } from "./appStore";
+import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 import {
   defaultEdgeTypeConfig,
   defaultVertexTypeConfig,
   getDefaultEdgeTypeConfig,
   getDefaultVertexTypeConfig,
   mergeConfiguration,
+  mergedConfigurationSelector,
   patchToRemoveDisplayLabel,
 } from "./typeConfigs";
-
-function toVertexStyles(
-  styles: VertexStyleStorage[] = [],
-): Map<VertexType, VertexStyleStorage> {
-  return new Map(styles.map(style => [style.type, style]));
-}
-
-function toEdgeStyles(
-  styles: EdgeStyleStorage[] = [],
-): Map<EdgeType, EdgeStyleStorage> {
-  return new Map(styles.map(style => [style.type, style]));
-}
 
 /** The default empty connection values when no value is provided. */
 const defaultEmptyConnection: NormalizedConnection = {
@@ -54,7 +42,7 @@ const defaultEmptyConnection: NormalizedConnection = {
 describe("mergedConfiguration", () => {
   it("should produce empty defaults when empty object is passed", () => {
     const config = {} as SavedConnection;
-    const result = mergeConfiguration(null, config, new Map(), new Map());
+    const result = mergeConfiguration(null, config);
 
     expect(result).toEqual({
       connection: defaultEmptyConnection,
@@ -69,7 +57,7 @@ describe("mergedConfiguration", () => {
 
   it("should produce empty schema when no schema provided", () => {
     const config = createRandomSavedConnection();
-    const result = mergeConfiguration(null, config, new Map(), new Map());
+    const result = mergeConfiguration(null, config);
 
     expect(result).toEqual({
       ...config,
@@ -89,7 +77,7 @@ describe("mergedConfiguration", () => {
   it("should use schema when provided", () => {
     const config = createRandomSavedConnection();
     const schema = createRandomSchema();
-    const result = mergeConfiguration(schema, config, new Map(), new Map());
+    const result = mergeConfiguration(schema, config);
 
     const expectedSchema = {
       ...schema,
@@ -126,64 +114,6 @@ describe("mergedConfiguration", () => {
     } satisfies MergedConfiguration);
   });
 
-  it("should use styling when provided", () => {
-    const config = createRandomSavedConnection();
-    const schema = createRandomSchema();
-    const vertexStyles = toVertexStyles(
-      schema.vertices.map(v => ({
-        ...createRandomVertexStyleStorage(),
-        type: v.type,
-      })),
-    );
-    const edgeStyles = toEdgeStyles(
-      schema.edges.map(v => ({
-        ...createRandomEdgeStyleStorage(),
-        type: v.type,
-      })),
-    );
-    const result = mergeConfiguration(schema, config, vertexStyles, edgeStyles);
-
-    const expectedSchema = {
-      ...schema,
-      vertices: schema.vertices
-        .map(patchToRemoveDisplayLabel)
-        .map(v => {
-          const style = vertexStyles.get(v.type) ?? {};
-          return {
-            ...defaultVertexTypeConfig,
-            ...v,
-            ...style,
-          };
-        })
-        .toSorted(byType),
-      edges: schema.edges.map(patchToRemoveDisplayLabel).map(e => {
-        const style = edgeStyles.get(e.type) ?? {};
-        return {
-          ...defaultEdgeTypeConfig,
-          ...e,
-          ...style,
-        };
-      }),
-      edgeConnections: schema.edgeConnections,
-    } satisfies SchemaStorageModel;
-
-    expect(result.schema?.vertices).toEqual(expectedSchema.vertices);
-    expect(result.schema?.edges).toEqual(expectedSchema.edges);
-    expect(result.schema?.edgeConnections).toEqual(
-      expectedSchema.edgeConnections,
-    );
-    expect(result.schema).toEqual(expectedSchema);
-    expect(result).toEqual({
-      ...config,
-      connection: {
-        ...defaultEmptyConnection,
-        ...config.connection,
-        graphDbUrl: config.connection?.graphDbUrl ?? "",
-      },
-      schema: expectedSchema,
-    });
-  });
-
   it("should have undefined vertex display label when not provided", () => {
     const config = createRandomSavedConnection();
     const schema = createRandomSchema();
@@ -192,7 +122,7 @@ describe("mergedConfiguration", () => {
     delete vtConfig.displayLabel;
     schema.vertices = [vtConfig];
 
-    const result = mergeConfiguration(schema, config, new Map(), new Map());
+    const result = mergeConfiguration(schema, config);
 
     const actualVtConfig = result.schema?.vertices.find(
       v => v.type === vtConfig.type,
@@ -209,87 +139,13 @@ describe("mergedConfiguration", () => {
     delete etConfig.displayLabel;
     schema.edges = [etConfig];
 
-    const result = mergeConfiguration(schema, config, new Map(), new Map());
+    const result = mergeConfiguration(schema, config);
 
     const actualEtConfig = result.schema?.edges.find(
       e => e.type === etConfig.type,
     );
 
     expect(actualEtConfig?.displayLabel).toBeUndefined();
-  });
-
-  it("should prefer vertex styling display label", () => {
-    const vtConfig = createRandomVertexTypeConfig();
-    vtConfig.displayLabel = createRandomName("displayLabel");
-
-    const customDisplayLabel = createRandomName("Display Label");
-
-    const config: SavedConnection = createRandomSavedConnection();
-    const vertexStyles = toVertexStyles([
-      {
-        type: vtConfig.type,
-        displayLabel: customDisplayLabel,
-      },
-    ]);
-    const schema = createRandomSchema();
-    schema.vertices = [vtConfig];
-
-    const result = mergeConfiguration(schema, config, vertexStyles, new Map());
-
-    const actualVtConfig = result.schema?.vertices.find(
-      v => v.type === vtConfig.type,
-    );
-
-    expect(actualVtConfig?.displayLabel).toEqual(customDisplayLabel);
-  });
-
-  it("should prefer edge styling display label", () => {
-    const etConfig = createRandomEdgeTypeConfig();
-    etConfig.displayLabel = createRandomName("displayLabel");
-
-    const customDisplayLabel = createRandomName("Display Label");
-
-    const config: SavedConnection = createRandomSavedConnection();
-    const edgeStyles = toEdgeStyles([
-      {
-        type: etConfig.type,
-        displayLabel: customDisplayLabel,
-      },
-    ]);
-    const schema = createRandomSchema();
-    schema.edges = [etConfig];
-
-    const result = mergeConfiguration(schema, config, new Map(), edgeStyles);
-
-    const actualEtConfig = result.schema?.edges.find(
-      e => e.type === etConfig.type,
-    );
-
-    expect(actualEtConfig?.displayLabel).toEqual(customDisplayLabel);
-  });
-
-  it("should patch displayNameAttribute to be 'types' when it was 'type'", () => {
-    const etConfig = createRandomEdgeTypeConfig();
-
-    const config: SavedConnection = createRandomSavedConnection();
-    const edgeStyles = toEdgeStyles([
-      {
-        type: etConfig.type,
-        displayNameAttribute: "type",
-      },
-    ]);
-    const schema = createRandomSchema();
-    schema.edges = [etConfig];
-
-    const result = mergeConfiguration(schema, config, new Map(), edgeStyles);
-
-    const actualEtConfig = result.schema?.edges.find(
-      e => e.type === etConfig.type,
-    );
-
-    expect(actualEtConfig?.displayNameAttribute).toEqual(
-      RESERVED_TYPES_PROPERTY,
-    );
   });
 
   it("should ignore a schema embedded on the stored config and use the active schema", () => {
@@ -311,12 +167,7 @@ describe("mergedConfiguration", () => {
     const activeSchema = createRandomSchema();
     activeSchema.vertices = [activeVertex];
 
-    const result = mergeConfiguration(
-      activeSchema,
-      config,
-      new Map(),
-      new Map(),
-    );
+    const result = mergeConfiguration(activeSchema, config);
 
     expect(result.schema.vertices.map(v => v.type)).toEqual([
       createVertexType("ActiveType"),
@@ -381,5 +232,30 @@ describe("getDefaultEdgeTypeConfig", () => {
       ...defaultEdgeTypeConfig,
       type: createEdgeType("knows"),
     });
+  });
+});
+
+describe("mergedConfigurationSelector", () => {
+  it("keeps its value when a user style changes", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("Person");
+    const edgeType = createEdgeType("KNOWS");
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(mergedConfigurationSelector),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(vertexType, { type: vertexType, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(edgeType, { type: edgeType, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current).toBe(before);
   });
 });

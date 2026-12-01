@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createRandomName } from "@shared/utils/testing";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
@@ -152,6 +153,60 @@ describe("DataExplorer", () => {
         "/data-explorer/Country",
       );
     });
+  });
+
+  test("shows the display name attribute from the user's style", () => {
+    const state = new DbState();
+    const airport = createVertexType("Airport");
+    const attributeName = createRandomName("attribute");
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({
+        types: [airport],
+        attributes: { [attributeName]: createRandomName("value") },
+      }),
+    );
+    state.addVertexStyle(airport, { displayNameAttribute: attributeName });
+
+    renderDataExplorer("/data-explorer/Airport", state);
+
+    expect(
+      screen.getByText("Display Name").closest("button"),
+    ).toHaveTextContent(attributeName);
+  });
+
+  test("ignores a display attribute stored on the schema", () => {
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = "gremlin";
+    const airport = createVertexType("Airport");
+    const nameAttribute = createRandomName("name");
+    const descriptionAttribute = createRandomName("description");
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({
+        types: [airport],
+        attributes: {
+          [nameAttribute]: createRandomName("value"),
+          [descriptionAttribute]: createRandomName("value"),
+        },
+      }),
+    );
+    const schemaType = state.activeSchema.vertices.find(
+      config => config.type === airport,
+    );
+    if (!schemaType) {
+      throw new Error("Airport is missing from the schema");
+    }
+    schemaType.displayNameAttribute = nameAttribute;
+    schemaType.longDisplayNameAttribute = descriptionAttribute;
+    state.vertexStyles.delete(airport);
+
+    renderDataExplorer("/data-explorer/Airport", state);
+
+    expect(
+      screen.getByText("Display Name").closest("button"),
+    ).toHaveTextContent("Node Id");
+    expect(
+      screen.getByText("Display Description").closest("button"),
+    ).toHaveTextContent("Node Label");
   });
 
   describe("paging from the URL", () => {

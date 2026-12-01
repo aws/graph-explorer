@@ -18,7 +18,7 @@ function renderDetail(connection: ConnectionConfig) {
   const store = getAppStore();
   state.applyTo(store);
   const config = {
-    ...mergeConfiguration(null, state.activeConnection, new Map(), new Map()),
+    ...mergeConfiguration(null, state.activeConnection),
     totalVertices: 0,
     vertexTypes: [],
     totalEdges: 0,

@@ -6,7 +6,6 @@ import {
   activeSavedConnectionSelector,
   normalizeConnection,
 } from "@/connections";
-import { RESERVED_TYPES_PROPERTY } from "@/utils/constants";
 
 import type { EdgeType, VertexType } from "../entities";
 import type {
@@ -16,14 +15,8 @@ import type {
   VertexTypeConfig,
 } from "./typeConfigTypes";
 
-import {
-  appDefaultEdgeStyle,
-  appDefaultVertexStyle,
-  type EdgeStyleStorage,
-  type VertexStyleStorage,
-} from "./graphStyles";
+import { appDefaultEdgeStyle, appDefaultVertexStyle } from "./graphStyles";
 import { activeSchemaSelector, type SchemaStorageModel } from "./schema";
-import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 export const mergedConfigurationSelector = atom(get => {
   const currentConnection = get(activeSavedConnectionSelector);
@@ -32,32 +25,19 @@ export const mergedConfigurationSelector = atom(get => {
   }
 
   const currentSchema = get(activeSchemaSelector);
-  const vertexStyles = get(userVertexStylesAtom);
-  const edgeStyles = get(userEdgeStylesAtom);
 
-  return mergeConfiguration(
-    currentSchema,
-    currentConnection,
-    vertexStyles,
-    edgeStyles,
-  );
+  return mergeConfiguration(currentSchema, currentConnection);
 });
 
 export function mergeConfiguration(
   currentSchema: SchemaStorageModel | null | undefined,
   currentConnection: SavedConnection,
-  vertexStyles: ReadonlyMap<VertexType, VertexStyleStorage>,
-  edgeStyles: ReadonlyMap<EdgeType, EdgeStyleStorage>,
 ): MergedConfiguration {
   const mergedVertices = (currentSchema?.vertices ?? [])
-    .map(schemaVertex =>
-      mergeVertex(schemaVertex, vertexStyles.get(schemaVertex.type)),
-    )
+    .map(mergeVertex)
     .toSorted((a, b) => a.type.localeCompare(b.type));
 
-  const mergedEdges = (currentSchema?.edges ?? []).map(schemaEdge =>
-    mergeEdge(schemaEdge, edgeStyles.get(schemaEdge.type)),
-  );
+  const mergedEdges = (currentSchema?.edges ?? []).map(mergeEdge);
 
   return {
     id: currentConnection.id,
@@ -81,10 +61,7 @@ export function mergeConfiguration(
   };
 }
 
-const mergeVertex = (
-  schemaVertex: VertexTypeConfig,
-  style?: VertexStyleStorage,
-): VertexTypeConfig => {
+const mergeVertex = (schemaVertex: VertexTypeConfig): VertexTypeConfig => {
   // Ignore the displayLabel from the schema
   const patchedSchema = patchToRemoveDisplayLabel(schemaVertex);
 
@@ -93,35 +70,19 @@ const mergeVertex = (
     ...getDefaultVertexTypeConfig(schemaVertex.type),
     // Automatic schema override
     ...patchedSchema,
-    // User style override
-    ...style,
   };
 };
 
-const mergeEdge = (
-  schemaEdge: EdgeTypeConfig,
-  style?: EdgeStyleStorage,
-): EdgeTypeConfig => {
+const mergeEdge = (schemaEdge: EdgeTypeConfig): EdgeTypeConfig => {
   // Ignore the displayLabel from the schema
   const patchedSchema = patchToRemoveDisplayLabel(schemaEdge);
 
-  const config: EdgeTypeConfig = {
+  return {
     // Defaults
     ...getDefaultEdgeTypeConfig(schemaEdge.type),
     // Automatic schema override
     ...patchedSchema,
-    // User style override
-    ...style,
   };
-
-  if (config.displayNameAttribute === "type") {
-    // Patch displayNameAttribute to be "types" when it was "type" ensuring
-    // backwards compatibility if the user had customized the
-    // displayNameAttribute to be the edge type prior to this release.
-    config.displayNameAttribute = RESERVED_TYPES_PROPERTY;
-  }
-
-  return config;
 };
 
 export const allVertexTypeConfigsSelector = atom(get => {

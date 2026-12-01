@@ -277,18 +277,24 @@ export function useEdgeStyle(type: EdgeType): EdgeStyle {
   return useDeferredValue(useAtomValue(edgeStyleByTypeAtom(type)));
 }
 
-/**
- * Returns the resolved style for the specified vertex type.
- */
-export const vertexStyleByTypeAtom = atomFamily((type: VertexType) =>
-  atom(get => get(vertexStyleAtom).get(type)),
+/** A type's stored style entry, so its resolved style recomputes only when this entry changes. */
+const storedVertexStyleByTypeAtom = atomFamily((type: VertexType) =>
+  atom(get => get(userVertexStylesAtom).get(type)),
 );
 
-/**
- * Returns the resolved style for the specified edge type.
- */
+/** A type's stored style entry, so its resolved style recomputes only when this entry changes. */
+const storedEdgeStyleByTypeAtom = atomFamily((type: EdgeType) =>
+  atom(get => get(userEdgeStylesAtom).get(type)),
+);
+
+/** Returns the resolved style for the specified vertex type. Keeps its identity while the type's stored entry is unchanged. */
+export const vertexStyleByTypeAtom = atomFamily((type: VertexType) =>
+  atom(get => resolveVertexStyle(type, get(storedVertexStyleByTypeAtom(type)))),
+);
+
+/** Returns the resolved style for the specified edge type. Keeps its identity while the type's stored entry is unchanged. */
 export const edgeStyleByTypeAtom = atomFamily((type: EdgeType) =>
-  atom(get => get(edgeStyleAtom).get(type)),
+  atom(get => resolveEdgeStyle(type, get(storedEdgeStyleByTypeAtom(type)))),
 );
 
 type UpdatedVertexStyle = Partial<Omit<VertexStyle, "type">>;

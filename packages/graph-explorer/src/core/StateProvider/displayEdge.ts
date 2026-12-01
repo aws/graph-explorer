@@ -4,20 +4,22 @@ import { atomFamily } from "jotai-family";
 import { queryEngineSelector } from "@/connections";
 import {
   type DisplayAttribute,
-  displayEdgeTypeConfigSelector,
   type Edge,
   type EdgeId,
+  edgeStyleAtom,
   edgeStyleByTypeAtom,
+  type EdgeStyle,
   edgesAtom,
   edgeSelector,
   edgesSelectedIdsAtom,
   type EdgeType,
   getRawId,
   getSortedDisplayAttributes,
+  typeDisplayLabel,
   useEdgeInCanvas,
   type VertexId,
 } from "@/core";
-import { textTransformSelector } from "@/hooks";
+import { type TextTransformer, textTransformSelector } from "@/hooks";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /** Represents an edge's display information after all transformations have been applied. */
@@ -35,8 +37,7 @@ export type DisplayEdge = {
 };
 
 export function useDisplayEdgeInCanvas(edgeId: EdgeId) {
-  const edge = useEdgeInCanvas(edgeId);
-  return useAtomValue(displayEdgeSelector(edge));
+  return useDisplayEdgeFromEdge(useEdgeInCanvas(edgeId));
 }
 
 /** Maps all `Edge` instances in the graph canvas to `DisplayEdge` instances. */
@@ -44,14 +45,11 @@ export function useDisplayEdgesInCanvas() {
   return useAtomValue(displayEdgesInCanvasSelector);
 }
 
-const selectedDisplayEdgesSelector = atom(get => {
-  const selectedIds = get(edgesSelectedIdsAtom);
-  return Array.from(selectedIds)
-    .map(id => get(edgeSelector(id)))
-    .filter(e => e != null)
-    .map(e => get(displayEdgeSelector(e)))
-    .filter(n => n != null);
-});
+const selectedDisplayEdgesSelector = atom(get =>
+  Array.from(get(edgesSelectedIdsAtom), id =>
+    get(displayEdgeSelector(id)),
+  ).filter(edge => edge != null),
+);
 
 /** Maps all `Edge` instances which are selected in the graph canvas to `DisplayEdge` instances. */
 export function useSelectedDisplayEdges() {
@@ -59,73 +57,103 @@ export function useSelectedDisplayEdges() {
 }
 
 export function useDisplayEdgeFromEdge(edge: Edge) {
-  return useAtomValue(displayEdgeSelector(edge));
+  return toDisplayEdge(edge, useAtomValue(displayEdgeContextSelector));
 }
 
-/** Maps an `Edge` to its `DisplayEdge`, using the schema and any user styles. */
-export const displayEdgeSelector = atomFamily((edge: Edge) =>
-  atom(get => {
-    const textTransform = get(textTransformSelector);
-    const queryEngine = get(queryEngineSelector);
-    const isSparql = queryEngine === "sparql";
+/** What an edge needs, besides itself, to become a `DisplayEdge`. */
+type DisplayEdgeContext = {
+  textTransform: TextTransformer;
+  isSparql: boolean;
+  styleOf(type: EdgeType): EdgeStyle;
+};
 
-    // One type config used for shape, color, icon, etc.
-    const style = get(edgeStyleByTypeAtom(edge.type));
+function toDisplayEdge(
+  edge: Edge,
+  { textTransform, isSparql, styleOf }: DisplayEdgeContext,
+): DisplayEdge {
+  // One type config used for shape, color, icon, etc.
+  const style = styleOf(edge.type);
 
-    // List all edge types for displaying
-    const edgeTypes = [edge.type];
-    const displayTypes = edgeTypes
-      .map(type => get(displayEdgeTypeConfigSelector(type)).displayLabel)
-      .join(", ");
+  const displayTypes = typeDisplayLabel(
+    edge.type,
+    style.displayLabel,
+    textTransform,
+  );
 
-    // For SPARQL, display the edge type as the ID
-    const rawStringId = String(getRawId(edge.id));
-    const displayId = isSparql ? displayTypes : rawStringId;
+  // For SPARQL, display the edge type as the ID
+  const rawStringId = String(getRawId(edge.id));
+  const displayId = isSparql ? displayTypes : rawStringId;
 
-    const sortedAttributes = getSortedDisplayAttributes(edge, textTransform);
+  const sortedAttributes = getSortedDisplayAttributes(edge, textTransform);
 
-    // Get the display name and description for the edge
-    function getDisplayAttributeValueByName(name: string | undefined) {
-      if (name === RESERVED_ID_PROPERTY) {
-        return displayId;
-      } else if (name === RESERVED_TYPES_PROPERTY) {
-        return displayTypes;
-      } else if (name) {
-        return (
-          sortedAttributes.find(attr => attr.name === name)?.displayValue ??
-          LABELS.MISSING_VALUE
-        );
-      }
-
-      return LABELS.MISSING_VALUE;
+  // Get the display name and description for the edge
+  function getDisplayAttributeValueByName(name: string | undefined) {
+    if (name === RESERVED_ID_PROPERTY) {
+      return displayId;
+    } else if (name === RESERVED_TYPES_PROPERTY) {
+      return displayTypes;
+    } else if (name) {
+      return (
+        sortedAttributes.find(attr => attr.name === name)?.displayValue ??
+        LABELS.MISSING_VALUE
+      );
     }
 
-    const displayName = getDisplayAttributeValueByName(
-      style.displayNameAttribute,
-    );
+    return LABELS.MISSING_VALUE;
+  }
 
-    const displayEdge: DisplayEdge = {
-      entityType: "edge",
-      id: edge.id,
-      type: edge.type,
-      displayId,
-      displayName,
-      displayTypes,
-      sourceId: edge.sourceId,
-      targetId: edge.targetId,
-      attributes: sortedAttributes,
-      // SPARQL does not have unique ID values for predicates, so the UI should hide them
-      hasUniqueId: isSparql === false,
-    };
-    return displayEdge;
+  const displayName = getDisplayAttributeValueByName(
+    style.displayNameAttribute,
+  );
+
+  return {
+    entityType: "edge",
+    id: edge.id,
+    type: edge.type,
+    displayId,
+    displayName,
+    displayTypes,
+    sourceId: edge.sourceId,
+    targetId: edge.targetId,
+    attributes: sortedAttributes,
+    // SPARQL does not have unique ID values for predicates, so the UI should hide them
+    hasUniqueId: isSparql === false,
+  };
+}
+
+/** The `DisplayEdge` for a canvas edge, or `null` when the id is not on the canvas. Keyed on the id, so re-deriving an edge does not intern a second entry. */
+export const displayEdgeSelector = atomFamily((id: EdgeId) =>
+  atom(get => {
+    const edge = get(edgeSelector(id));
+    if (!edge) {
+      return null;
+    }
+    return toDisplayEdge(edge, {
+      textTransform: get(textTransformSelector),
+      isSparql: get(queryEngineSelector) === "sparql",
+      // Read per type, so an edge recomputes only when its own type's style changes.
+      styleOf: type => get(edgeStyleByTypeAtom(type)),
+    });
   }),
 );
 
+/** The `DisplayEdgeContext` for edges mapped outside the family, read once per store change. */
+const displayEdgeContextSelector = atom((get): DisplayEdgeContext => {
+  const styles = get(edgeStyleAtom);
+  return {
+    textTransform: get(textTransformSelector),
+    isSparql: get(queryEngineSelector) === "sparql",
+    styleOf: type => styles.get(type),
+  };
+});
+
 const displayEdgesInCanvasSelector = atom(get => {
-  return new Map(
-    Array.from(get(edgesAtom).entries()).map(([id, edge]) => [
-      id,
-      get(displayEdgeSelector(edge)),
-    ]),
-  );
+  const result = new Map<EdgeId, DisplayEdge>();
+  for (const id of get(edgesAtom).keys()) {
+    const edge = get(displayEdgeSelector(id));
+    if (edge) {
+      result.set(id, edge);
+    }
+  }
+  return result;
 });

@@ -3,6 +3,7 @@
 import type { QueryEngine } from "@shared/types";
 
 import { createRandomDate, createRandomName } from "@shared/utils/testing";
+import { act as actOnStore } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
@@ -14,6 +15,8 @@ import {
   savedConnectionsAtom,
   createEdgeType,
   type Edge,
+  edgesAtom,
+  getAppStore,
   getRawId,
   schemaAtom,
   type SchemaStorageModel,
@@ -32,7 +35,12 @@ import {
 
 import type { DisplayAttribute } from "./displayAttribute";
 
-import { useDisplayEdgeFromEdge } from "./displayEdge";
+import {
+  displayEdgeSelector,
+  useDisplayEdgeFromEdge,
+  useDisplayEdgeInCanvas,
+  useDisplayEdgesInCanvas,
+} from "./displayEdge";
 
 describe("useDisplayEdgeFromEdge", () => {
   let dbState = new DbState();
@@ -91,7 +99,7 @@ describe("useDisplayEdgeFromEdge", () => {
     );
   });
 
-  it("should have display name that matches the types when displayNameAttribute is 'type'", () => {
+  it("ignores a display name attribute stored on the schema", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
@@ -259,4 +267,78 @@ describe("useDisplayEdgeFromEdge", () => {
       store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("useDisplayEdgeInCanvas", () => {
+  it("maps a canvas edge by its id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgeInCanvas(edge.id),
+      dbState,
+    );
+
+    expect({
+      id: result.current.id,
+      type: result.current.type,
+      displayTypes: result.current.displayTypes,
+    }).toStrictEqual({ id: edge.id, type: edge.type, displayTypes: edge.type });
+  });
+});
+
+describe("useDisplayEdgesInCanvas", () => {
+  it("follows a canvas edge replaced under the same id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+    const attributeName = createRandomName("attribute");
+    const attributeValue = createRandomName("value");
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(edgesAtom, prev =>
+        new Map(prev).set(edge.id, {
+          ...edge,
+          attributes: { ...edge.attributes, [attributeName]: attributeValue },
+        }),
+      );
+    });
+
+    expect(
+      result.current
+        .get(edge.id)
+        ?.attributes.find(attribute => attribute.name === attributeName)
+        ?.displayValue,
+    ).toBe(attributeValue);
+  });
+
+  it("adds no family entry when a canvas edge is replaced under the same id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+
+    renderHookWithState(() => useDisplayEdgesInCanvas(), dbState);
+    const entriesBefore = Array.from(displayEdgeSelector.getParams()).length;
+
+    for (const value of ["first", "second", "third"]) {
+      actOnStore(() => {
+        getAppStore().set(edgesAtom, prev =>
+          new Map(prev).set(edge.id, {
+            ...edge,
+            attributes: { ...edge.attributes, replaced: value },
+          }),
+        );
+      });
+    }
+
+    expect(Array.from(displayEdgeSelector.getParams()).length).toBe(
+      entriesBefore,
+    );
+  });
 });

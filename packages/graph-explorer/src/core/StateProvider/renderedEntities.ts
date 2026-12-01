@@ -78,13 +78,15 @@ const visibleCanvasEdgesAtom = atom(get => {
 });
 
 const visibleDisplayVerticesAtom = atom(get =>
-  get(visibleCanvasVerticesAtom).map(vertex =>
-    get(displayVertexSelector(vertex)),
+  get(visibleCanvasVerticesAtom).flatMap(
+    vertex => get(displayVertexSelector(vertex.id)) ?? [],
   ),
 );
 
 const visibleDisplayEdgesAtom = atom(get =>
-  get(visibleCanvasEdgesAtom).map(edge => get(displayEdgeSelector(edge))),
+  get(visibleCanvasEdgesAtom).flatMap(
+    edge => get(displayEdgeSelector(edge.id)) ?? [],
+  ),
 );
 
 /** Returns the vertices and edges Graph View draws, as Cytoscape elements. */
