@@ -20,6 +20,7 @@ function setup(startZoom: number) {
   result.current.graphRef.current = {
     cytoscape: cy,
     runLayout: () => Promise.resolve(),
+    cancelLayout: () => {},
   };
   cy.zoom(startZoom);
 

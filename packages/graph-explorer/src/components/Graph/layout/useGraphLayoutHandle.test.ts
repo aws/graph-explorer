@@ -4,6 +4,7 @@ import type cytoscape from "cytoscape";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
+import { isCancellationError } from "@/utils/isCancellationError";
 import { renderHookWithState } from "@/utils/testing";
 import {
   createFakeLayoutTransport,
@@ -13,6 +14,7 @@ import {
 } from "@/utils/testing/layoutTesting";
 
 import type { LayoutOverrides } from "./layoutRequest";
+import type { LayoutPhase } from "./LayoutRunner";
 
 import { LayoutError } from "./LayoutError";
 import { LayoutRunner } from "./LayoutRunner";
@@ -27,18 +29,16 @@ afterEach(() => {
 function setup({
   onLayoutError,
   additionalLayoutsConfig = {},
+  onPhaseChange = () => {},
 }: {
   onLayoutError?: (error: LayoutError) => void;
   additionalLayoutsConfig?: { [layoutName: string]: LayoutOverrides };
+  onPhaseChange?: (phase: LayoutPhase) => void;
 } = {}) {
   const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
   graphs.push(cy);
   const { createTransport, transports } = createFakeLayoutTransport();
-  const runner = new LayoutRunner({
-    cy,
-    createTransport,
-    onPhaseChange: () => {},
-  });
+  const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
   const { result } = renderHookWithState(() =>
     useGraphLayoutHandle({
       runner,
@@ -136,6 +136,59 @@ describe("useGraphLayoutHandle", () => {
           },
         ],
       ],
+    });
+  });
+
+  test("rejects a stopped run as an abort and reports nothing", async () => {
+    const onLayoutError = vi.fn();
+    const { handle } = setup({ onLayoutError });
+
+    const run = handle.runLayout();
+    handle.cancelLayout();
+    const error = await run.catch((error: unknown) => error);
+
+    expect({
+      aborted: isCancellationError(error),
+      reported: onLayoutError.mock.calls,
+      toasts: vi.mocked(toast.error).mock.calls,
+    }).toStrictEqual({ aborted: true, reported: [], toasts: [] });
+  });
+
+  test("stops the active run after a newer run is rejected", async () => {
+    const phases: LayoutPhase[] = [];
+    const { runner, handle, transports } = setup({
+      onLayoutError: vi.fn(),
+      additionalLayoutsConfig: {
+        DAGRE_TB: { transform: (_node, position) => position },
+      },
+      onPhaseChange: phase => phases.push(phase),
+    });
+
+    const active = runner.run({
+      layoutName: "DAGRE_TB",
+      overrides: {},
+      animate: false,
+      fixedNodeIds: new Set<string>(),
+    });
+    const rejected = await handle.runLayout().catch((error: unknown) => error);
+    handle.cancelLayout();
+    const outcome = await Promise.race([
+      active.catch((error: unknown) => error),
+      new Promise(resolve => setTimeout(() => resolve("still running"), 0)),
+    ]);
+
+    expect({
+      rejected,
+      stopped: isCancellationError(outcome),
+      terminated: transports[0].terminated,
+      phases,
+    }).toStrictEqual({
+      rejected: new LayoutError(
+        "The transform option for the DAGRE_TB layout is a function. Layouts run in a worker, so additionalLayoutsConfig can hold only data.",
+      ),
+      stopped: true,
+      terminated: true,
+      phases: ["computing", "idle"],
     });
   });
 });

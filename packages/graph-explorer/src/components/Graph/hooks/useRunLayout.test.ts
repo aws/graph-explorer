@@ -301,4 +301,61 @@ describe("useUpdateLayout", () => {
       ],
     ]);
   });
+
+  test("doesn't report a stopped run", async () => {
+    const onLayoutError = vi.fn();
+    const { runner, onLayoutUpdated } = setup({ onLayoutError });
+
+    runner.cancel();
+    await settle();
+
+    expect({
+      updates: onLayoutUpdated.mock.calls,
+      errors: onLayoutError.mock.calls,
+      toasts: vi.mocked(toast.error).mock.calls,
+    }).toStrictEqual({ updates: [], errors: [], toasts: [] });
+  });
+
+  test("holds only placed nodes after a stopped run", async () => {
+    const { cy, runner, transports, changeGraph } = setup();
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await settle();
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+    runner.cancel();
+    await settle();
+    cy.add({ group: "nodes", data: { id: "new-2" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0, 0]),
+    );
+  });
+
+  test("holds the nodes a direct run placed after a stopped run", async () => {
+    const { cy, runner, transports, changeGraph } = setup();
+    runner.cancel();
+    const rerun = runner.run({
+      layoutName: "DAGRE_TB",
+      overrides: {},
+      animate: false,
+      fixedNodeIds: new Set(),
+    });
+    respond(transports, {
+      type: "done",
+      positions: new Float64Array(2 * cy.nodes().length),
+    });
+    await rerun;
+
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    changeGraph();
+
+    expect(lastCommand(transport(transports)).request.locked).toStrictEqual(
+      new Uint8Array([...Array.from({ length: 40 }, () => 1), 0]),
+    );
+  });
 });

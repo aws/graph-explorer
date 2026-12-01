@@ -55,8 +55,8 @@ type ActiveRun = {
 };
 
 /**
- * Runs layouts in a worker for one graph: one run at a time, each superseded
- * by the next.
+ * Runs layouts in a worker for one graph: one run at a time, each stoppable
+ * and superseded by the next.
  */
 export class LayoutRunner {
   readonly #cy: CytoscapeType;
@@ -96,7 +96,7 @@ export class LayoutRunner {
    * Computes a layout in the worker, or on the main thread when the worker
    * can't start, runs out of stack, or fails, and applies it to the graph.
    * Resolves once it's applied; rejects with a `LayoutError`, or with an
-   * `AbortError` when a newer run replaces it.
+   * `AbortError` when it's stopped or a newer run replaces it.
    */
   async run(options: LayoutRunOptions): Promise<void> {
     const { request, indexById } = createLayoutRequest(this.#cy, options);
@@ -132,6 +132,12 @@ export class LayoutRunner {
         void this.#computeOnMainThread(run);
       }
     });
+  }
+
+  /** Stops the current run, leaving its nodes where they are. */
+  cancel(): void {
+    this.#stop(new DOMException("The layout was stopped.", "AbortError"));
+    this.#setPhase("idle");
   }
 
   /** Stops the current run and the worker, for a graph that's going away. */
