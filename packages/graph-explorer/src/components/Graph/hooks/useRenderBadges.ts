@@ -61,6 +61,35 @@ const renderSingleBadge = (context: CanvasRenderingContext2D, badge: Badge) => {
   });
 };
 
+/** Draws the badges of every visible node onto the overlay canvas. */
+export function drawNodeBadges(
+  cy: CytoscapeType,
+  context: CanvasRenderingContext2D,
+  getNodeBadges: BadgeRenderer,
+) {
+  cy.nodes().forEach(node => {
+    const zoomLevel = getZoomLevel(cy);
+    const nodeData = node.data() as RenderedVertex["data"];
+
+    if (node.style("display") === "none" || node.effectiveOpacity() === 0) {
+      return;
+    }
+
+    const nodeBoundingBox = getNodeBoundingBox(node);
+    const badges = getNodeBadges(nodeData, nodeBoundingBox, {
+      context,
+      zoomLevel,
+    });
+    badges.forEach(badge => {
+      if (!badge) {
+        return;
+      }
+
+      renderSingleBadge(context, badge);
+    });
+  });
+}
+
 const useRenderBadges = ({
   cy,
   badgesEnabled,
@@ -114,31 +143,7 @@ const useRenderBadges = ({
         layer.clear(context);
         layer.setTransform(context);
 
-        // Draw model elements
-        cy.nodes().forEach(node => {
-          const zoomLevel = getZoomLevel(cy);
-          const nodeData = node.data() as RenderedVertex["data"];
-
-          if (
-            node.style("display") === "none" ||
-            node.effectiveOpacity() === 0
-          ) {
-            return;
-          }
-
-          const nodeBoundingBox = getNodeBoundingBox(node);
-          const badges = getNodeBadges(nodeData, nodeBoundingBox, {
-            context,
-            zoomLevel,
-          });
-          badges.forEach(badge => {
-            if (!badge) {
-              return;
-            }
-
-            renderSingleBadge(context, badge);
-          });
-        });
+        drawNodeBadges(cy, context, getNodeBadges);
       };
 
       // Run once to render the initial badges and when the dependencies change
