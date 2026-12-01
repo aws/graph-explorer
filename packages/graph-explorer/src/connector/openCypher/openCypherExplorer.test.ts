@@ -18,6 +18,7 @@ import {
   abortableFetch,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import { createOpenCypherExplorer } from "./openCypherExplorer";
@@ -159,9 +160,10 @@ describe("createOpenCypherExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -175,9 +177,10 @@ describe("createOpenCypherExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);

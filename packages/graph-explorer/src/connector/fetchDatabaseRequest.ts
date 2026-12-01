@@ -145,7 +145,10 @@ function createFetchTimeout(
 // DatabaseTimeoutError) for a non-OK response. Kept separate from
 // fetchDatabaseRequest so a timeout that fires while streaming the body,
 // not just while waiting on `fetch`, is still classified by the caller.
-async function sendRequest(uri: URL, fetchOptions: RequestInit) {
+async function sendRequest<TResult>(
+  uri: URL,
+  fetchOptions: RequestInit,
+): Promise<TResult> {
   const response = await fetch(uri, fetchOptions);
 
   if (!response.ok) {
@@ -163,8 +166,9 @@ async function sendRequest(uri: URL, fetchOptions: RequestInit) {
       : new NetworkError(message, response.status, error);
   }
 
-  // A successful response is assumed to be JSON
-  return await response.json();
+  // A successful response is assumed to be JSON in the shape the caller names
+  const body: TResult = await response.json();
+  return body;
 }
 
 /**
@@ -172,12 +176,12 @@ async function sendRequest(uri: URL, fetchOptions: RequestInit) {
  * `pg/statistics/summary?mode=basic`) for the connection, routed through the
  * Graph Explorer server unless the connection is direct.
  */
-export async function fetchDatabaseRequest(
+export async function fetchDatabaseRequest<TResult = unknown>(
   connection: NormalizedConnection,
   featureFlags: FeatureFlags,
   path: string,
   options: ExplorerRequestOptions,
-) {
+): Promise<TResult> {
   if (!connection.graphDbUrl) {
     throw new MissingDatabaseUrlError();
   }
@@ -195,7 +199,7 @@ export async function fetchDatabaseRequest(
   };
 
   try {
-    return await sendRequest(uri, fetchOptions);
+    return await sendRequest<TResult>(uri, fetchOptions);
   } catch (error) {
     // Both reasons are undefined until a signal aborts, so check that the
     // timeout fired. anySignal keeps the first reason, so this tells a timeout

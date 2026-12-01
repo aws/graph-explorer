@@ -20,6 +20,7 @@ import {
   bodySentTo,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import { createGremlinExplorer } from "./gremlinExplorer";
@@ -144,9 +145,10 @@ describe("createGremlinExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "g.V().limit(10)" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "g.V().limit(10)" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("java.util.concurrent.TimeoutException");
@@ -160,9 +162,10 @@ describe("createGremlinExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "g.V().limit(10)" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "g.V().limit(10)" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
@@ -345,7 +348,7 @@ describe("createGremlinExplorer", () => {
         )
         .map(([, init]) => init?.body)
         .filter(body => typeof body === "string")
-        .map(body => JSON.parse(body));
+        .map((body): unknown => JSON.parse(body));
       expect(bodies.length).toBeGreaterThanOrEqual(4);
       for (const body of bodies) {
         expect(body).toMatchObject({ language: "gremlin-lang" });

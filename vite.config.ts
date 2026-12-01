@@ -84,6 +84,7 @@ export default defineConfig({
       "typescript/unbound-method": "off",
       "typescript/no-floating-promises": "error",
       "typescript/no-unsafe-call": "error",
+      "typescript/no-unsafe-return": "error",
       "no-unused-vars": [
         "error",
         {

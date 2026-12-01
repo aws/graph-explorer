@@ -24,16 +24,21 @@ function _openCypherFetch(
   featureFlags: FeatureFlags,
   options?: ExplorerRequestOptions,
 ) {
-  return async (queryTemplate: string) => {
+  return async <TResult>(queryTemplate: string) => {
     logger.debug(queryTemplate);
-    return fetchDatabaseRequest(connection, featureFlags, "openCypher", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    return fetchDatabaseRequest<TResult>(
+      connection,
+      featureFlags,
+      "openCypher",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ query: queryTemplate }),
+        ...options,
       },
-      body: JSON.stringify({ query: queryTemplate }),
-      ...options,
-    });
+    );
   };
 }
 
@@ -127,20 +132,18 @@ async function fetchSummary(
       serviceType === DEFAULT_SERVICE_TYPE
         ? "pg/statistics/summary?mode=basic"
         : "summary?mode=basic";
-    const response = await fetchDatabaseRequest(
-      connection,
-      featureFlags,
-      endpoint,
-      {
-        method: "GET",
-        ...options,
-      },
-    );
+    const response = await fetchDatabaseRequest<{
+      payload?: { graphSummary: GraphSummary };
+      graphSummary?: GraphSummary;
+    }>(connection, featureFlags, endpoint, {
+      method: "GET",
+      ...options,
+    });
 
     return (
       (response.payload
-        ? (response.payload.graphSummary as GraphSummary)
-        : (response.graphSummary as GraphSummary)) || undefined
+        ? response.payload.graphSummary
+        : response.graphSummary) || undefined
     );
   } catch (e) {
     if (env.DEV) {

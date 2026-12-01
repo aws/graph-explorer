@@ -351,8 +351,8 @@ describe("patchToRemoveDisplayLabel", () => {
       a => ((a as any).displayLabel = createRandomName("displayLabel")),
     );
     const originalDisplayLabel = config.displayLabel;
-    const originalAttrDisplayLabels = config.attributes.map(
-      a => (a as any).displayLabel,
+    const originalAttrDisplayLabels = config.attributes.map(a =>
+      "displayLabel" in a ? a.displayLabel : undefined,
     );
 
     patchToRemoveDisplayLabel(config);

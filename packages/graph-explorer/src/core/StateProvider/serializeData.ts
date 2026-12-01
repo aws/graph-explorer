@@ -30,16 +30,15 @@ export function serializeData(data: any): any {
     // Wrap maps in an object describing the type and convert to array of array
     return {
       __type: "Map",
-      value: Array.from(data.entries()).map(([key, value]) => [
-        key,
-        serializeData(value),
-      ]),
+      value: Array.from(data.entries()).map(
+        ([key, value]): [unknown, unknown] => [key, serializeData(value)],
+      ),
     };
   } else if (data instanceof Set) {
     // Wrap sets in an object describing the type and convert to array of array
     return {
       __type: "Set",
-      value: Array.from(data).map(value => serializeData(value)),
+      value: Array.from(data).map((value): unknown => serializeData(value)),
     };
   } else if (Array.isArray(data)) {
     // Recursively serialize array items

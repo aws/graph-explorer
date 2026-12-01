@@ -33,10 +33,10 @@ function _sparqlFetch(
   featureFlags: FeatureFlags,
   options?: ExplorerRequestOptions,
 ) {
-  return async (queryTemplate: string) => {
+  return async <TResult>(queryTemplate: string) => {
     logger.debug(queryTemplate);
     const body = `query=${encodeURIComponent(queryTemplate)}`;
-    return fetchDatabaseRequest(connection, featureFlags, "sparql", {
+    return fetchDatabaseRequest<TResult>(connection, featureFlags, "sparql", {
       method: "POST",
       headers: {
         accept: "application/sparql-results+json",
@@ -54,17 +54,14 @@ async function fetchSummary(
   options?: RequestInit,
 ) {
   try {
-    const response = await fetchDatabaseRequest(
-      connection,
-      featureFlags,
-      "rdf/statistics/summary?mode=basic",
-      {
-        method: "GET",
-        ...options,
-      },
-    );
+    const response = await fetchDatabaseRequest<{
+      payload?: { graphSummary?: GraphSummary };
+    } | null>(connection, featureFlags, "rdf/statistics/summary?mode=basic", {
+      method: "GET",
+      ...options,
+    });
 
-    return (response?.payload?.graphSummary as GraphSummary) || undefined;
+    return response?.payload?.graphSummary || undefined;
   } catch (e) {
     if (env.DEV) {
       logger.error("[Summary API]", e);
