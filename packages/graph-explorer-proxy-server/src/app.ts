@@ -679,12 +679,33 @@ export function createApp({
     }
     const { level, message } = result.data;
 
+    const logger = getLogger();
     // A structured field keeps a multi-line message in one log entry, and
     // escaping keeps DEL and C1 controls from reaching the terminal.
-    getLogger()[level](
-      { source: "client", clientLog: escapeControlCharacters(message) },
-      "client log",
-    );
+    const entry = {
+      source: "client",
+      clientLog: escapeControlCharacters(message),
+    };
+    switch (level) {
+      case "error":
+        logger.error(entry, "client log");
+        break;
+      case "warn":
+        logger.warn(entry, "client log");
+        break;
+      case "info":
+        logger.info(entry, "client log");
+        break;
+      case "debug":
+        logger.debug(entry, "client log");
+        break;
+      case "trace":
+        logger.trace(entry, "client log");
+        break;
+      default:
+        level satisfies never;
+        throw new Error("Unhandled client log level");
+    }
     res.send("Log received.");
   });
 
