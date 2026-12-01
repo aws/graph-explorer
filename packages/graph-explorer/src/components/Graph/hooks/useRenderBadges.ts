@@ -20,12 +20,13 @@ export type Badge = DrawBoxWithAdornmentOptions & {
   hidden?: boolean;
 };
 
+/** Not called at small zoom, where badges are too small to read. */
 export type BadgeRenderer = (
   nodeData: RenderedVertex["data"],
   boundingBox: BoundingBox,
   options: {
     context: CanvasRenderingContext2D;
-    zoomLevel: "small" | "medium" | "large";
+    zoomLevel: "medium" | "large";
   },
 ) => Array<Badge | undefined>;
 
@@ -37,6 +38,9 @@ export interface UseRenderBadgesProps {
   getGroupBadges?: BadgeRenderer;
   primaryNodeId?: string;
 }
+
+// Model units past the viewport edge that still draw badges: culling tests node centers, and a badge reaches about 45 units from its node's center.
+const VIEWPORT_MARGIN = 60;
 
 const DEFAULT_BADGE_STYLES: Omit<Badge, "boundingBox"> = {
   backgroundColor: "#4b8fe2",
@@ -67,8 +71,22 @@ export function drawNodeBadges(
   context: CanvasRenderingContext2D,
   getNodeBadges: BadgeRenderer,
 ) {
+  const zoomLevel = getZoomLevel(cy);
+  if (zoomLevel === "small") {
+    return;
+  }
+  const extent = cy.extent();
+  const left = extent.x1 - VIEWPORT_MARGIN;
+  const right = extent.x2 + VIEWPORT_MARGIN;
+  const top = extent.y1 - VIEWPORT_MARGIN;
+  const bottom = extent.y2 + VIEWPORT_MARGIN;
+
   cy.nodes().forEach(node => {
-    const zoomLevel = getZoomLevel(cy);
+    const { x, y } = node.position();
+    if (x < left || x > right || y < top || y > bottom) {
+      return;
+    }
+
     const nodeData = node.data() as RenderedVertex["data"];
 
     if (node.style("display") === "none" || node.effectiveOpacity() === 0) {

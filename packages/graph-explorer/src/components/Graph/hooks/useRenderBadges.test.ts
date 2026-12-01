@@ -96,7 +96,7 @@ describe("drawNodeBadges", () => {
     expect(drawnTexts).toStrictEqual(["Alice"]);
   });
 
-  test.fails("skips nodes outside the viewport and its margin", () => {
+  test("skips nodes outside the viewport and its margin", () => {
     const cy = createViewport([
       { id: "a", x: 400, y: 300 },
       { id: "b", x: 850, y: 300 },
@@ -115,7 +115,24 @@ describe("drawNodeBadges", () => {
     expect(renderedIds(getNodeBadges)).toStrictEqual(["a", "b", "e", "g"]);
   });
 
-  test.fails("draws no badges at small zoom", () => {
+  test("culls against the panned and zoomed viewport", () => {
+    const cy = createViewport([
+      { id: "a", x: 1000, y: 750 },
+      { id: "b", x: 400, y: 300 },
+      { id: "c", x: 1240, y: 750 },
+      { id: "d", x: 1300, y: 750 },
+    ]);
+    cy.zoom(2);
+    cy.pan({ x: -1600, y: -1200 });
+    const { context } = createRecordingCanvasContext();
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+
+    drawNodeBadges(cy, context, getNodeBadges);
+
+    expect(renderedIds(getNodeBadges)).toStrictEqual(["a", "c"]);
+  });
+
+  test("draws no badges at small zoom", () => {
     const cy = createViewport([{ id: "a", x: 400, y: 300 }], 0.5);
     const { context } = createRecordingCanvasContext();
     const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
