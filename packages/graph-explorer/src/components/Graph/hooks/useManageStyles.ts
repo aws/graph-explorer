@@ -25,7 +25,7 @@ export const getStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy">) => {
+}: Omit<UseManageStylesProps, "cy" | "subscribeStyles">) => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
 
   if (!hideDefaultNodeLabels) {
@@ -146,11 +146,36 @@ export type StyleSelector =
         | undefined;
     };
 
+/**
+ * Calls `onStale` whenever a value the style mappers read has changed for a
+ * type in `drawnTypes()`, which walks the canvas on every call. Returns the
+ * unsubscribe. Supports one subscriber per styles object at a time.
+ */
+export type StyleSubscriber = (
+  onStale: () => void,
+  drawnTypes: () => ReadonlySet<string>,
+) => () => void;
+
+/** The types of every node and edge on the canvas, collected in one walk per call. A vertex and an edge type of the same name count as one. */
+export function drawnTypesOn(cy: CytoscapeType): () => ReadonlySet<string> {
+  return () => {
+    const types = new Set<string>();
+    cy.elements().forEach(element => {
+      const type: string | undefined = element.data("type");
+      if (type !== undefined) {
+        types.add(type);
+      }
+    });
+    return types;
+  };
+}
+
 export type UseManageStylesProps = {
   cy?: CytoscapeType;
   styles?: {
     [selector: string]: StyleSelector;
   };
+  subscribeStyles?: StyleSubscriber;
   layout: string;
   badgesEnabled?: boolean;
   hideDefaultNodeLabels?: boolean;
@@ -162,6 +187,7 @@ export type UseManageStylesProps = {
 const useManageStyles = ({
   cy,
   styles,
+  subscribeStyles,
   layout,
   badgesEnabled,
   hideDefaultEdgeLabels,
@@ -192,6 +218,14 @@ const useManageStyles = ({
     defaultNodeLabelAttribute,
     defaultEdgeLabelAttribute,
   ]);
+
+  useEffect(() => {
+    if (!cy || !subscribeStyles) {
+      return;
+    }
+    // Re-runs the mappers without rebuilding the stylesheet.
+    return subscribeStyles(() => cy.style().update(), drawnTypesOn(cy));
+  }, [cy, subscribeStyles]);
 };
 
 export default useManageStyles;

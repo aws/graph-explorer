@@ -4,12 +4,11 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { useDeferredValue } from "react";
 
-import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
+import { RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 import DEFAULT_ICON_URL from "@/utils/defaultIconUrl";
 
 import type { EdgeType, VertexType } from "../entities";
 
-import { useActiveSchema } from "./schema";
 import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 export const SHAPE_STYLES = [
@@ -241,30 +240,6 @@ export function resolveEdgeStyle(
     ...appDefaultEdgeStyle,
     ...user,
   } as const;
-}
-
-/** Returns an array of vertex styles based on the known vertex types in the schema.
- * Always includes an entry for `LABELS.MISSING_TYPE` so that blank nodes (which are
- * assigned that synthetic type at runtime) receive icon styling on the canvas.
- */
-export function useAllVertexStyles(): VertexStyle[] {
-  const styles = useAtomValue(vertexStyleAtom);
-  const { vertices: allSchemas } = useActiveSchema();
-  const schemaStyles = allSchemas.map(({ type }) => styles.get(type));
-
-  const missingType = LABELS.MISSING_TYPE as VertexType;
-  const alreadyIncluded = schemaStyles.some(s => s.type === missingType);
-  if (alreadyIncluded) {
-    return schemaStyles;
-  }
-  return [...schemaStyles, styles.get(missingType)];
-}
-
-/** Returns an array of edge styles based on the known edge types in the schema. */
-export function useAllEdgeStyles(): EdgeStyle[] {
-  const styles = useAtomValue(edgeStyleAtom);
-  const { edges: allSchemas } = useActiveSchema();
-  return allSchemas.map(({ type }) => styles.get(type));
 }
 
 /** Returns the resolved style for the specified vertex type. */

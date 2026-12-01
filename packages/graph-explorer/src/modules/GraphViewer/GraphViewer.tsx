@@ -126,7 +126,7 @@ function GraphViewerContent({
     renderContextLayer,
   } = useContextMenu();
 
-  const styles = useGraphStyles();
+  const { styles, subscribeStyles } = useGraphStyles();
   const getNodeBadges = useNodeBadges();
 
   const { expandNode } = useExpandNode();
@@ -196,6 +196,7 @@ function GraphViewerContent({
             onEdgeRightClick={onEdgeRightClick}
             onGraphRightClick={onGraphRightClick}
             styles={styles}
+            subscribeStyles={subscribeStyles}
             layout={layout}
             className="col-start-1 row-start-1 min-h-0 min-w-0"
             onContextMenu={onContextMenu}

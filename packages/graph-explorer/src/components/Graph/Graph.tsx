@@ -25,7 +25,7 @@ import type {
 import type { UseAddClickEvents } from "./hooks/useAddClickEvents";
 import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
-import type { StyleSelector } from "./hooks/useManageStyles";
+import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
 
 import { useGraphRef } from "./GraphContext";
@@ -69,6 +69,8 @@ export interface GraphProps<
   styles?: {
     [selector: string]: StyleSelector;
   };
+  /** Lets function mappers in `styles` signal that their values changed, so the canvas restyles in place. */
+  subscribeStyles?: StyleSubscriber;
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
@@ -155,6 +157,7 @@ export const Graph = ({
   onSelectedEdgesIdsChange,
   className,
   styles,
+  subscribeStyles,
   onEdgeClick,
   onEdgeRightClick,
   onEdgeDoubleClick,
@@ -300,6 +303,7 @@ export const Graph = ({
   useManageStyles({
     cy,
     styles,
+    subscribeStyles,
     layout,
     badgesEnabled,
     defaultNodeLabelAttribute,

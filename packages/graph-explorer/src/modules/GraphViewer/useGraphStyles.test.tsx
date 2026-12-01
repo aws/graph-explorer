@@ -2,18 +2,29 @@
 import type cytoscape from "cytoscape";
 
 import { act, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vite-plus/test";
 
 import type { GraphProps } from "@/components/Graph";
 
+import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
+  activeSchemaSelector,
   createEdgeType,
   createVertexType,
   type EdgeTypeConfig,
   getAppStore,
+  userEdgeStylesAtom,
   userVertexStylesAtom,
   type VertexTypeConfig,
 } from "@/core";
+import { iconRegistry } from "@/core/icons";
 import {
   createHeadlessGraph,
   createRandomEdgeTypeConfig,
@@ -23,7 +34,7 @@ import {
   resolvedStyle,
 } from "@/utils/testing";
 
-import useGraphStyles from "./useGraphStyles";
+import useGraphStyles, { type GraphStyles } from "./useGraphStyles";
 
 // A data: raster resolves synchronously to its url, so this test can exercise
 // the real icon pipeline and still pin the expected background image.
@@ -64,11 +75,8 @@ function withEndpoints(
 describe("useGraphStyles", () => {
   let dbState: DbState;
 
-  function getStyles(result: { current: GraphProps["styles"] | undefined }) {
-    if (!result.current) {
-      throw new Error("result.current is undefined");
-    }
-    return result.current;
+  function getStyles(result: { current: GraphStyles }) {
+    return result.current.styles;
   }
 
   function renderStyles() {
@@ -95,6 +103,15 @@ describe("useGraphStyles", () => {
     dbState.addVertexStyle(vertexConfig.type, vertexConfig);
   }
 
+  function setVertexStyle(type: string, style: { color: string }) {
+    const vertexType = createVertexType(type);
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(vertexType, { type: vertexType, ...style }),
+      );
+    });
+  }
+
   function styleOfEdge(
     styles: GraphProps["styles"],
     type: string,
@@ -117,6 +134,7 @@ describe("useGraphStyles", () => {
   }
 
   beforeEach(() => {
+    iconRegistry.reset();
     dbState = new DbState();
     dbState.activeSchema.vertices = [];
     dbState.activeSchema.edges = [];
@@ -437,7 +455,7 @@ describe("useGraphStyles", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("falls back to the default style for a type not in the schema", () => {
+  it("styles a type missing from the schema with the default style", () => {
     const { result } = renderStyles();
     const styles = getStyles(result);
 
@@ -469,27 +487,406 @@ describe("useGraphStyles", () => {
     });
   });
 
-  it("restyles elements when a type's config changes", async () => {
-    withVertexType("Person", { color: "#ff0000" });
-
+  it("restyles a vertex type that syncs into the schema after it is drawn", () => {
+    const person = createVertexType("Person");
+    dbState.addVertexStyle(person, { color: "#ff0000" });
     const { result } = renderStyles();
-    expect(
-      styleOfVertex(getStyles(result), "Person", ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", person),
+    ]);
+    const beforeSync = resolvedStyle(cy.getElementById("v"), [
+      "background-color",
+    ]);
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
 
     act(() => {
-      const person = createVertexType("Person");
-      getAppStore().set(
-        userVertexStylesAtom,
-        new Map([[person, { type: person, color: "#00ff00" }]]),
+      getAppStore().set(activeSchemaSelector, prev =>
+        prev
+          ? {
+              ...prev,
+              vertices: [
+                ...prev.vertices,
+                { ...createRandomVertexTypeConfig(), type: person },
+              ],
+            }
+          : prev,
       );
     });
 
-    await waitFor(() => {
-      expect(
-        styleOfVertex(getStyles(result), "Person", ["background-color"]),
-      ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
+    expect({
+      beforeSync,
+      afterSync: resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    }).toStrictEqual({
+      beforeSync: { "background-color": "rgb(18,142,229)" },
+      afterSync: { "background-color": "rgb(255,0,0)" },
     });
+  });
+
+  it("restyles an edge type that syncs into the schema after it is drawn", () => {
+    const route = createEdgeType("ROUTE");
+    dbState.addEdgeStyle(route, { lineColor: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(
+      getStyles(result),
+      withEndpoints(edgeElement("e", route, "ROUTE name")),
+    );
+    const beforeSync = resolvedStyle(cy.getElementById("e"), ["line-color"]);
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    act(() => {
+      getAppStore().set(activeSchemaSelector, prev =>
+        prev
+          ? {
+              ...prev,
+              edges: [
+                ...prev.edges,
+                { ...createRandomEdgeTypeConfig(), type: route },
+              ],
+            }
+          : prev,
+      );
+    });
+
+    expect({
+      beforeSync,
+      afterSync: resolvedStyle(cy.getElementById("e"), ["line-color"]),
+    }).toStrictEqual({
+      beforeSync: { "line-color": "rgb(179,179,179)" },
+      afterSync: { "line-color": "rgb(255,0,0)" },
+    });
+  });
+
+  it("restyles elements when a type's config changes", () => {
+    withVertexType("Person", { color: "#ff0000" });
+
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    setVertexStyle("Person", { color: "#00ff00" });
+
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
+  });
+
+  it("restyles an edge when its type's style changes", () => {
+    withEdgeType("ROUTE", { lineColor: "#ff0000" });
+
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(
+      getStyles(result),
+      withEndpoints(edgeElement("e", "ROUTE", "ROUTE name")),
+    );
+    expect(resolvedStyle(cy.getElementById("e"), ["line-color"])).toStrictEqual(
+      { "line-color": "rgb(255,0,0)" },
+    );
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    const route = createEdgeType("ROUTE");
+    act(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(route, { type: route, lineColor: "#00ff00" }),
+      );
+    });
+
+    expect(resolvedStyle(cy.getElementById("e"), ["line-color"])).toStrictEqual(
+      { "line-color": "rgb(0,255,0)" },
+    );
+  });
+
+  it("restores the default style when a type's style is reset", () => {
+    withVertexType("Person", { color: "#ff0000" });
+
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev => {
+        const next = new Map(prev);
+        next.delete(createVertexType("Person"));
+        return next;
+      });
+    });
+
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(18,142,229)" });
+  });
+
+  it("resolves icons only for the types the canvas draws", () => {
+    for (let i = 0; i < 200; i++) {
+      withVertexType(`T${i}`, {
+        iconUrl: `data:image/png;base64,${btoa(`icon-${i}`)}`,
+        iconImageType: "image/png",
+      });
+    }
+
+    const { result } = renderStyles();
+    styleOfVertex(getStyles(result), "T7", ["background-image"]);
+
+    expect(iconRegistry.getSnapshot().size).toBe(1);
+  });
+
+  /** Adds one vertex for each of `count` types, each with its own data url icon, to a subscribed canvas. */
+  function drawTypesWithDistinctIcons(count: number, onStale: () => void) {
+    const types = Array.from({ length: count }, (_, i) => `T${i}`);
+    for (const type of types) {
+      withVertexType(type, {
+        iconUrl: `data:image/png;base64,${btoa(`icon-${type}`)}`,
+        iconImageType: "image/png",
+      });
+    }
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), []);
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+    cy.add(types.map(type => vertexElement(type, type)));
+    return types.map(
+      type =>
+        resolvedStyle(cy.getElementById(type), ["background-image"])[
+          "background-image"
+        ],
+    );
+  }
+
+  it("requests the icons of every drawn type at once", () => {
+    const request = vi.spyOn(iconRegistry, "request");
+
+    const images = drawTypesWithDistinctIcons(50, () => {});
+
+    expect({
+      requests: request.mock.calls.length,
+      drawnIcons: images.filter(image => image !== "none").length,
+    }).toStrictEqual({ requests: 1, drawnIcons: 50 });
+  });
+
+  it("draws icons that resolve during the draw without restyling", async () => {
+    const request = vi.spyOn(iconRegistry, "request");
+    const onStale = vi.fn();
+
+    drawTypesWithDistinctIcons(50, onStale);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect({
+      restyles: onStale.mock.calls.length,
+      requests: request.mock.calls.length,
+    }).toStrictEqual({ restyles: 0, requests: 1 });
+  });
+
+  it("leaves the canvas alone when an undrawn type's style changes", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    resolvedStyle(cy.getElementById("v"), ["background-color"]);
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+
+    setVertexStyle("Company", { color: "#00ff00" });
+
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  it("leaves the canvas alone when the schema changes without a drawn type joining it", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    resolvedStyle(cy.getElementById("v"), ["background-color"]);
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+
+    act(() => {
+      getAppStore().set(activeSchemaSelector, prev =>
+        prev
+          ? {
+              ...prev,
+              lastUpdate: new Date(),
+              vertices: [...prev.vertices, createRandomVertexTypeConfig()],
+            }
+          : prev,
+      );
+    });
+
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  it("leaves the canvas alone when a removed type's style changes", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    withVertexType("Company", { color: "#0000ff" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("person", "Person"),
+      vertexElement("company", "Company"),
+    ]);
+    resolvedStyle(cy.getElementById("person"), ["background-color"]);
+    resolvedStyle(cy.getElementById("company"), ["background-color"]);
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+    cy.getElementById("person").remove();
+
+    setVertexStyle("Person", { color: "#00ff00" });
+
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  it("walks the canvas once when styles are cleared for many removed types", () => {
+    const removedTypes = Array.from({ length: 20 }, (_, i) => `Removed${i}`);
+    for (const type of removedTypes) {
+      withVertexType(type, { color: "#ff0000" });
+    }
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      ...removedTypes.map(type => vertexElement(type, type)),
+      vertexElement("other", "Other"),
+    ]);
+    resolvedStyle(cy.getElementById("other"), ["background-color"]);
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+    cy.nodes()
+      .filter(node => node.data("type") !== "Other")
+      .remove();
+    const walks = vi.spyOn(cy, "elements");
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, new Map());
+    });
+
+    expect({
+      restyles: onStale.mock.calls.length,
+      walks: walks.mock.calls.length,
+    }).toStrictEqual({ restyles: 0, walks: 1 });
+  });
+
+  it("draws a removed type with its new style when it returns", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    withVertexType("Company", { color: "#0000ff" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("person", "Person"),
+      vertexElement("company", "Company"),
+    ]);
+    resolvedStyle(cy.getElementById("person"), ["background-color"]);
+    resolvedStyle(cy.getElementById("company"), ["background-color"]);
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+    cy.getElementById("person").remove();
+    setVertexStyle("Person", { color: "#00ff00" });
+
+    cy.add(vertexElement("returned", "Person"));
+
+    expect(
+      ["returned", "company"].map(id =>
+        resolvedStyle(cy.getElementById(id), ["background-color"]),
+      ),
+    ).toStrictEqual([
+      { "background-color": "rgb(0,255,0)" },
+      { "background-color": "rgb(0,0,255)" },
+    ]);
+  });
+
+  it("leaves the canvas alone when an unrelated icon resolves after a broken one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    withVertexType("Broken", {
+      iconUrl: "data:image/svg+xml;base64,not*base64",
+      iconImageType: "image/svg+xml",
+    });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Broken"),
+    ]);
+    resolvedStyle(cy.getElementById("v"), ["background-image"]);
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+
+    iconRegistry.request([{ kind: "raster", url: RASTER_ICON.iconUrl }]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  it("stops restyling once unsubscribed", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    resolvedStyle(cy.getElementById("v"), ["background-color"]);
+    const onStale = vi.fn();
+    const unsubscribe = result.current.subscribeStyles(
+      onStale,
+      drawnTypesOn(cy),
+    );
+    unsubscribe();
+
+    setVertexStyle("Person", { color: "#00ff00" });
+
+    expect(onStale).not.toHaveBeenCalled();
+  });
+
+  it("catches up on style changes made while unsubscribed", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+
+    setVertexStyle("Person", { color: "#00ff00" });
+    onTestFinished(
+      result.current.subscribeStyles(
+        () => cy.style().update(),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
   });
 
   it("falls back to defaults for style fields stored as undefined", () => {
