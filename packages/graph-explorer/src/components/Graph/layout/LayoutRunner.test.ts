@@ -780,6 +780,123 @@ describe("LayoutRunner", () => {
     one.runner.dispose();
   });
 
+  test("stops a run during compute", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const before = nodePositions(cy);
+
+    const run = runner.run(runOptions());
+    const transport = only(transports);
+    runner.cancel();
+    const error = await run.catch((reason: unknown) => reason);
+    finish(transport, targetPositions(cy));
+
+    expect({
+      reason: error instanceof DOMException && [error.name, error.message],
+      terminated: transport.terminated,
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      reason: ["AbortError", "The layout was stopped."],
+      terminated: true,
+      positions: before,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("stops a run while its main-thread fallback loads", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const fallback = holdFallbackLoad();
+    const before = nodePositions(cy);
+
+    const run = runner.run(runOptions());
+    overflow(only(transports));
+    runner.cancel();
+    const error = await run.catch((reason: unknown) => reason);
+    await fallback.load();
+
+    expect({
+      stopped: isCancellationError(error),
+      computes: fallback.compute.mock.calls.length,
+      positions: nodePositions(cy),
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      stopped: true,
+      computes: 0,
+      positions: before,
+      phases: [["computing"], ["idle"]],
+    });
+  });
+
+  test("stops a run during the apply animation", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const start = { ...cy.nodes()[1].position() };
+
+    const run = runner.run(runOptions({ animate: true }));
+    const transport = only(transports);
+    finish(transport, targetPositions(cy));
+    await waitForMidTween(cy, start);
+    runner.cancel();
+    const error = await run.catch((reason: unknown) => reason);
+    const stoppedAt = nodePositions(cy);
+    await wait(700);
+
+    expect({
+      stopped: isCancellationError(error),
+      positions: nodePositions(cy),
+      terminated: transport.terminated,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      stopped: true,
+      positions: stoppedAt,
+      terminated: false,
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
+  test("keeps the nodes it placed when a run that holds them is stopped", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+    const start = { ...cy.nodes()[1].position() };
+
+    const applied = runner.run(runOptions());
+    const transport = only(transports);
+    finish(transport, target);
+    await applied;
+    cy.add({ group: "nodes", data: { id: "new-1" } });
+    cy.nodes()[1].position(start);
+    const stopped = runner.run(
+      runOptions({ animate: true, fixedNodeIds: runner.placedNodeIds }),
+    );
+    finish(transport, targetPositions(cy));
+    await waitForMidTween(cy, start);
+    runner.cancel();
+    await stopped.catch(() => {});
+
+    expect(new Set(runner.placedNodeIds)).toStrictEqual(
+      new Set(Array.from({ length: 40 }, (_, i) => String(1000 + i))),
+    );
+  });
+
+  test("ignores a stop after the run completed", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const target = targetPositions(cy);
+
+    const run = runner.run(runOptions());
+    finish(only(transports), target);
+    await run;
+    runner.cancel();
+
+    expect({
+      positions: nodePositions(cy),
+      terminated: transports[0].terminated,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      positions: toPoints(target),
+      terminated: false,
+      phases: [["computing"], ["applying"], ["idle"]],
+    });
+  });
+
   test("leaves nodes dragged during compute where they were dropped", async () => {
     const { cy, runner, transports } = setup();
     const target = targetPositions(cy);

@@ -38,17 +38,17 @@ import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
 import { GraphMinimap } from "./minimap/GraphMinimap";
-import { useGraphLayoutHandle } from "./layout/useGraphLayoutHandle";
+import {
+  type GraphLayoutHandle,
+  useGraphLayoutHandle,
+} from "./layout/useGraphLayoutHandle";
 import { useLayoutRunner } from "./layout/useLayoutRunner";
 
 cyCanvas(cytoscape);
 
 const EMPTY_SET = new Set<string>();
 
-export type GraphRef = {
-  cytoscape?: CytoscapeType;
-  runLayout(): Promise<void>;
-};
+export type GraphRef = { cytoscape?: CytoscapeType } & GraphLayoutHandle;
 
 export interface GraphProps<
   TNode extends object = any,
