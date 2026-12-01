@@ -19,7 +19,7 @@ function wereElementsAddedOrRemoved(
   cyElements: cytoscape.EdgeCollection | cytoscape.NodeCollection,
   elements: GraphNode[],
 ) {
-  const cyElementsIds = new Set(cyElements.map(e => e.data("id")));
+  const cyElementsIds = new Set(cyElements.map(e => e.id()));
   const elementsIds = new Set(elements.map(e => e.data.id));
 
   return (

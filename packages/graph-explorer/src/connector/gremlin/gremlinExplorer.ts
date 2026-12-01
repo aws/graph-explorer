@@ -32,14 +32,14 @@ function _gremlinFetch(
   featureFlags: FeatureFlags,
   options?: ExplorerRequestOptions,
 ): GremlinFetch {
-  return async (queryTemplate: string) => {
+  return async <TResult>(queryTemplate: string) => {
     logger.debug(queryTemplate);
     const body = JSON.stringify({
       gremlin: queryTemplate,
       // Gremlin Server 3.x runs a request that names no language on Groovy.
       language: "gremlin-lang",
     });
-    return fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+    return fetchDatabaseRequest<TResult>(connection, featureFlags, "gremlin", {
       method: "POST",
       headers: {
         "Content-Type": gremlinContentType(connection),
@@ -57,16 +57,13 @@ async function fetchSummary(
   options?: RequestInit,
 ) {
   try {
-    const response = await fetchDatabaseRequest(
-      connection,
-      featureFlags,
-      "pg/statistics/summary?mode=basic",
-      {
-        method: "GET",
-        ...options,
-      },
-    );
-    return response.payload.graphSummary as GraphSummary;
+    const response = await fetchDatabaseRequest<{
+      payload: { graphSummary: GraphSummary };
+    }>(connection, featureFlags, "pg/statistics/summary?mode=basic", {
+      method: "GET",
+      ...options,
+    });
+    return response.payload.graphSummary;
   } catch (error) {
     logger.error(
       "[Gremlin Explorer] Failed to gather summary statistics",

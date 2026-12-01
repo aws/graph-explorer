@@ -189,7 +189,7 @@ const useAddClickEvents = ({
           .children()
           .nodes()
           .toArray()
-          .map(node => node.data()),
+          .map((node): unknown => node.data()),
         {
           top: y1,
           left: x1,

@@ -12,6 +12,7 @@ import {
   it,
   vi,
 } from "vite-plus/test";
+import { z } from "zod";
 
 import { createApp, resolveEndpointUrl } from "./app.ts";
 import { blockedLookupErrorCode, dbAgentFor } from "./blocked-addresses.ts";
@@ -89,6 +90,15 @@ function queryBody(route: (typeof queryRoutes)[number], query: string) {
   return route === "gremlin" ? { gremlin: query } : { query };
 }
 
+/** The parts of an outbound fetch's options these tests read. */
+const SentFetchOptionsSchema = z.object({
+  headers: z.record(z.string(), z.string()),
+  body: z.string().optional(),
+  redirect: z.string().optional(),
+  agent: z.unknown(),
+});
+type SentFetchOptions = z.infer<typeof SentFetchOptionsSchema>;
+
 /**
  * Returns the request options of the single outbound fetch to the given path.
  *
@@ -100,7 +110,7 @@ function queryBody(route: (typeof queryRoutes)[number], query: string) {
  * replaced: it fails on a missing call and on an unexpected second call to the
  * same path, where reading an index silently accepted both.
  */
-function fetchOptionsFor(endpointPath: string): any {
+function fetchOptionsFor(endpointPath: string): SentFetchOptions {
   const url = `${graphDbUrl}/${endpointPath}`;
   // The proxy always passes url.href, so anything else is a test setup mistake
   const calledUrls = mockFetch.mock.calls.map(([calledUrl]) =>
@@ -114,7 +124,7 @@ function fetchOptionsFor(endpointPath: string): any {
     matches,
     `expected exactly one fetch to ${url}, called: ${calledUrls.join(", ") || "(none)"}`,
   ).toHaveLength(1);
-  return matches[0][1];
+  return SentFetchOptionsSchema.parse(matches[0][1]);
 }
 
 describe("createApp", () => {
@@ -923,7 +933,7 @@ describe("createApp", () => {
         .send({ gremlin: query });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body);
+      const body = JSON.parse(fetchOptions.body ?? "");
       expect(body.gremlin).toBe(query);
     });
 
@@ -940,7 +950,7 @@ describe("createApp", () => {
         .send({ gremlin: "g.V().limit(1)", language });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      expect(JSON.parse(fetchOptions.body)).toStrictEqual({
+      expect(JSON.parse(fetchOptions.body ?? "")).toStrictEqual({
         gremlin: "g.V().limit(1)",
         language: "gremlin-lang",
         queryId: "q-789",
@@ -987,7 +997,7 @@ describe("createApp", () => {
         .send({ gremlin: "g.V()" });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body);
+      const body = JSON.parse(fetchOptions.body ?? "");
       expect(body.queryId).toBe("q-456");
     });
 

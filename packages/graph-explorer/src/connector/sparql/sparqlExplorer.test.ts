@@ -19,6 +19,7 @@ import {
   abortableFetch,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import type { BlankNodesMap } from "./types";
@@ -143,9 +144,10 @@ describe("createSparqlExplorer", () => {
         new Map(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -160,9 +162,10 @@ describe("createSparqlExplorer", () => {
         new Map(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);

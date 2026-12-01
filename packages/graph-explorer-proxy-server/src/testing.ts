@@ -4,6 +4,7 @@ import { execFileSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { z } from "zod";
 
 import type { EnvironmentValues } from "./env.ts";
 
@@ -156,9 +157,13 @@ export function readServerParentPid(workDir: string): number {
 
 /** The environment the entrypoint started the server with. */
 export function readServerEnvironment(workDir: string): Record<string, string> {
-  return JSON.parse(
-    fs.readFileSync(path.join(workDir, serverEnvironmentFile), "utf-8"),
-  );
+  return z
+    .record(z.string(), z.string())
+    .parse(
+      JSON.parse(
+        fs.readFileSync(path.join(workDir, serverEnvironmentFile), "utf-8"),
+      ),
+    );
 }
 
 /**

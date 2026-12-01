@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
 
 const scriptPath = path.resolve(
   import.meta.dirname,
@@ -40,7 +41,9 @@ function safeRead(filePath: string): string {
 
 function safeReadJson(filePath: string): Record<string, unknown> | null {
   try {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    return z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(fs.readFileSync(filePath, "utf-8")));
   } catch {
     return null;
   }
