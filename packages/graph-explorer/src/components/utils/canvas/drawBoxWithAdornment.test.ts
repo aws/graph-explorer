@@ -1,6 +1,10 @@
+import { createRandomName } from "@shared/utils/testing";
 import { describe, expect, test } from "vite-plus/test";
 
-import { createRecordingCanvasContext } from "@/utils/testing";
+import {
+  createRecordingCanvasContext,
+  type RecordingCanvasContext,
+} from "@/utils/testing";
 
 import drawBoxWithAdornment, {
   type DrawBoxWithAdornmentOptions,
@@ -25,6 +29,12 @@ const nameBadge: DrawBoxWithAdornmentOptions = {
   paddingBottom: 2,
   paddingLeft: 2,
 };
+
+function drawnTexts(recording: RecordingCanvasContext) {
+  return recording.calls.flatMap(call =>
+    call.op === "fillText" ? [call.text] : [],
+  );
+}
 
 function record(options: DrawBoxWithAdornmentOptions) {
   const recording = createRecordingCanvasContext();
@@ -162,5 +172,146 @@ describe("drawBoxWithAdornment", () => {
         textBaseline: "middle",
       },
     ]);
+  });
+
+  test("sets the font once for text and once more for a title", () => {
+    const textOnly = record({ ...nameBadge, text: createRandomName("text") });
+    const withTitle = record({
+      ...nameBadge,
+      text: createRandomName("text"),
+      title: createRandomName("title"),
+    });
+
+    expect([textOnly.fontSets, withTitle.fontSets]).toStrictEqual([1, 2]);
+  });
+
+  test("measures each text once across frames", () => {
+    const recording = createRecordingCanvasContext();
+    const options = {
+      ...nameBadge,
+      text: createRandomName("text"),
+      title: createRandomName("title"),
+    };
+    drawBoxWithAdornment(recording.context, boundingBox, options);
+    recording.measuredTexts.length = 0;
+
+    drawBoxWithAdornment(recording.context, boundingBox, options);
+
+    expect(recording.measuredTexts).toStrictEqual([]);
+  });
+
+  test("measures the same text again in a different font", () => {
+    const text = createRandomName("text");
+    record({ ...nameBadge, text, fontSize: 5 });
+
+    const otherFont = record({ ...nameBadge, text, fontSize: 7 });
+
+    expect(otherFont.measuredTexts).toContain(text);
+  });
+
+  test("truncates each text once across frames", () => {
+    const recording = createRecordingCanvasContext();
+    const options = {
+      ...nameBadge,
+      text: createRandomName("a much longer display name"),
+    };
+    drawBoxWithAdornment(recording.context, boundingBox, options);
+    const firstDrawMeasured = [...recording.measuredTexts];
+    const drawnText = drawnTexts(recording)[0];
+    recording.measuredTexts.length = 0;
+
+    drawBoxWithAdornment(recording.context, boundingBox, options);
+
+    expect(drawnText).not.toBe(options.text);
+    expect(firstDrawMeasured).toContain(drawnText);
+    expect(recording.measuredTexts).toStrictEqual([]);
+  });
+
+  test("measures a truncation step again when it is drawn as its own text", () => {
+    const recording = createRecordingCanvasContext();
+    const text = createRandomName("a much longer display name");
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...nameBadge,
+      text,
+    });
+    const firstStep = recording.measuredTexts[1];
+    recording.measuredTexts.length = 0;
+
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...nameBadge,
+      text: firstStep,
+    });
+
+    expect(recording.measuredTexts).toContain(firstStep);
+  });
+
+  test("truncates the same text again for a wider max width", () => {
+    const text = createRandomName("a much longer display name");
+    const narrow = drawnTexts(record({ ...nameBadge, text, maxWidth: 50 }))[0];
+
+    const wide = drawnTexts(record({ ...nameBadge, text, maxWidth: 80 }))[0];
+
+    expect(wide.length).toBeGreaterThan(narrow.length);
+  });
+
+  test("truncates the same text again in a different font", () => {
+    const text = createRandomName("a much longer display name");
+    const small = drawnTexts(record({ ...nameBadge, text, fontSize: 5 }))[0];
+
+    const large = drawnTexts(record({ ...nameBadge, text, fontSize: 7 }))[0];
+
+    expect(large.length).toBeLessThan(small.length);
+  });
+
+  test("measures a cached text again once its font's cache is full", () => {
+    const recording = createRecordingCanvasContext();
+    const options = { ...nameBadge, fontSize: 9 };
+    const first = createRandomName("first");
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...options,
+      text: first,
+    });
+    for (let i = 0; i < 50_000; i++) {
+      drawBoxWithAdornment(recording.context, boundingBox, {
+        ...options,
+        text: `${i}`,
+      });
+    }
+    recording.calls.length = 0;
+    recording.measuredTexts.length = 0;
+
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...options,
+      text: first,
+    });
+
+    expect(recording.measuredTexts).toContain(first);
+  });
+
+  test("truncates a cached text again once its font's truncation cache is full", () => {
+    const recording = createRecordingCanvasContext();
+    const options = { ...nameBadge, fontSize: 11 };
+    const first = createRandomName("a much longer display name");
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...options,
+      text: first,
+    });
+    const truncated = drawnTexts(recording)[0];
+    for (let i = 0; i < 50_000; i++) {
+      drawBoxWithAdornment(recording.context, boundingBox, {
+        ...options,
+        text: `${i} a much longer display name`,
+      });
+      recording.calls.length = 0;
+      recording.measuredTexts.length = 0;
+    }
+
+    drawBoxWithAdornment(recording.context, boundingBox, {
+      ...options,
+      text: first,
+    });
+
+    expect(truncated).not.toBe(first);
+    expect(recording.measuredTexts).toContain(truncated);
   });
 });
