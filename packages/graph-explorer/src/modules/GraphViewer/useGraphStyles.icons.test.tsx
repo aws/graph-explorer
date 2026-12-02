@@ -118,7 +118,7 @@ describe("useGraphStyles icons", () => {
     });
   });
 
-  it("draws a type missing from the schema without an icon", () => {
+  it("draws a type missing from the schema with the default icon", () => {
     const dbState = new DbState();
     dbState.vertexStyles.clear();
 
@@ -127,7 +127,11 @@ describe("useGraphStyles icons", () => {
       vertexElement("unknown", "Unknown"),
     ]);
 
-    expect(backgroundImage(cy.getElementById("unknown"))).toBe("none");
+    expect(
+      backgroundImage(cy.getElementById("unknown")).startsWith(
+        "data:image/svg+xml;utf8,",
+      ),
+    ).toBe(true);
   });
 
   it("shows an icon that resolves after the first draw", async () => {

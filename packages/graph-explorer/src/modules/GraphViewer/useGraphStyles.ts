@@ -1,7 +1,7 @@
 import type cytoscape from "cytoscape";
 
 import Color from "color";
-import { atom, useStore } from "jotai";
+import { useStore } from "jotai";
 import { useMemo } from "react";
 
 import type {
@@ -11,7 +11,6 @@ import type {
 } from "@/components/Graph/hooks/useManageStyles";
 
 import {
-  activeSchemaAtom,
   type AppStore,
   appDefaultEdgeStyle,
   appDefaultVertexStyle,
@@ -30,7 +29,6 @@ import {
   type VertexVisualStyle,
 } from "@/core";
 import { iconRegistry } from "@/core/icons";
-import { LABELS } from "@/utils";
 
 import {
   canvasBackgroundImage,
@@ -75,13 +73,6 @@ type EdgeTypeValues = {
 const DEFAULT_VERTEX_VALUES = toVertexTypeValues(appDefaultVertexStyle, "none");
 const DEFAULT_EDGE_VALUES = toEdgeTypeValues(appDefaultEdgeStyle);
 
-const schemaVertexTypesAtom = atom(
-  get => new Set(get(activeSchemaAtom).vertices.map(({ type }) => type)),
-);
-const schemaEdgeTypesAtom = atom(
-  get => new Set(get(activeSchemaAtom).edges.map(({ type }) => type)),
-);
-
 /** Cytoscape styles for a graph, plus the signal that restyles it in place. */
 export type GraphStyles = {
   styles: { [selector: string]: StyleSelector };
@@ -103,60 +94,51 @@ type TypeStyleCache = {
 
 /**
  * Each type's Cytoscape values, computed the first time Cytoscape asks for the
- * type. A type the active schema lacks draws with the default values. An entry
- * is dropped when its type's resolved style changes identity or its type joins
- * or leaves the schema, and replaced when the icon it was waiting on resolves.
+ * type. An entry is dropped when its type's resolved style changes identity,
+ * and replaced when the icon it was waiting on resolves.
  */
 function createTypeStyleCache(store: AppStore): TypeStyleCache {
   const vertexEntries = new Map<
     VertexType,
-    TypeStyleEntry<VertexStyle | null, VertexTypeValues>
+    TypeStyleEntry<VertexStyle, VertexTypeValues>
   >();
   const edgeEntries = new Map<
     EdgeType,
-    TypeStyleEntry<EdgeStyle | null, EdgeTypeValues>
+    TypeStyleEntry<EdgeStyle, EdgeTypeValues>
   >();
   /** Each cached type whose icon is still resolving, with the style it belongs to. */
   const typesAwaitingIcon = new Map<VertexType, VertexStyle>();
 
-  /** The type's resolved style, or `null` when the schema lacks it. Blank nodes' synthetic type draws its style even when the schema has not recorded it. */
-  function schemaVertexStyle(type: VertexType): VertexStyle | null {
-    return type === LABELS.MISSING_TYPE ||
-      store.get(schemaVertexTypesAtom).has(type)
-      ? store.get(vertexStyleByTypeAtom(type))
-      : null;
+  /** The type's resolved style. */
+  function vertexStyleOf(type: VertexType): VertexStyle {
+    return store.get(vertexStyleByTypeAtom(type));
   }
 
-  /** The type's resolved style, or `null` when the schema lacks it. */
-  function schemaEdgeStyle(type: EdgeType): EdgeStyle | null {
-    return store.get(schemaEdgeTypesAtom).has(type)
-      ? store.get(edgeStyleByTypeAtom(type))
-      : null;
+  /** The type's resolved style. */
+  function edgeStyleOf(type: EdgeType): EdgeStyle {
+    return store.get(edgeStyleByTypeAtom(type));
   }
 
   function createEdgeEntry(
-    style: EdgeStyle | null,
-  ): TypeStyleEntry<EdgeStyle | null, EdgeTypeValues> {
-    return {
-      style,
-      values: style ? toEdgeTypeValues(style) : DEFAULT_EDGE_VALUES,
-    };
+    style: EdgeStyle,
+  ): TypeStyleEntry<EdgeStyle, EdgeTypeValues> {
+    return { style, values: toEdgeTypeValues(style) };
   }
 
-  /** Drops every vertex entry the stored styles or the schema made stale. Returns whether a drawn type was dropped. */
+  /** Drops every vertex entry the stored styles made stale. Returns whether a drawn type was dropped. */
   function dropRestyledVertexEntries(isDrawn: DrawnCheck): boolean {
     let restyle = false;
-    for (const type of dropRestyledTypes(vertexEntries, schemaVertexStyle)) {
+    for (const type of dropRestyledTypes(vertexEntries, vertexStyleOf)) {
       typesAwaitingIcon.delete(type);
       restyle ||= isDrawn(type);
     }
     return restyle;
   }
 
-  /** Drops every edge entry the stored styles or the schema made stale. Returns whether a drawn type was dropped. */
+  /** Drops every edge entry the stored styles made stale. Returns whether a drawn type was dropped. */
   function dropRestyledEdgeEntries(isDrawn: DrawnCheck): boolean {
     let restyle = false;
-    for (const type of dropRestyledTypes(edgeEntries, schemaEdgeStyle)) {
+    for (const type of dropRestyledTypes(edgeEntries, edgeStyleOf)) {
       restyle ||= isDrawn(type);
     }
     return restyle;
@@ -182,11 +164,8 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
 
   function createVertexEntry(
     type: VertexType,
-    style: VertexStyle | null,
-  ): TypeStyleEntry<VertexStyle | null, VertexTypeValues> {
-    if (!style) {
-      return { style, values: DEFAULT_VERTEX_VALUES };
-    }
+    style: VertexStyle,
+  ): TypeStyleEntry<VertexStyle, VertexTypeValues> {
     const backgroundImage = canvasBackgroundImage(style);
     if (backgroundImage === null) {
       typesAwaitingIcon.set(type, style);
@@ -205,9 +184,9 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
   function resolveNewVertexTypes(
     cy: cytoscape.Core,
     type: VertexType,
-  ): TypeStyleEntry<VertexStyle | null, VertexTypeValues> {
-    const typeStyle = schemaVertexStyle(type);
-    const otherStyles = new Map<VertexType, VertexStyle | null>();
+  ): TypeStyleEntry<VertexStyle, VertexTypeValues> {
+    const typeStyle = vertexStyleOf(type);
+    const otherStyles = new Map<VertexType, VertexStyle>();
     cy.nodes("[type]").forEach(node => {
       const other: VertexType = node.data("type");
       if (
@@ -215,12 +194,10 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
         !vertexEntries.has(other) &&
         !otherStyles.has(other)
       ) {
-        otherStyles.set(other, schemaVertexStyle(other));
+        otherStyles.set(other, vertexStyleOf(other));
       }
     });
-    requestCanvasIcons(
-      [typeStyle, ...otherStyles.values()].filter(style => style !== null),
-    );
+    requestCanvasIcons([typeStyle, ...otherStyles.values()]);
     for (const [other, style] of otherStyles) {
       vertexEntries.set(other, createVertexEntry(other, style));
     }
@@ -240,7 +217,7 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
       const type: EdgeType = edge.data("type");
       let entry = edgeEntries.get(type);
       if (!entry) {
-        entry = createEdgeEntry(schemaEdgeStyle(type));
+        entry = createEdgeEntry(edgeStyleOf(type));
         edgeEntries.set(type, entry);
       }
       return entry.values;
@@ -265,11 +242,6 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
         }),
         store.sub(userEdgeStylesAtom, () => {
           if (dropRestyledEdgeEntries(drawnCheck(drawnTypes))) onStale();
-        }),
-        store.sub(activeSchemaAtom, () => {
-          const check = drawnCheck(drawnTypes);
-          const verticesRestyled = dropRestyledVertexEntries(check);
-          if (dropRestyledEdgeEntries(check) || verticesRestyled) onStale();
         }),
         iconRegistry.subscribe(() => {
           if (iconCheckQueued) {
