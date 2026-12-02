@@ -286,21 +286,6 @@ describe("useEdgeStyling", () => {
     );
   });
 
-  it("should reset the edge style", () => {
-    const dbState = new DbState();
-    const { result } = renderHookWithState(
-      () => useEdgeStyling(createEdgeType("test")),
-      dbState,
-    );
-
-    act(() => result.current.setEdgeStyle({ labelColor: "blue" }));
-    act(() => result.current.resetEdgeStyle());
-
-    expect(result.current.edgeStyle).toStrictEqual(
-      createExpectedEdge({ type: createEdgeType("test") }),
-    );
-  });
-
   it("should not affect other edge styles when updating", () => {
     const dbState = new DbState();
     dbState.addEdgeStyle(createEdgeType("type1"), { lineColor: "red" });
@@ -323,35 +308,6 @@ describe("useEdgeStyling", () => {
     );
 
     // Check that type2 was not affected
-    const { result: result2 } = renderHookWithState(
-      () => useEdgeStyling(createEdgeType("type2")),
-      dbState,
-    );
-    expect(result2.current.edgeStyle).toStrictEqual(
-      createExpectedEdge({
-        type: createEdgeType("type2"),
-        lineColor: "blue",
-      }),
-    );
-  });
-
-  it("should not affect other edge styles when resetting", () => {
-    const dbState = new DbState();
-    dbState.addEdgeStyle(createEdgeType("type1"), { lineColor: "red" });
-    dbState.addEdgeStyle(createEdgeType("type2"), { lineColor: "blue" });
-
-    const { result } = renderHookWithState(
-      () => useEdgeStyling(createEdgeType("type1")),
-      dbState,
-    );
-
-    act(() => result.current.resetEdgeStyle());
-
-    expect(result.current.edgeStyle).toStrictEqual(
-      createExpectedEdge({ type: createEdgeType("type1") }),
-    );
-
-    // Check that type2 still exists
     const { result: result2 } = renderHookWithState(
       () => useEdgeStyling(createEdgeType("type2")),
       dbState,

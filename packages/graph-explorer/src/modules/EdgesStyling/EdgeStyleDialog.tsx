@@ -1,21 +1,17 @@
+import { revalidateLogic } from "@tanstack/react-form";
 import { atom, useAtom, useSetAtom } from "jotai";
+import { z } from "zod";
 
 import {
   Button,
-  ColorPopover,
   EdgePreview,
   Field,
   FieldGroup,
   FieldLabel,
   FieldLegend,
   FieldSet,
-  NumberInput,
   PreviewSurface,
-  Select,
-  SelectContent,
   SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@/components";
 import {
   Dialog,
@@ -27,11 +23,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { useAppForm } from "@/components/form";
 import { useQueryEngine } from "@/connections";
 import { type EdgeType, useDisplayEdgeTypeConfig } from "@/core";
 import {
-  type ArrowStyle,
-  type LineStyle,
+  ARROW_STYLES,
+  type EdgeStyle,
+  LINE_STYLES,
+  resolveEdgeStyle,
   useEdgeStyling,
 } from "@/core/StateProvider/graphStyles";
 import { useTextTransform } from "@/hooks";
@@ -65,18 +64,82 @@ export function EdgeStyleDialog() {
       open={Boolean(customizeEdgeType)}
       onOpenChange={open => !open && setCustomizeEdgeType(undefined)}
     >
-      {customizeEdgeType ? <Content edgeType={customizeEdgeType} /> : null}
+      {customizeEdgeType ? (
+        <Content
+          key={customizeEdgeType}
+          edgeType={customizeEdgeType}
+          onClose={() => setCustomizeEdgeType(undefined)}
+        />
+      ) : null}
     </Dialog>
   );
 }
 
-function Content({ edgeType }: { edgeType: EdgeType }) {
+const OPACITY_ERROR = "Enter an opacity from 0 to 1";
+const BORDER_WIDTH_ERROR = "Enter a width of 0 or more";
+const LINE_THICKNESS_ERROR = "Enter a thickness of 1 or more";
+
+const edgeStyleDraftSchema = z.object({
+  displayNameAttribute: z.string(),
+  labelColor: z.string(),
+  labelBackgroundOpacity: z
+    .number({ error: OPACITY_ERROR })
+    .min(0, OPACITY_ERROR)
+    .max(1, OPACITY_ERROR),
+  labelBorderColor: z.string(),
+  labelBorderStyle: z.enum(LINE_STYLES),
+  labelBorderWidth: z
+    .number({ error: BORDER_WIDTH_ERROR })
+    .min(0, BORDER_WIDTH_ERROR),
+  lineColor: z.string(),
+  lineThickness: z
+    .number({ error: LINE_THICKNESS_ERROR })
+    .min(1, LINE_THICKNESS_ERROR),
+  lineStyle: z.enum(LINE_STYLES),
+  sourceArrowStyle: z.enum(ARROW_STYLES),
+  targetArrowStyle: z.enum(ARROW_STYLES),
+});
+
+type EdgeStyleDraft = z.infer<typeof edgeStyleDraftSchema>;
+
+/** The fields the dialog edits. Numbers are `undefined` while their input is empty. */
+type EdgeStyleDraftValues = Omit<
+  EdgeStyleDraft,
+  "labelBackgroundOpacity" | "labelBorderWidth" | "lineThickness"
+> & {
+  labelBackgroundOpacity: number | undefined;
+  labelBorderWidth: number | undefined;
+  lineThickness: number | undefined;
+};
+
+function toDraft(style: EdgeStyle): EdgeStyleDraftValues {
+  const { type: _type, displayLabel: _displayLabel, ...draft } = style;
+  return draft;
+}
+
+function Content({
+  edgeType,
+  onClose,
+}: {
+  edgeType: EdgeType;
+  onClose: () => void;
+}) {
   const displayConfig = useDisplayEdgeTypeConfig(edgeType);
   const t = useTranslations();
   const textTransform = useTextTransform();
   const queryEngine = useQueryEngine();
 
-  const { edgeStyle, setEdgeStyle, resetEdgeStyle } = useEdgeStyling(edgeType);
+  const { edgeStyle, saveEdgeStyle } = useEdgeStyling(edgeType);
+
+  const form = useAppForm({
+    defaultValues: toDraft(edgeStyle),
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: edgeStyleDraftSchema },
+    onSubmit: ({ value }) => {
+      saveEdgeStyle(edgeStyleDraftSchema.parse(value));
+      onClose();
+    },
+  });
 
   // In SPARQL there are no edge attributes, so predicate is the only and default option
   const hideDisplayNameAttribute = queryEngine === "sparql";
@@ -94,234 +157,237 @@ function Content({ edgeType }: { edgeType: EdgeType }) {
     return options;
   })();
 
+  function resetToDefault() {
+    form.reset(toDraft(resolveEdgeStyle(edgeType)), {
+      keepDefaultValues: true,
+    });
+  }
+
   return (
     <DialogContent className="max-w-2xl">
-      <form className="flex min-h-0 flex-col">
-        <DialogHeader>
-          <DialogTitle>Customize Your {t("edge")} Style</DialogTitle>
-          <DialogDescription>
-            Changes here override the default style for this {t("edge-type")}.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <FieldSet>
-            <Field>
-              <FieldLabel className="sr-only">Preview</FieldLabel>
-              <PreviewSurface>
-                <EdgePreview
-                  edgeStyle={edgeStyle}
-                  transform={textTransform}
-                  className="zoom-90 px-4 py-3"
-                />
-              </PreviewSurface>
-            </Field>
-
-            {hideDisplayNameAttribute ? null : (
-              <FieldGroup>
-                <Field>
-                  <FieldLabel>Display Name {t("property")}</FieldLabel>
-                  <Select
-                    value={edgeStyle.displayNameAttribute}
-                    onValueChange={value =>
-                      setEdgeStyle({ displayNameAttribute: value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a display attribute" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {selectOptions.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </FieldGroup>
-            )}
-
+      <form.AppForm>
+        <form
+          className="flex min-h-0 flex-col"
+          noValidate
+          onSubmit={e => {
+            e.preventDefault();
+            e.stopPropagation();
+            void form.handleSubmit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Customize Your {t("edge")} Style</DialogTitle>
+            <DialogDescription>
+              Changes here override the default style for this {t("edge-type")}.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
             <FieldSet>
-              <FieldLegend>Label Styling</FieldLegend>
-              <FieldGroup className="grid grid-cols-2 gap-4">
-                <Field>
-                  <FieldLabel>Background Color</FieldLabel>
-                  <ColorPopover
-                    color={edgeStyle.labelColor}
-                    onColorChange={color => setEdgeStyle({ labelColor: color })}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Background Opacity</FieldLabel>
-                  <NumberInput
-                    min={0}
-                    max={1}
-                    step={0.1}
-                    value={edgeStyle.labelBackgroundOpacity}
-                    onValueChange={labelBackgroundOpacity =>
-                      setEdgeStyle({ labelBackgroundOpacity })
-                    }
-                  />
-                </Field>
-              </FieldGroup>
-              <FieldGroup className="grid grid-cols-3 gap-4">
-                <Field>
-                  <FieldLabel>Border Color</FieldLabel>
-                  <ColorPopover
-                    color={edgeStyle.labelBorderColor}
-                    onColorChange={color =>
-                      setEdgeStyle({ labelBorderColor: color })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Border Width</FieldLabel>
-                  <NumberInput
-                    min={0}
-                    step={0.5}
-                    value={edgeStyle.labelBorderWidth}
-                    onValueChange={labelBorderWidth =>
-                      setEdgeStyle({ labelBorderWidth })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Border Style</FieldLabel>
-                  <Select
-                    value={edgeStyle.labelBorderStyle}
-                    onValueChange={value =>
-                      setEdgeStyle({ labelBorderStyle: value as LineStyle })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a border style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LINE_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          <div className="flex flex-row items-center gap-3">
-                            {option.label}
-                            {option.icon}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </FieldGroup>
-            </FieldSet>
-            <FieldSet>
-              <FieldLegend>Line Styling</FieldLegend>
-              <FieldGroup className="grid grid-cols-3 gap-4">
-                <Field>
-                  <FieldLabel>Line Color</FieldLabel>
-                  <ColorPopover
-                    color={edgeStyle.lineColor}
-                    onColorChange={color => setEdgeStyle({ lineColor: color })}
-                  />
-                </Field>
+              <Field>
+                <FieldLabel className="sr-only">Preview</FieldLabel>
+                <PreviewSurface>
+                  <form.Subscribe selector={state => state.values}>
+                    {draft => (
+                      <EdgePreview
+                        edgeStyle={previewStyle(edgeStyle, draft)}
+                        transform={textTransform}
+                        className="zoom-90 px-4 py-3"
+                      />
+                    )}
+                  </form.Subscribe>
+                </PreviewSurface>
+              </Field>
 
-                <Field>
-                  <FieldLabel>Line Thickness</FieldLabel>
-                  <NumberInput
-                    min={1}
-                    step={0.5}
-                    value={edgeStyle.lineThickness}
-                    onValueChange={lineThickness =>
-                      setEdgeStyle({ lineThickness })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Line Style</FieldLabel>
-                  <Select
-                    value={edgeStyle.lineStyle}
-                    onValueChange={value =>
-                      setEdgeStyle({ lineStyle: value as LineStyle })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a line style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LINE_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          <div className="flex flex-row items-center gap-3">
-                            {option.label}
-                            {option.icon}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </FieldGroup>
-              <FieldGroup className="grid grid-cols-2 gap-4">
-                <Field>
-                  <FieldLabel>Source Arrow Style</FieldLabel>
-                  <Select
-                    value={edgeStyle.sourceArrowStyle}
-                    onValueChange={value =>
-                      setEdgeStyle({ sourceArrowStyle: value as ArrowStyle })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a source arrow style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ARROW_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          <div className="flex flex-row items-center gap-3">
-                            {option.label}
-                            <option.Icon className="rotate-180" />
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field>
-                  <FieldLabel>Target Arrow Style</FieldLabel>
-                  <Select
-                    value={edgeStyle.targetArrowStyle}
-                    onValueChange={value =>
-                      setEdgeStyle({ targetArrowStyle: value as ArrowStyle })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a target arrow style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ARROW_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          <div className="flex flex-row items-center gap-3">
-                            {option.label}
-                            <option.Icon />
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </FieldGroup>
+              {hideDisplayNameAttribute ? null : (
+                <FieldGroup>
+                  <form.AppField name="displayNameAttribute">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Display Name {t("property")}</field.Label>
+                        <field.Select placeholder="Select a display attribute">
+                          {selectOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+              )}
+              <FieldSet>
+                <FieldLegend>Label Styling</FieldLegend>
+                <FieldGroup className="grid grid-cols-2 gap-4">
+                  <form.AppField name="labelColor">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Background Color</field.Label>
+                        <field.ColorPopover />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="labelBackgroundOpacity">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Background Opacity</field.Label>
+                        <field.NumberInput min={0} max={1} step={0.1} />
+                        <field.Error />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+                <FieldGroup className="grid grid-cols-3 gap-4">
+                  <form.AppField name="labelBorderColor">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Border Color</field.Label>
+                        <field.ColorPopover />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="labelBorderWidth">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Border Width</field.Label>
+                        <field.NumberInput min={0} step={0.5} />
+                        <field.Error />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="labelBorderStyle">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Border Style</field.Label>
+                        <field.Select placeholder="Select a border style">
+                          <LineStyleItems />
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+              </FieldSet>
+              <FieldSet>
+                <FieldLegend>Line Styling</FieldLegend>
+                <FieldGroup className="grid grid-cols-3 gap-4">
+                  <form.AppField name="lineColor">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Line Color</field.Label>
+                        <field.ColorPopover />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="lineThickness">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Line Thickness</field.Label>
+                        <field.NumberInput min={1} step={0.5} />
+                        <field.Error />
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="lineStyle">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Line Style</field.Label>
+                        <field.Select placeholder="Select a line style">
+                          <LineStyleItems />
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+                <FieldGroup className="grid grid-cols-2 gap-4">
+                  <form.AppField name="sourceArrowStyle">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Source Arrow Style</field.Label>
+                        <field.Select placeholder="Select a source arrow style">
+                          {ARROW_STYLE_OPTIONS.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              <div className="flex flex-row items-center gap-3">
+                                {option.label}
+                                <option.Icon className="rotate-180" />
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="targetArrowStyle">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Target Arrow Style</field.Label>
+                        <field.Select placeholder="Select a target arrow style">
+                          {ARROW_STYLE_OPTIONS.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              <div className="flex flex-row items-center gap-3">
+                                {option.label}
+                                <option.Icon />
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+              </FieldSet>
             </FieldSet>
-          </FieldSet>
-        </DialogBody>
-        <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
-            variant="outline-danger"
-            onClick={resetEdgeStyle}
-          >
-            Clear Customization
-          </Button>
-          <DialogClose asChild>
-            <Button type="button" variant="primary">
-              Done
+          </DialogBody>
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="outline-danger"
+              onClick={resetToDefault}
+            >
+              Reset to Default
             </Button>
-          </DialogClose>
-        </DialogFooter>
-      </form>
+            <div className="flex gap-2">
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Cancel
+                </Button>
+              </DialogClose>
+              <form.Subscribe selector={state => state.isDefaultValue}>
+                {unchanged => (
+                  <form.SubmitButton variant="primary" disabled={unchanged}>
+                    Save
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </div>
+          </DialogFooter>
+        </form>
+      </form.AppForm>
     </DialogContent>
   );
+}
+
+function LineStyleItems() {
+  return LINE_STYLE_OPTIONS.map(option => (
+    <SelectItem key={option.value} value={option.value}>
+      <div className="flex flex-row items-center gap-3">
+        {option.label}
+        {option.icon}
+      </div>
+    </SelectItem>
+  ));
+}
+
+/** The draft as the preview draws it: an empty number input keeps the saved value. */
+function previewStyle(
+  saved: EdgeStyle,
+  draft: EdgeStyleDraftValues,
+): EdgeStyle {
+  return {
+    ...saved,
+    ...draft,
+    labelBackgroundOpacity:
+      draft.labelBackgroundOpacity ?? saved.labelBackgroundOpacity,
+    labelBorderWidth: draft.labelBorderWidth ?? saved.labelBorderWidth,
+    lineThickness: draft.lineThickness ?? saved.lineThickness,
+  };
 }

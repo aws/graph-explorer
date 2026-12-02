@@ -342,8 +342,8 @@ type UpdatedEdgeStyle = Partial<Omit<EdgeStyle, "type">>;
  * Provides the necessary functions for managing edge styles.
  *
  * @param type The edge type
- * @returns The edge style if it exists, an update function, a reset function,
- *   and `saveEdgeStyle`, which stores a dialog draft in one write
+ * @returns The edge style if it exists, an update function, and
+ *   `saveEdgeStyle`, which stores a dialog draft in one write
  */
 export function useEdgeStyling(type: EdgeType) {
   const setEdgeStyles = useSetAtom(userEdgeStylesAtom);
@@ -354,13 +354,6 @@ export function useEdgeStyling(type: EdgeType) {
       new Map(prev).set(type, { ...prev.get(type), ...updatedStyle, type }),
     );
 
-  const resetEdgeStyle = () =>
-    setEdgeStyles(prev => {
-      const next = new Map(prev);
-      next.delete(type);
-      return next;
-    });
-
   const saveEdgeStyle = (draft: UpdatedEdgeStyle) =>
     setEdgeStyles(prev =>
       withStyleDraft(prev, type, draft, appDefaultEdgeStyle),
@@ -369,7 +362,6 @@ export function useEdgeStyling(type: EdgeType) {
   return {
     edgeStyle,
     setEdgeStyle,
-    resetEdgeStyle,
     saveEdgeStyle,
   };
 }
