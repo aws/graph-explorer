@@ -84,7 +84,7 @@ describe("NodeStyleDialog", () => {
 
     await editSession(user);
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(writes()).toBe(1);
@@ -115,7 +115,7 @@ describe("NodeStyleDialog", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Reset to Default" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(writes()).toBe(1);
@@ -128,7 +128,7 @@ describe("NodeStyleDialog", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Reset to Default" }));
-    const save = screen.getByRole("button", { name: "Save" });
+    const save = screen.getByRole("button", { name: "Save Style" });
     expect(save).toHaveAttribute("aria-disabled", "false");
     await user.click(save);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -137,21 +137,16 @@ describe("NodeStyleDialog", () => {
     expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
   });
 
-  test("Save is disabled until the draft changes", async () => {
+  test("Save Style is enabled before any change and closes the dialog", async () => {
     const user = userEvent.setup();
     renderDialog();
 
     await open(user);
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toHaveAttribute("aria-disabled", "true");
-
-    const opacity = screen.getByRole("spinbutton", {
-      name: "Background Opacity",
-    });
-    await user.clear(opacity);
-    await user.type(opacity, "0.75");
-
+    const save = screen.getByRole("button", { name: "Save Style" });
     expect(save).toHaveAttribute("aria-disabled", "false");
+    await user.click(save);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   test("Upload sets the icon in the draft and Save stores it", async () => {
@@ -165,13 +160,12 @@ describe("NodeStyleDialog", () => {
       new File([svg], "icon.svg", { type: "image/svg+xml" }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute(
-        "aria-disabled",
-        "false",
-      ),
+      expect(
+        screen.getByRole("button", { name: "Save Style" }),
+      ).toHaveAttribute("aria-disabled", "false"),
     );
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     // The svg image type equals the default, so only the icon is stored.
@@ -191,7 +185,7 @@ describe("NodeStyleDialog", () => {
     });
     await user.clear(opacity);
     await user.type(opacity, "2");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
 
     await waitFor(() =>
       expect(opacity).toHaveAttribute("aria-invalid", "true"),
@@ -210,7 +204,7 @@ describe("NodeStyleDialog", () => {
     await user.type(screen.getByPlaceholderText("Search icons..."), "airplay");
     await user.click(screen.getByRole("button", { name: "airplay" }));
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
@@ -227,7 +221,7 @@ describe("NodeStyleDialog", () => {
     await user.click(screen.getByRole("combobox", { name: "Shape" }));
     await user.click(screen.getByRole("option", { name: "Rectangle" }));
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({

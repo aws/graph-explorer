@@ -411,15 +411,9 @@ function Content({
                 <Button type="button" variant="outline" onClick={onClose}>
                   Cancel
                 </Button>
-                <form.Subscribe
-                  selector={state => isEqual(state.values, openedDraft)}
-                >
-                  {unchanged => (
-                    <form.SubmitButton variant="primary" disabled={unchanged}>
-                      Save
-                    </form.SubmitButton>
-                  )}
-                </form.Subscribe>
+                <form.SubmitButton variant="primary">
+                  Save Style
+                </form.SubmitButton>
               </div>
             </DialogFooter>
           </form>

@@ -76,7 +76,7 @@ describe("EdgeStyleDialog", () => {
 
     await editSession(user);
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(writes()).toBe(1);
@@ -107,7 +107,7 @@ describe("EdgeStyleDialog", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Reset to Default" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(writes()).toBe(1);
@@ -120,7 +120,7 @@ describe("EdgeStyleDialog", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Reset to Default" }));
-    const save = screen.getByRole("button", { name: "Save" });
+    const save = screen.getByRole("button", { name: "Save Style" });
     expect(save).toHaveAttribute("aria-disabled", "false");
     await user.click(save);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -129,21 +129,16 @@ describe("EdgeStyleDialog", () => {
     expect(store.get(userEdgeStylesAtom).get(edgeType)).toBeUndefined();
   });
 
-  test("Save is disabled until the draft changes", async () => {
+  test("Save Style is enabled before any change and closes the dialog", async () => {
     const user = userEvent.setup();
     renderDialog();
 
     await open(user);
-    const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toHaveAttribute("aria-disabled", "true");
-
-    const opacity = screen.getByRole("spinbutton", {
-      name: "Background Opacity",
-    });
-    await user.clear(opacity);
-    await user.type(opacity, "0.75");
-
+    const save = screen.getByRole("button", { name: "Save Style" });
     expect(save).toHaveAttribute("aria-disabled", "false");
+    await user.click(save);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   test("an opacity above 1 shows an error and Save writes nothing", async () => {
@@ -156,7 +151,7 @@ describe("EdgeStyleDialog", () => {
     });
     await user.clear(opacity);
     await user.type(opacity, "2");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
 
     await waitFor(() =>
       expect(opacity).toHaveAttribute("aria-invalid", "true"),
@@ -176,7 +171,7 @@ describe("EdgeStyleDialog", () => {
     });
     await user.clear(thickness);
     await user.type(thickness, "0");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
 
     await waitFor(() =>
       expect(thickness).toHaveAttribute("aria-invalid", "true"),
@@ -188,7 +183,7 @@ describe("EdgeStyleDialog", () => {
 
     await user.clear(thickness);
     await user.type(thickness, "4");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(writes()).toBe(1);
@@ -206,7 +201,7 @@ describe("EdgeStyleDialog", () => {
     await user.click(screen.getByRole("combobox", { name: "Line Style" }));
     await user.click(screen.getByRole("option", { name: "Dashed" }));
     expect(writes()).toBe(0);
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     expect(store.get(userEdgeStylesAtom).get(edgeType)).toStrictEqual({
