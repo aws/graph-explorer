@@ -6,9 +6,9 @@ name: Build Docker image and publish to ECR
 #   gh workflow run build_docker.yml --ref v<version> -f image_tag=release
 #
 # The release check fails the run unless the tag matches package.json and the
-# version is new, and it moves latest only for the highest version. Start one
-# release at a time: two runs started together can both pass the check before
-# either pushes.
+# version is new, and it moves latest only for the highest version. Release
+# runs wait for each other, so each one checks after the one before it has
+# pushed.
 
 on:
   workflow_dispatch:
@@ -29,10 +29,14 @@ permissions:
   contents: read
 
 concurrency:
-  # Snapshot builds replace each other. A release gets a group of its own, so
-  # a merge to main can't cancel it, or replace it while it waits.
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == 'release' && github.run_id || github.ref }}
-  cancel-in-progress: true
+  # Snapshot builds replace each other. Every release run, from any tag or
+  # branch, shares one group and waits for the run ahead of it, so a merge to
+  # main can't cancel it or replace it while it waits. GitHub keeps one
+  # running and one pending run per group: a third release started while one
+  # runs and one waits cancels the waiting one, which then needs dispatching
+  # again.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == 'release' && 'release' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag != 'release' }}
 
 jobs:
   build-and-push-image:
