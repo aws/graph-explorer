@@ -21,20 +21,22 @@ import type { SchemaStorageModel } from "./schema";
 import type { MergedConfiguration, VertexTypeConfig } from "./typeConfigTypes";
 
 import { getAppStore } from "./appStore";
-import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
+import {
+  savedConnectionsAtom,
+  userEdgeStylesAtom,
+  userVertexStylesAtom,
+} from "./storageAtoms";
 import {
   defaultEdgeTypeConfig,
   defaultVertexTypeConfig,
+  edgeTypeConfigSelector,
   getDefaultEdgeTypeConfig,
   getDefaultVertexTypeConfig,
   mergeConfiguration,
   mergedConfigurationSelector,
   patchToRemoveDisplayLabel,
-} from "./typeConfigs";
-import {
-  edgeTypeConfigSelector,
   vertexTypeConfigSelector,
-} from "./useConfiguration";
+} from "./typeConfigs";
 
 /** The default empty connection values when no value is provided. */
 const defaultEmptyConnection: NormalizedConnection = {
@@ -314,6 +316,48 @@ describe("vertexTypeConfigSelector", () => {
 
     expect(result.current).toStrictEqual(getDefaultVertexTypeConfig(type));
   });
+  it("keeps its value when a user style changes", () => {
+    const dbState = new DbState();
+    const type = createVertexType("Person");
+    dbState.activeSchema.vertices = [{ type, attributes: [] }];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexTypeConfigSelector(type)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(type, { type, color: "#0000ff" }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("keeps its value when the saved connection changes", () => {
+    const dbState = new DbState();
+    const type = createVertexType("Person");
+    dbState.activeSchema.vertices = [{ type, attributes: [] }];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexTypeConfigSelector(type)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(savedConnectionsAtom, prev =>
+        new Map(prev).set(dbState.activeConnection.id, {
+          ...dbState.activeConnection,
+          displayLabel: "Renamed",
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
 });
 
 describe("edgeTypeConfigSelector", () => {
@@ -350,5 +394,48 @@ describe("edgeTypeConfigSelector", () => {
     );
 
     expect(result.current).toStrictEqual(getDefaultEdgeTypeConfig(type));
+  });
+
+  it("keeps its value when a user style changes", () => {
+    const dbState = new DbState();
+    const type = createEdgeType("knows");
+    dbState.activeSchema.edges = [{ type, attributes: [] }];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeTypeConfigSelector(type)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(type, { type, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current).toBe(before);
+  });
+
+  it("keeps its value when the saved connection changes", () => {
+    const dbState = new DbState();
+    const type = createEdgeType("knows");
+    dbState.activeSchema.edges = [{ type, attributes: [] }];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeTypeConfigSelector(type)),
+      dbState,
+    );
+    const before = result.current;
+
+    act(() => {
+      getAppStore().set(savedConnectionsAtom, prev =>
+        new Map(prev).set(dbState.activeConnection.id, {
+          ...dbState.activeConnection,
+          displayLabel: "Renamed",
+        }),
+      );
+    });
+
+    expect(result.current).toBe(before);
   });
 });

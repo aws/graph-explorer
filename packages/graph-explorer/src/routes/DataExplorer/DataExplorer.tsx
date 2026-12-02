@@ -54,11 +54,11 @@ import {
   useDisplayVertexTypeConfigs,
   useDisplayVerticesFromVertices,
   useUpdateSchemaFromEntities,
+  useVertexTypeConfig,
   type Vertex,
   type VertexType,
 } from "@/core";
 import { useVertexStyling } from "@/core/StateProvider/graphStyles";
-import { useVertexTypeConfig } from "@/core/StateProvider/useConfiguration";
 import { useAddVertexToGraph, useHasVertexBeenAddedToGraph } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { digitStringSchema } from "@/utils";

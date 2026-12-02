@@ -1,4 +1,5 @@
-import { atom } from "jotai";
+import { atom, useAtomValue } from "jotai";
+import { atomFamily } from "jotai-family";
 
 import type { SavedConnection } from "@/connections";
 
@@ -16,7 +17,11 @@ import type {
 } from "./typeConfigTypes";
 
 import { appDefaultEdgeStyle, appDefaultVertexStyle } from "./graphStyles";
-import { activeSchemaSelector, type SchemaStorageModel } from "./schema";
+import {
+  activeSchemaAtom,
+  activeSchemaSelector,
+  type SchemaStorageModel,
+} from "./schema";
 
 export const mergedConfigurationSelector = atom(get => {
   const currentConnection = get(activeSavedConnectionSelector);
@@ -34,10 +39,10 @@ export function mergeConfiguration(
   currentConnection: SavedConnection,
 ): MergedConfiguration {
   const mergedVertices = (currentSchema?.vertices ?? [])
-    .map(mergeVertex)
+    .map(applyVertexTypeDefaults)
     .toSorted((a, b) => a.type.localeCompare(b.type));
 
-  const mergedEdges = (currentSchema?.edges ?? []).map(mergeEdge);
+  const mergedEdges = (currentSchema?.edges ?? []).map(applyEdgeTypeDefaults);
 
   return {
     id: currentConnection.id,
@@ -61,8 +66,10 @@ export function mergeConfiguration(
   };
 }
 
-const mergeVertex = (schemaVertex: VertexTypeConfig): VertexTypeConfig => {
-  // Ignore the displayLabel from the schema
+/** The schema's vertex type over the app defaults, without the display labels old versions cached. */
+export function applyVertexTypeDefaults(
+  schemaVertex: VertexTypeConfig,
+): VertexTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaVertex);
 
   return {
@@ -71,10 +78,12 @@ const mergeVertex = (schemaVertex: VertexTypeConfig): VertexTypeConfig => {
     // Automatic schema override
     ...patchedSchema,
   };
-};
+}
 
-const mergeEdge = (schemaEdge: EdgeTypeConfig): EdgeTypeConfig => {
-  // Ignore the displayLabel from the schema
+/** The schema's edge type over the app defaults, without the display labels old versions cached. */
+export function applyEdgeTypeDefaults(
+  schemaEdge: EdgeTypeConfig,
+): EdgeTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaEdge);
 
   return {
@@ -83,17 +92,38 @@ const mergeEdge = (schemaEdge: EdgeTypeConfig): EdgeTypeConfig => {
     // Automatic schema override
     ...patchedSchema,
   };
-};
+}
 
-export const allVertexTypeConfigsSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return new Map(configuration?.schema.vertices.map(vt => [vt.type, vt]));
-});
+const schemaVertexTypesByTypeAtom = atom(
+  get => new Map(get(activeSchemaAtom).vertices.map(vt => [vt.type, vt])),
+);
 
-export const allEdgeTypeConfigsSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return new Map(configuration?.schema.edges.map(et => [et.type, et]));
-});
+const schemaEdgeTypesByTypeAtom = atom(
+  get => new Map(get(activeSchemaAtom).edges.map(et => [et.type, et])),
+);
+
+export const vertexTypeConfigSelector = atomFamily((vertexType: VertexType) =>
+  atom(get => {
+    const schemaVertex = get(schemaVertexTypesByTypeAtom).get(vertexType);
+    return schemaVertex
+      ? applyVertexTypeDefaults(schemaVertex)
+      : getDefaultVertexTypeConfig(vertexType);
+  }),
+);
+
+/** Gets the matching vertex type config or a generated default value. */
+export function useVertexTypeConfig(vertexType: VertexType) {
+  return useAtomValue(vertexTypeConfigSelector(vertexType));
+}
+
+export const edgeTypeConfigSelector = atomFamily((edgeType: EdgeType) =>
+  atom(get => {
+    const schemaEdge = get(schemaEdgeTypesByTypeAtom).get(edgeType);
+    return schemaEdge
+      ? applyEdgeTypeDefaults(schemaEdge)
+      : getDefaultEdgeTypeConfig(edgeType);
+  }),
+);
 
 export const vertexTypesSelector = atom(get => {
   const configuration = get(mergedConfigurationSelector);
