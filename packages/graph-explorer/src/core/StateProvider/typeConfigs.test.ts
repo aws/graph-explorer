@@ -31,6 +31,10 @@ import {
   mergedConfigurationSelector,
   patchToRemoveDisplayLabel,
 } from "./typeConfigs";
+import {
+  edgeTypeConfigSelector,
+  vertexTypeConfigSelector,
+} from "./useConfiguration";
 
 /** The default empty connection values when no value is provided. */
 const defaultEmptyConnection: NormalizedConnection = {
@@ -257,5 +261,94 @@ describe("mergedConfigurationSelector", () => {
     });
 
     expect(result.current).toBe(before);
+  });
+});
+
+describe("vertexTypeConfigSelector", () => {
+  it("gives the schema type with defaults and without display labels", () => {
+    const dbState = new DbState();
+    const type = createVertexType("Person");
+    const attribute = {
+      name: "name",
+      dataType: "String",
+      displayLabel: "Stale",
+    };
+    dbState.activeSchema.vertices = [
+      { type, displayLabel: "Stale", attributes: [attribute] },
+    ];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexTypeConfigSelector(type)),
+      dbState,
+    );
+
+    expect(result.current).toStrictEqual({
+      ...defaultVertexTypeConfig,
+      type,
+      attributes: [{ name: "name", dataType: "String" }],
+    });
+  });
+
+  it("gives the default config for a type the schema lacks", () => {
+    const type = createVertexType("Missing");
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexTypeConfigSelector(type)),
+      new DbState(),
+    );
+
+    expect(result.current).toStrictEqual(getDefaultVertexTypeConfig(type));
+  });
+
+  it("gives the default config when no connection is active", () => {
+    const dbState = new DbState().withNoActiveConnection();
+    const type = createVertexType("Person");
+    dbState.activeSchema.vertices = [
+      { type, displayLabel: "Stale", attributes: [{ name: "name" }] },
+    ];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(vertexTypeConfigSelector(type)),
+      dbState,
+    );
+
+    expect(result.current).toStrictEqual(getDefaultVertexTypeConfig(type));
+  });
+});
+
+describe("edgeTypeConfigSelector", () => {
+  it("gives the schema type with defaults and without display labels", () => {
+    const dbState = new DbState();
+    const type = createEdgeType("knows");
+    const attribute = {
+      name: "since",
+      dataType: "Date",
+      displayLabel: "Stale",
+    };
+    dbState.activeSchema.edges = [
+      { type, displayLabel: "Stale", attributes: [attribute] },
+    ];
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeTypeConfigSelector(type)),
+      dbState,
+    );
+
+    expect(result.current).toStrictEqual({
+      ...defaultEdgeTypeConfig,
+      type,
+      attributes: [{ name: "since", dataType: "Date" }],
+    });
+  });
+
+  it("gives the default config for a type the schema lacks", () => {
+    const type = createEdgeType("Missing");
+
+    const { result } = renderHookWithState(
+      () => useAtomValue(edgeTypeConfigSelector(type)),
+      new DbState(),
+    );
+
+    expect(result.current).toStrictEqual(getDefaultEdgeTypeConfig(type));
   });
 });
