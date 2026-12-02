@@ -144,4 +144,30 @@ describe("border", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+
+  it("draws a dashed border with the canvas dash pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "dashed" });
+
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke-dasharray",
+      "16 8",
+    );
+  });
+
+  it("draws a dotted border with the canvas dot pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "dotted" });
+
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke-dasharray",
+      "4 4",
+    );
+  });
+
+  it("draws a solid border with no dash pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "solid" });
+
+    expect(root.querySelector("g[stroke]")).not.toHaveAttribute(
+      "stroke-dasharray",
+    );
+  });
 });

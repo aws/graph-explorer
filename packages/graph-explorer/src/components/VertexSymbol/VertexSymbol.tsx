@@ -4,7 +4,12 @@
  */
 import { useId } from "react";
 
-import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
+import {
+  type LineStyle,
+  useVertexStyle,
+  type VertexStyle,
+  type VertexType,
+} from "@/core";
 import { ICON_BOX, ICON_INSET } from "@/core/icons";
 import { cn } from "@/utils";
 
@@ -88,10 +93,20 @@ export function VertexSymbolByType({
   return <VertexSymbol vertexStyle={vertexStyle} className={className} />;
 }
 
-function strokeDash(style: string): string | undefined {
-  if (style === "dashed") return "6 4";
-  if (style === "dotted") return "2 3";
-  return undefined;
+// Cytoscape's default border-dash-pattern and its fixed dotted pattern, in canvas units.
+function strokeDash(style: LineStyle): string | undefined {
+  switch (style) {
+    case "dashed":
+      return `${4 * PREVIEW_SCALE} ${2 * PREVIEW_SCALE}`;
+    case "dotted":
+      return `${1 * PREVIEW_SCALE} ${1 * PREVIEW_SCALE}`;
+    case "solid":
+      return undefined;
+    default: {
+      const _exhaustive: never = style;
+      return _exhaustive;
+    }
+  }
 }
 
 function renderShape(

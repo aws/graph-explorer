@@ -7,7 +7,7 @@
 ## Upgrade log
 
 - **2026-09-10 — re-verified against cytoscape 3.34.3 (from 3.34.0). Port unaffected.** `arrow-shapes.mjs` (base and canvas) and `edge-arrows.mjs` are byte-identical, so `arrowShapes.ts` needs no change. `math.mjs` only gains `gcd` and `gcdMultipleZeroIfNonInt` helpers, which nothing in the port calls. `node-shapes.mjs` changed only inside `getOrCreateCorners`, and only its memo key — it now includes width, height, and `cornerRadius` alongside center x/y, where before it keyed on center alone. The corner formula itself is untouched, so `nodeShapes.ts` needs no change.
-- **2026-12-02 — border drawing checked against cytoscape 3.35.0.** `drawNode` strokes the node outline with `border-position: center` by default and draws the border after the background images.
+- **2026-12-02 — border drawing checked against cytoscape 3.35.0.** `drawNode` strokes the node outline with `border-position: center` by default and draws the border after the background images. Dashed borders use the default `border-dash-pattern` of `4 2` and dotted borders a fixed `1 1`, both in canvas units.
 
 ## Context
 
