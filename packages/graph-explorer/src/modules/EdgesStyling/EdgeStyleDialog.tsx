@@ -38,6 +38,7 @@ import {
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { RESERVED_TYPES_PROPERTY } from "@/utils";
+import { colorValueSchema } from "@/utils/colorValueSchema";
 
 import { ARROW_STYLE_OPTIONS } from "./arrowsStyling";
 import { LINE_STYLE_OPTIONS } from "./lineStyling";
@@ -80,17 +81,17 @@ const LINE_THICKNESS_ERROR = "Enter a thickness of 1 or more";
 
 const edgeStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
-  labelColor: z.string(),
+  labelColor: colorValueSchema,
   labelBackgroundOpacity: z
     .number({ error: OPACITY_ERROR })
     .min(0, OPACITY_ERROR)
     .max(1, OPACITY_ERROR),
-  labelBorderColor: z.string(),
+  labelBorderColor: colorValueSchema,
   labelBorderStyle: z.enum(LINE_STYLES),
   labelBorderWidth: z
     .number({ error: BORDER_WIDTH_ERROR })
     .min(0, BORDER_WIDTH_ERROR),
-  lineColor: z.string(),
+  lineColor: colorValueSchema,
   lineThickness: z
     .number({ error: LINE_THICKNESS_ERROR })
     .min(1, LINE_THICKNESS_ERROR),

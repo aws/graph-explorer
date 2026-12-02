@@ -40,6 +40,7 @@ import {
 } from "@/core/StateProvider/graphStyles";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
+import { colorValueSchema } from "@/utils/colorValueSchema";
 import {
   RESERVED_ID_PROPERTY,
   RESERVED_TYPES_PROPERTY,
@@ -100,7 +101,7 @@ const vertexStyleDraftSchema = z.object({
   shape: z.enum(SHAPE_STYLES),
   iconUrl: z.string(),
   iconImageType: z.string(),
-  color: z.string(),
+  color: colorValueSchema,
   backgroundOpacity: z
     .number({ error: OPACITY_ERROR })
     .min(0, OPACITY_ERROR)
@@ -108,7 +109,7 @@ const vertexStyleDraftSchema = z.object({
   borderWidth: z
     .number({ error: BORDER_WIDTH_ERROR })
     .min(0, BORDER_WIDTH_ERROR),
-  borderColor: z.string(),
+  borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),
 });
 
