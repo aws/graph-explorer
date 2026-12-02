@@ -132,7 +132,7 @@ docker run -p 443:443 \
   public.ecr.aws/neptune/graph-explorer
 ```
 
-The certificate is valid for the `HOST` value and dates from the first run. Delete the volume to generate a new one.
+The certificate is valid for the `HOST` value. It and the root CA certificate that signs it expire 365 days after the first run. Delete the volume to generate a new one.
 
 ### Using your own certificates
 

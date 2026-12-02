@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { X509Certificate } from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 const scriptPath = path.resolve(import.meta.dirname, "../../../setup-ssl.sh");
 const certInfoDir = path.resolve(import.meta.dirname, "../cert-info");
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Read the real config files so tests break if they change. */
 const CERT_CONF_CONTENT = fs.readFileSync(
@@ -61,6 +63,11 @@ function seedAllCertFiles(certDir: string) {
   }
 }
 
+/** Reads a generated certificate from the cert directory. */
+function readCertificate(certDir: string, fileName: string) {
+  return new X509Certificate(fs.readFileSync(path.join(certDir, fileName)));
+}
+
 describe("setup-ssl.sh", () => {
   let certDir: string;
 
@@ -90,6 +97,25 @@ describe("setup-ssl.sh", () => {
       expect(fs.existsSync(path.join(certDir, "server.key"))).toBe(true);
       expect(fs.existsSync(path.join(certDir, "server.csr"))).toBe(true);
       expect(fs.existsSync(path.join(certDir, "server.crt"))).toBe(true);
+    });
+
+    it("issues the root and server certificates for 365 days", () => {
+      seedCertConfigs(certDir);
+
+      runScript(certDir, { HOST: "localhost" });
+
+      const rootCA = readCertificate(certDir, "rootCA.crt");
+      const server = readCertificate(certDir, "server.crt");
+      expect(
+        rootCA.validToDate.getTime() - rootCA.validFromDate.getTime(),
+      ).toBe(365 * DAY_MS);
+      expect(
+        server.validToDate.getTime() - server.validFromDate.getTime(),
+      ).toBe(365 * DAY_MS);
+      // The root is generated a few seconds before the server certificate.
+      expect(
+        server.validToDate.getTime() - rootCA.validToDate.getTime(),
+      ).toBeLessThan(60_000);
     });
 
     it("adds HOST to cert.conf SAN entries", () => {
