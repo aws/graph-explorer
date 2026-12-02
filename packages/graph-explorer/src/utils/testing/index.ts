@@ -16,6 +16,7 @@ export * from "./persistence";
 export * from "./preloadSavedConnection";
 export * from "./randomData";
 export * from "./randomSchemaResponse";
+export * from "./recordingCanvasContext";
 export * from "./rejectionOf";
 export * from "./renderHookWithJotai";
 export * from "./sparqlHelpers";

@@ -10,7 +10,7 @@ const useNodeBadges = () => {
       return [
         {
           text: nodeData.displayName,
-          hidden: zoomLevel === "small" || outOfFocusIds.has(nodeData.id),
+          hidden: outOfFocusIds.has(nodeData.id),
           title: zoomLevel === "large" ? nodeData.displayTypes : undefined,
           maxWidth: zoomLevel === "large" ? 80 : 50,
           anchor: "center",
@@ -29,10 +29,7 @@ const useNodeBadges = () => {
           },
         } satisfies Badge,
         {
-          hidden:
-            zoomLevel === "small" ||
-            outOfFocusIds.has(nodeData.id) ||
-            !nodeData.neighborCount,
+          hidden: outOfFocusIds.has(nodeData.id) || !nodeData.neighborCount,
           text: String(nodeData.neighborCount),
           anchor: "center",
           fontSize: 5,
