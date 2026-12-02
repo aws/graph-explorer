@@ -76,7 +76,49 @@ describe("useGraphStyles icons", () => {
     ).toBe(true);
   });
 
-  it("draws a type missing from the schema without an icon", () => {
+  it("draws a blank node with the default icon when the schema has no vertex types", () => {
+    const dbState = new DbState();
+    dbState.activeSchema.vertices = [];
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "blank", type: LABELS.MISSING_TYPE } },
+    ]);
+
+    expect(
+      backgroundImage(cy.getElementById("blank")).startsWith(
+        "data:image/svg+xml;utf8,",
+      ),
+    ).toBe(true);
+  });
+
+  it("draws a blank node with the default vertex style", () => {
+    const dbState = new DbState();
+    dbState.vertexStyles.clear();
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "blank", type: LABELS.MISSING_TYPE } },
+    ]);
+
+    expect(
+      resolvedStyle(cy.getElementById("blank"), [
+        "background-color",
+        "background-opacity",
+        "shape",
+        "width",
+        "height",
+      ]),
+    ).toStrictEqual({
+      "background-color": "rgb(18,142,229)",
+      "background-opacity": "0.4",
+      shape: "ellipse",
+      width: "24px",
+      height: "24px",
+    });
+  });
+
+  it("draws a type missing from the schema with the default icon", () => {
     const dbState = new DbState();
     dbState.vertexStyles.clear();
 
@@ -85,7 +127,11 @@ describe("useGraphStyles icons", () => {
       vertexElement("unknown", "Unknown"),
     ]);
 
-    expect(backgroundImage(cy.getElementById("unknown"))).toBe("none");
+    expect(
+      backgroundImage(cy.getElementById("unknown")).startsWith(
+        "data:image/svg+xml;utf8,",
+      ),
+    ).toBe(true);
   });
 
   it("shows an icon that resolves after the first draw", async () => {

@@ -15,7 +15,6 @@ import type { GraphProps } from "@/components/Graph";
 
 import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
-  activeSchemaSelector,
   createEdgeType,
   createVertexType,
   type EdgeTypeConfig,
@@ -463,13 +462,11 @@ describe("useGraphStyles", () => {
       styleOfVertex(styles, "Unknown", [
         "background-color",
         "background-opacity",
-        "background-image",
         "shape",
       ]),
     ).toStrictEqual({
       "background-color": "rgb(18,142,229)",
       "background-opacity": "0.4",
-      "background-image": "none",
       shape: "ellipse",
     });
     expect(
@@ -487,83 +484,30 @@ describe("useGraphStyles", () => {
     });
   });
 
-  it("restyles a vertex type that syncs into the schema after it is drawn", () => {
-    const person = createVertexType("Person");
-    dbState.addVertexStyle(person, { color: "#ff0000" });
+  it("styles a vertex type missing from the schema with its stored style", () => {
+    dbState.addVertexStyle(createVertexType("Unknown"), {
+      color: "#ff0000",
+      shape: "rectangle",
+    });
     const { result } = renderStyles();
-    const cy = createHeadlessGraph(getStyles(result), [
-      vertexElement("v", person),
-    ]);
-    const beforeSync = resolvedStyle(cy.getElementById("v"), [
-      "background-color",
-    ]);
-    onTestFinished(
-      result.current.subscribeStyles(
-        () => cy.style().update(),
-        drawnTypesOn(cy),
-      ),
-    );
+    const styles = getStyles(result);
 
-    act(() => {
-      getAppStore().set(activeSchemaSelector, prev =>
-        prev
-          ? {
-              ...prev,
-              vertices: [
-                ...prev.vertices,
-                { ...createRandomVertexTypeConfig(), type: person },
-              ],
-            }
-          : prev,
-      );
-    });
-
-    expect({
-      beforeSync,
-      afterSync: resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    }).toStrictEqual({
-      beforeSync: { "background-color": "rgb(18,142,229)" },
-      afterSync: { "background-color": "rgb(255,0,0)" },
-    });
+    expect(
+      styleOfVertex(styles, "Unknown", ["background-color", "shape"]),
+    ).toStrictEqual({ "background-color": "rgb(255,0,0)", shape: "rectangle" });
   });
 
-  it("restyles an edge type that syncs into the schema after it is drawn", () => {
-    const route = createEdgeType("ROUTE");
-    dbState.addEdgeStyle(route, { lineColor: "#ff0000" });
+  it("styles an edge type missing from the schema with its stored style", () => {
+    dbState.addEdgeStyle(createEdgeType("UNKNOWN"), {
+      lineColor: "#00ff00",
+      lineThickness: 5,
+    });
     const { result } = renderStyles();
-    const cy = createHeadlessGraph(
-      getStyles(result),
-      withEndpoints(edgeElement("e", route, "ROUTE name")),
-    );
-    const beforeSync = resolvedStyle(cy.getElementById("e"), ["line-color"]);
-    onTestFinished(
-      result.current.subscribeStyles(
-        () => cy.style().update(),
-        drawnTypesOn(cy),
-      ),
-    );
+    const styles = getStyles(result);
 
-    act(() => {
-      getAppStore().set(activeSchemaSelector, prev =>
-        prev
-          ? {
-              ...prev,
-              edges: [
-                ...prev.edges,
-                { ...createRandomEdgeTypeConfig(), type: route },
-              ],
-            }
-          : prev,
-      );
-    });
-
-    expect({
-      beforeSync,
-      afterSync: resolvedStyle(cy.getElementById("e"), ["line-color"]),
-    }).toStrictEqual({
-      beforeSync: { "line-color": "rgb(179,179,179)" },
-      afterSync: { "line-color": "rgb(255,0,0)" },
-    });
+    expect(
+      styleOfEdge(styles, "UNKNOWN", ["line-color", "width"]),
+    ).toStrictEqual({ "line-color": "rgb(0,255,0)", width: "5px" });
   });
 
   it("restyles elements when a type's config changes", () => {
@@ -720,31 +664,6 @@ describe("useGraphStyles", () => {
     onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
 
     setVertexStyle("Company", { color: "#00ff00" });
-
-    expect(onStale).not.toHaveBeenCalled();
-  });
-
-  it("leaves the canvas alone when the schema changes without a drawn type joining it", () => {
-    withVertexType("Person", { color: "#ff0000" });
-    const { result } = renderStyles();
-    const cy = createHeadlessGraph(getStyles(result), [
-      vertexElement("v", "Person"),
-    ]);
-    resolvedStyle(cy.getElementById("v"), ["background-color"]);
-    const onStale = vi.fn();
-    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
-
-    act(() => {
-      getAppStore().set(activeSchemaSelector, prev =>
-        prev
-          ? {
-              ...prev,
-              lastUpdate: new Date(),
-              vertices: [...prev.vertices, createRandomVertexTypeConfig()],
-            }
-          : prev,
-      );
-    });
 
     expect(onStale).not.toHaveBeenCalled();
   });
