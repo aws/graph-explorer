@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import type { QueryEngine } from "@shared/types";
 
 import { createStore } from "jotai";
@@ -9,12 +11,17 @@ import {
   activeConnectionIdAtom,
   savedConnectionsAtom,
 } from "@/core/StateProvider/storageAtoms";
-import { createRandomSavedConnection } from "@/utils/testing";
+import {
+  createRandomSavedConnection,
+  DbState,
+  renderHookWithState,
+} from "@/utils/testing";
 
 import {
   activeSavedConnectionSelector,
   activeConnectionAtom,
   queryEngineSelector,
+  useActiveSavedConnection,
 } from "./activeConnection";
 
 function connectionWithEngine(queryEngine: QueryEngine): SavedConnection {
@@ -104,4 +111,26 @@ describe("queryEngineSelector", () => {
       expect(store.get(queryEngineSelector)).toBe(queryEngine);
     },
   );
+});
+
+describe("useActiveSavedConnection", () => {
+  test("gives the active saved connection", () => {
+    const dbState = new DbState();
+
+    const { result } = renderHookWithState(
+      () => useActiveSavedConnection(),
+      dbState,
+    );
+
+    expect(result.current).toBe(dbState.activeConnection);
+  });
+
+  test("gives null when no connection is active", () => {
+    const { result } = renderHookWithState(
+      () => useActiveSavedConnection(),
+      new DbState().withNoActiveConnection(),
+    );
+
+    expect(result.current).toBeNull();
+  });
 });

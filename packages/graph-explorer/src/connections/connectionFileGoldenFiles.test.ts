@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
-import type { ConfigurationContextProps } from "@/core/StateProvider/typeConfigTypes";
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { createEdgeType, createVertexType } from "@/core/entities";
@@ -10,10 +9,15 @@ import { exportConnectionFileText } from "@/utils/testing/exportConnectionFileTe
 
 import exportGoldenLegacyUrlDirect from "./__fixtures__/connection-file-export-golden-legacy-url-direct.txt?raw";
 import exportGoldenLegacyUrlProxy from "./__fixtures__/connection-file-export-golden-legacy-url-proxy.txt?raw";
+import exportGoldenSchemaTypes from "./__fixtures__/connection-file-export-golden-schema-types.txt?raw";
 import exportGoldenWithoutUrl from "./__fixtures__/connection-file-export-golden.txt?raw";
 import legacyUrlDirect from "./__fixtures__/connection-file-legacy-url-direct.json?raw";
 import legacyUrlProxy from "./__fixtures__/connection-file-legacy-url-proxy.json?raw";
 import { parseConnectionFile } from "./parseConnectionFile";
+import {
+  type ConnectionWithSchema,
+  prepareConnectionForExport,
+} from "./prepareConnectionForExport";
 import { createConnectionId } from "./types";
 
 /**
@@ -33,6 +37,9 @@ import { createConnectionId } from "./types";
  * than shipping silently, including the legacy `url` and `proxyConnection`
  * older versions need. They are `.txt` so the formatter cannot reflow them and
  * mask a real serialization change.
+ * `connection-file-export-golden-schema-types.txt` pins the whole export path,
+ * from saved connection and schema to file, since schema types stopped
+ * carrying the app default style fields.
  *
  * DO NOT edit a fixture to make a test pass. A fixture is a historical
  * artifact; if a current build can no longer read one, that is a
@@ -96,6 +103,19 @@ describe("golden Exported Connection Files import on the current build", () => {
     expect(connection.proxyConnection).toBe(false);
     expect(connection.queryEngine).toBe("sparql");
   });
+
+  test("file written without schema type style fields", () => {
+    const parsed = parseConnectionFile(JSON.parse(exportGoldenSchemaTypes));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.schema.vertices.map(v => v.type)).toEqual([
+      "airport",
+      "person",
+    ]);
+    expect(parsed?.schema.vertices[0].attributes).toStrictEqual([
+      { name: "code", dataType: "String" },
+    ]);
+  });
 });
 
 describe("golden Exported Connection File export is stable", () => {
@@ -115,7 +135,7 @@ describe("golden Exported Connection File export is stable", () => {
   });
 
   test("saveConnectionToFile writes the pinned shape for a direct connection", async () => {
-    const input: ConfigurationContextProps = {
+    const input: ConnectionWithSchema = {
       ...fixedExportInput(),
       id: createConnectionId("44444444-4444-4444-8444-444444444444"),
       displayLabel: "Golden Neptune (direct)",
@@ -130,13 +150,71 @@ describe("golden Exported Connection File export is stable", () => {
       exportGoldenLegacyUrlDirect,
     );
   });
+
+  test("the export writes each schema type with only its schema fields", async () => {
+    const savedConnection = {
+      id: createConnectionId("77777777-7777-4777-8777-777777777777"),
+      displayLabel: "Golden Neptune (schema types)",
+      connection: {
+        graphDbUrl: "https://neptune.example.com:8182",
+        queryEngine: "sparql" as const,
+        proxyConnection: true,
+      },
+    };
+    const personAttribute = {
+      name: "name",
+      dataType: "String",
+      displayLabel: "Stale",
+    };
+    const schema = {
+      vertices: [
+        {
+          type: createVertexType("person"),
+          displayLabel: "Stale",
+          attributes: [personAttribute],
+        },
+        {
+          type: createVertexType("airport"),
+          attributes: [{ name: "code", dataType: "String" }],
+        },
+      ],
+      edges: [
+        {
+          type: createEdgeType("route"),
+          displayLabel: "Stale",
+          attributes: [{ name: "dist", dataType: "Int" }],
+        },
+      ],
+      prefixes: [
+        {
+          prefix: "rdf" as RdfPrefix,
+          uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#" as IriNamespace,
+        },
+      ],
+      lastUpdate: new Date("2024-01-01T12:30:00.000Z"),
+      edgeConnections: [
+        {
+          edgeType: createEdgeType("route"),
+          sourceVertexType: createVertexType("airport"),
+          targetVertexType: createVertexType("airport"),
+          count: 3,
+        },
+      ],
+    };
+
+    expect(
+      await exportConnectionFileText(
+        prepareConnectionForExport(savedConnection, schema),
+      ),
+    ).toBe(exportGoldenSchemaTypes);
+  });
 });
 
 /**
  * A fully specified, deterministic input for the export golden. Every field is
  * pinned so the serialized output is stable across runs.
  */
-function fixedExportInput(): ConfigurationContextProps {
+function fixedExportInput(): ConnectionWithSchema {
   return {
     id: createConnectionId("33333333-3333-4333-8333-333333333333"),
     displayLabel: "Golden Neptune",
@@ -170,9 +248,5 @@ function fixedExportInput(): ConfigurationContextProps {
       ],
       lastUpdate: new Date("2024-01-01T12:30:00.000Z"),
     },
-    totalVertices: 1,
-    vertexTypes: [createVertexType("airport")],
-    totalEdges: 1,
-    edgeTypes: [createEdgeType("route")],
   };
 }

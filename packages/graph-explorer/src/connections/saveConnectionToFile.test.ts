@@ -2,12 +2,13 @@
 import * as fileSaver from "file-saver";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { ConfigurationContextProps } from "@/core/StateProvider/typeConfigTypes";
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { createEdgeType, createVertexType } from "@/core/entities";
 import { createRandomSavedConnection, stubDocumentUrl } from "@/utils/testing";
 import { exportConnectionFileText } from "@/utils/testing/exportConnectionFileText";
+
+import type { ConnectionWithSchema } from "./prepareConnectionForExport";
 
 import { transformLegacyConnection } from "./legacyConnection";
 import { parseConnectionFile } from "./parseConnectionFile";
@@ -20,19 +21,15 @@ vi.mock("file-saver", () => ({
 const saveAsMock = vi.mocked(fileSaver.saveAs);
 
 /**
- * Builds a merged configuration for export tests. Defaults to an empty schema
- * and zeroed runtime counts; pass overrides to exercise specific cases.
+ * Builds a connection with its schema for export tests. Defaults to an empty
+ * schema; pass overrides to exercise specific cases.
  */
 function makeConfig(
-  overrides: Partial<ConfigurationContextProps> = {},
-): ConfigurationContextProps {
+  overrides: Partial<ConnectionWithSchema> = {},
+): ConnectionWithSchema {
   return {
     ...createRandomSavedConnection(),
     schema: { vertices: [], edges: [] },
-    totalVertices: 0,
-    vertexTypes: [],
-    totalEdges: 0,
-    edgeTypes: [],
     ...overrides,
   };
 }
@@ -118,10 +115,6 @@ describe("saveConnectionToFile", () => {
         lastUpdate: new Date("2024-01-01T00:00:00Z"),
         lastSyncFail: false,
       },
-      totalVertices: 100,
-      vertexTypes: [createVertexType("Person"), createVertexType("Company")],
-      totalEdges: 50,
-      edgeTypes: [createEdgeType("worksAt")],
     });
 
     const parsed = JSON.parse(await exportConnectionFileText(connection));
@@ -239,25 +232,26 @@ describe("saveConnectionToFile", () => {
 
   it("should only export necessary fields", async () => {
     const connection = makeConfig({
-      totalVertices: 100,
-      vertexTypes: [createVertexType("Person")],
-      totalEdges: 50,
-      edgeTypes: [createEdgeType("knows")],
+      schema: {
+        vertices: [],
+        edges: [],
+        totalVertices: 100,
+        totalEdges: 50,
+        lastSyncFail: false,
+      },
     });
 
     const parsed = JSON.parse(await exportConnectionFileText(connection));
 
-    // Should not include runtime-only fields
-    expect(parsed.totalVertices).toBeUndefined();
-    expect(parsed.vertexTypes).toBeUndefined();
-    expect(parsed.totalEdges).toBeUndefined();
-    expect(parsed.edgeTypes).toBeUndefined();
-
-    // Should include exportable fields
-    expect(parsed.id).toBeDefined();
-    expect(parsed.displayLabel).toBeDefined();
-    expect(parsed.connection).toBeDefined();
-    expect(parsed.schema).toBeDefined();
+    expect(Object.keys(parsed)).toStrictEqual([
+      "id",
+      "displayLabel",
+      "connection",
+      "schema",
+    ]);
+    expect(parsed.schema).not.toHaveProperty("totalVertices");
+    expect(parsed.schema).not.toHaveProperty("totalEdges");
+    expect(parsed.schema).not.toHaveProperty("lastSyncFail");
   });
 
   it("should produce a file that passes import validation", async () => {
@@ -287,10 +281,6 @@ describe("saveConnectionToFile", () => {
         lastUpdate: new Date("2024-01-01T00:00:00Z"),
         lastSyncFail: false,
       },
-      totalVertices: 1,
-      vertexTypes: [createVertexType("Person")],
-      totalEdges: 1,
-      edgeTypes: [createEdgeType("knows")],
     });
 
     const parsed = JSON.parse(await exportConnectionFileText(connection));

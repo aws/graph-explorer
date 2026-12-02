@@ -14,13 +14,11 @@ import {
 } from "@/connections";
 import {
   allGraphSessionsAtom,
-  type ConfigurationContextProps,
   savedConnectionsAtom,
   getAppStore,
   schemaAtom,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
-import { mergeConfiguration } from "@/core/StateProvider/typeConfigs";
 import {
   createRandomEdgeId,
   createRandomSavedConnection,
@@ -135,13 +133,7 @@ describe("CreateConnection", () => {
       };
       const store = renderCreateConnection(
         <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, existingConnection),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
+          existingConnection={existingConnection}
           onClose={vi.fn()}
         />,
       );
@@ -385,16 +377,7 @@ describe("CreateConnection", () => {
         }),
       };
       const store = renderCreateConnection(
-        <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, connection),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
-          onClose={vi.fn()}
-        />,
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
       );
       const schema = createRandomSchema();
       const session = {
@@ -439,6 +422,44 @@ describe("CreateConnection", () => {
 
       expect(store.get(schemaAtom).has(connection.id)).toBe(false);
       expect(store.get(allGraphSessionsAtom).has(connection.id)).toBe(false);
+    });
+  });
+
+  describe("saving a connection stored without a query language", () => {
+    function renderStoredConnection() {
+      const connection: SavedConnection = {
+        ...createRandomSavedConnection(),
+        connection: { graphDbUrl: "https://database.example.com:8182/" },
+      };
+      const store = renderCreateConnection(
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
+      );
+      const schema = createRandomSchema();
+      const session = {
+        vertices: new Set([createRandomVertexId()]),
+        edges: new Set([createRandomEdgeId()]),
+        layout: "F_COSE" as const,
+      };
+      store.set(savedConnectionsAtom, new Map([[connection.id, connection]]));
+      store.set(schemaAtom, new Map([[connection.id, schema]]));
+      store.set(allGraphSessionsAtom, new Map([[connection.id, session]]));
+      return { store, connection, schema, session };
+    }
+
+    test("keeps the schema and graph session when saved unchanged", async () => {
+      const user = userEvent.setup();
+      const { store, connection, schema, session } = renderStoredConnection();
+
+      expect(screen.getByRole("textbox", { name: "Database URL" })).toHaveValue(
+        "https://database.example.com:8182",
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Update Connection" }),
+      );
+
+      expect(store.get(schemaAtom).get(connection.id)).toBe(schema);
+      expect(store.get(allGraphSessionsAtom).get(connection.id)).toBe(session);
     });
   });
 
@@ -515,9 +536,7 @@ describe("CreateConnection", () => {
       <TestProvider client={createQueryClient()} store={store}>
         <TooltipProvider>
           <CreateConnection
-            existingConfig={
-              { id: connectionId, connection } as ConfigurationContextProps
-            }
+            existingConnection={{ id: connectionId, connection }}
             onClose={vi.fn()}
           />
         </TooltipProvider>
@@ -716,16 +735,7 @@ describe("CreateConnection", () => {
     };
 
     renderCreateConnection(
-      <CreateConnection
-        existingConfig={{
-          ...mergeConfiguration(null, connection),
-          totalVertices: 0,
-          vertexTypes: [],
-          totalEdges: 0,
-          edgeTypes: [],
-        }}
-        onClose={vi.fn()}
-      />,
+      <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
     );
 
     expect(screen.getByLabelText("Name")).toHaveValue(connection.id);

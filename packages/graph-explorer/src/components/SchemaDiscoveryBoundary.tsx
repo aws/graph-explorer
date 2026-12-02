@@ -19,11 +19,8 @@ import {
   PanelTitle,
   SyncIcon,
 } from "@/components";
-import {
-  useConfiguration,
-  useHasActiveSchema,
-  useMaybeActiveSchema,
-} from "@/core";
+import { useActiveSavedConnection } from "@/connections";
+import { useHasActiveSchema, useMaybeActiveSchema } from "@/core";
 import { useTranslations } from "@/hooks";
 import { useCancelSchemaSync, useSchemaSync } from "@/hooks/useSchemaSync";
 
@@ -41,7 +38,7 @@ export function SchemaDiscoveryBoundary({
   children,
   requireEdgeConnections = false,
 }: SchemaDiscoveryBoundaryProps) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
   // Must precede useSchemaSync(): its mount fetch can write the schema
   // synchronously, and these readers only observe writes that land after they
   // subscribe, which React does in hook declaration order.
@@ -57,7 +54,7 @@ export function SchemaDiscoveryBoundary({
   const t = useTranslations();
 
   // 0. If no connection is configured, show no-connection state
-  if (!config) {
+  if (!savedConnection) {
     return (
       <Layout>
         <EmptyState className="p-6">

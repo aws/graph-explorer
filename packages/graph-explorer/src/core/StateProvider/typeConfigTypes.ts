@@ -1,8 +1,6 @@
-import type { SavedConnection } from "@/connections";
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import type { EdgeStyleStorage, VertexStyleStorage } from "./graphStyles";
-import type { SchemaStorageModel } from "./schema";
 
 import {
   createEdgeType,
@@ -141,26 +139,3 @@ export function createEdgeConnection(options: {
     ...(options.count != null && { count: options.count }),
   };
 }
-
-/**
- * A configuration assembled in memory by merging the stored
- * {@link SavedConnection} with its active schema. Unlike the persisted
- * {@link SavedConnection}, this carries the schema inline for the UI to
- * consume.
- */
-export type MergedConfiguration = SavedConnection & {
-  /**
-   * Database schema: types, names, labels, icons, ...
-   *
-   * Always present — `mergeConfiguration` builds it from the active schema,
-   * defaulting to empty type lists when there is no schema yet.
-   */
-  schema: SchemaStorageModel;
-};
-
-export type ConfigurationContextProps = MergedConfiguration & {
-  totalVertices: number;
-  vertexTypes: Array<VertexType>;
-  totalEdges: number;
-  edgeTypes: Array<EdgeType>;
-};
