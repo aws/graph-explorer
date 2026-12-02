@@ -1,9 +1,6 @@
 import type { SchemaStorageModel } from "@/core/StateProvider/schema";
 
-import {
-  applyEdgeTypeDefaults,
-  applyVertexTypeDefaults,
-} from "@/core/StateProvider/typeConfigs";
+import { patchToRemoveDisplayLabel } from "@/core/StateProvider/typeConfigs";
 
 import type { SavedConnection } from "./types";
 
@@ -14,7 +11,7 @@ export type ConnectionWithSchema = SavedConnection & {
   schema: SchemaStorageModel;
 };
 
-/** Shapes the saved connection and its schema the way the Exported Connection File records them: the connection with the app's defaults, each schema type over its defaults, vertex types sorted by type, and prefixes only for SPARQL. */
+/** Shapes the saved connection and its schema the way the Exported Connection File records them: the connection with the app's defaults, each schema type with only its schema fields, vertex types sorted by type, and prefixes only for SPARQL. */
 export function prepareConnectionForExport(
   savedConnection: SavedConnection,
   schema: SchemaStorageModel | undefined,
@@ -27,9 +24,9 @@ export function prepareConnectionForExport(
     ),
     schema: {
       vertices: (schema?.vertices ?? [])
-        .map(applyVertexTypeDefaults)
+        .map(patchToRemoveDisplayLabel)
         .toSorted((a, b) => a.type.localeCompare(b.type)),
-      edges: (schema?.edges ?? []).map(applyEdgeTypeDefaults),
+      edges: (schema?.edges ?? []).map(patchToRemoveDisplayLabel),
       lastUpdate: schema?.lastUpdate,
       prefixes:
         savedConnection.connection?.queryEngine === "sparql"

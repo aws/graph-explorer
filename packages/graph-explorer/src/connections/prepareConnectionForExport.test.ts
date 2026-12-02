@@ -3,14 +3,8 @@ import type { QueryEngine } from "@shared/types";
 import { describe, expect, test } from "vite-plus/test";
 
 import type { SchemaStorageModel } from "@/core/StateProvider/schema";
-import type { VertexTypeConfig } from "@/core/StateProvider/typeConfigTypes";
 
-import { createVertexType } from "@/core/entities";
-import {
-  defaultEdgeTypeConfig,
-  defaultVertexTypeConfig,
-  patchToRemoveDisplayLabel,
-} from "@/core/StateProvider/typeConfigs";
+import { createEdgeType, createVertexType } from "@/core/entities";
 import {
   createRandomPrefixTypeConfig,
   createRandomSavedConnection,
@@ -22,11 +16,6 @@ import type { SavedConnection } from "./types";
 
 import { prepareConnectionForExport } from "./prepareConnectionForExport";
 import { createConnectionId } from "./types";
-
-/** Sorts the configs by type name */
-function byType(a: VertexTypeConfig, b: VertexTypeConfig) {
-  return a.type.localeCompare(b.type);
-}
 
 describe("prepareConnectionForExport", () => {
   test("applies the connection defaults when the connection has none", () => {
@@ -42,25 +31,74 @@ describe("prepareConnectionForExport", () => {
     });
   });
 
-  test("lays each schema type over its defaults, removes display labels, and sorts vertex types", () => {
-    const schema = createRandomSchema();
+  test("keeps only each schema type's own fields, removes display labels, and sorts vertex types", () => {
+    const person = createVertexType("person");
+    const airport = createVertexType("airport");
+    const route = createEdgeType("route");
+    // Old versions cached display labels on attributes, which the type no longer has.
+    const nameAttribute = {
+      name: "name",
+      dataType: "String",
+      displayLabel: "Name",
+    };
+    const codeAttribute = {
+      name: "code",
+      dataType: "String",
+      displayLabel: "Code",
+    };
+    const distAttribute = {
+      name: "dist",
+      dataType: "Number",
+      displayLabel: "Distance",
+    };
 
-    const result = prepareConnectionForExport(
-      createRandomSavedConnection(),
-      schema,
-    );
+    const result = prepareConnectionForExport(createRandomSavedConnection(), {
+      vertices: [
+        {
+          type: person,
+          displayLabel: "Person",
+          attributes: [nameAttribute],
+        },
+        {
+          type: airport,
+          displayLabel: "Airport",
+          attributes: [codeAttribute],
+        },
+      ],
+      edges: [
+        {
+          type: route,
+          displayLabel: "Route",
+          attributes: [distAttribute],
+        },
+      ],
+    });
 
-    expect(result.schema.vertices).toEqual(
-      schema.vertices
-        .map(v => ({ ...defaultVertexTypeConfig, ...v }))
-        .map(patchToRemoveDisplayLabel)
-        .toSorted(byType),
-    );
-    expect(result.schema.edges).toEqual(
-      schema.edges
-        .map(e => ({ ...defaultEdgeTypeConfig, ...e }))
-        .map(patchToRemoveDisplayLabel),
-    );
+    expect(result.schema.vertices).toStrictEqual([
+      { type: airport, attributes: [{ name: "code", dataType: "String" }] },
+      { type: person, attributes: [{ name: "name", dataType: "String" }] },
+    ]);
+    expect(result.schema.edges).toStrictEqual([
+      { type: route, attributes: [{ name: "dist", dataType: "Number" }] },
+    ]);
+  });
+
+  test("writes a schema type without style fields or display labels", () => {
+    const type = createVertexType("person");
+    const attribute = {
+      name: "name",
+      dataType: "String",
+      displayLabel: "Stale",
+    };
+
+    const result = prepareConnectionForExport(createRandomSavedConnection(), {
+      vertices: [{ type, displayLabel: "Stale", attributes: [attribute] }],
+      edges: [],
+    });
+
+    expect(result.schema.vertices).toStrictEqual([
+      { type, attributes: [{ name: "name", dataType: "String" }] },
+    ]);
   });
 
   test.each<{ queryEngine: QueryEngine; keepsPrefixes: boolean }>([

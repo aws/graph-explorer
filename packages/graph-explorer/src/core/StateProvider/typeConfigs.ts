@@ -67,7 +67,7 @@ export function mergeConfiguration(
 }
 
 /** The schema's vertex type over the app defaults, without the display labels old versions cached. */
-export function applyVertexTypeDefaults(
+function applyVertexTypeDefaults(
   schemaVertex: VertexTypeConfig,
 ): VertexTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaVertex);
@@ -81,9 +81,7 @@ export function applyVertexTypeDefaults(
 }
 
 /** The schema's edge type over the app defaults, without the display labels old versions cached. */
-export function applyEdgeTypeDefaults(
-  schemaEdge: EdgeTypeConfig,
-): EdgeTypeConfig {
+function applyEdgeTypeDefaults(schemaEdge: EdgeTypeConfig): EdgeTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaEdge);
 
   return {
