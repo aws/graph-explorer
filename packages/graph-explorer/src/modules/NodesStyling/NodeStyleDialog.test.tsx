@@ -195,6 +195,39 @@ describe("NodeStyleDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  test("a border width above 6 shows an error and Save writes nothing", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await open(user);
+    const borderWidth = screen.getByRole("spinbutton", {
+      name: "Border Width",
+    });
+    await user.clear(borderWidth);
+    await user.type(borderWidth, "7");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+
+    await waitFor(() =>
+      expect(borderWidth).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(borderWidth).toHaveAccessibleDescription(
+      "Enter a width from 0 to 6",
+    );
+    expect(writes()).toBe(0);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  test("the border width input allows at most 6", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+
+    expect(
+      screen.getByRole("spinbutton", { name: "Border Width" }),
+    ).toHaveAttribute("max", "6");
+  });
+
   test("Browse sets the icon in the draft and Save stores it", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog();
