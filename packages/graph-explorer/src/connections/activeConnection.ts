@@ -18,6 +18,11 @@ export const activeSavedConnectionSelector = atom(get => {
   return (id && connectionMap.get(id)) ?? null;
 });
 
+/** Gets the active saved connection, or null when none is active. */
+export function useActiveSavedConnection() {
+  return useAtomValue(activeSavedConnectionSelector);
+}
+
 export const activeConnectionAtom = atom(get => {
   const connection = get(
     selectAtom(activeSavedConnectionSelector, c => c?.connection, isEqual),

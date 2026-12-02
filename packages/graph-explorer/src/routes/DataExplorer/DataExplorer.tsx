@@ -40,6 +40,7 @@ import {
 } from "@/components/Tabular";
 import { ExternalExportControl } from "@/components/Tabular/controls/ExportControl/ExternalExportControl";
 import Tabular from "@/components/Tabular/Tabular";
+import { useActiveSavedConnection } from "@/connections";
 import {
   type KeywordSearchRequest,
   nodeCountByNodeTypeQuery,
@@ -49,7 +50,6 @@ import {
   createVertexType,
   positiveWholeNumberSchema,
   type DisplayVertex,
-  useConfiguration,
   useDisplayVertexTypeConfig,
   useDisplayVertexTypeConfigs,
   useDisplayVerticesFromVertices,
@@ -218,7 +218,7 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
 }
 
 function Layout({ children }: { children: React.ReactNode }) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   return (
     <Workspace>
@@ -226,7 +226,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         <NavBarContent>
           <NavBarTitle
             title="Data Explorer"
-            subtitle={`Connection: ${config?.displayLabel || config?.id || "none"}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>

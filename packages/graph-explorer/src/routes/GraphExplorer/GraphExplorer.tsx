@@ -22,9 +22,9 @@ import {
 } from "@/components";
 import { EmptyWidgetIcon, GraphIcon } from "@/components/icons";
 import GridIcon from "@/components/icons/GridIcon";
+import { useActiveSavedConnection } from "@/connections";
 import {
   DEFAULT_TABLE_VIEW_HEIGHT,
-  useConfiguration,
   useHasActiveSchema,
   useTableViewSize,
   useViewToggles,
@@ -50,7 +50,7 @@ const RESIZE_ENABLE_TOP = {
 };
 
 const GraphExplorer = () => {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   const {
     isGraphVisible,
@@ -68,7 +68,7 @@ const GraphExplorer = () => {
         <NavBarContent>
           <NavBarTitle
             title={LABELS.APP_NAME}
-            subtitle={`Connection: ${config?.displayLabel || config?.id || "none"}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>

@@ -2,11 +2,11 @@ import { useAtomValue } from "jotai";
 import { SaveIcon } from "lucide-react";
 
 import { Button } from "@/components";
+import { useActiveSavedConnection } from "@/connections";
 import {
   edgesAtom,
   graphViewLayoutAlgorithmAtom,
   nodesAtom,
-  useConfiguration,
   useExplorer,
 } from "@/core";
 import { saveFile, toJsonFileData } from "@/utils/fileData";
@@ -32,12 +32,12 @@ export function useExportGraph() {
   const vertexIds = Array.from(useAtomValue(nodesAtom).keys());
   const edgeIds = Array.from(useAtomValue(edgesAtom).keys());
   const connection = useExplorer().connection;
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
 
   const exportGraph = async () => {
     const fileName = createDefaultFileName(
-      config?.displayLabel ?? "Connection",
+      savedConnection?.displayLabel ?? "Connection",
     );
     const exportData = createExportedGraph({
       vertexIds,
