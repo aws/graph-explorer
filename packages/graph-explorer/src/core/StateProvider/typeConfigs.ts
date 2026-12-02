@@ -125,16 +125,6 @@ export const edgeTypeConfigSelector = atomFamily((edgeType: EdgeType) =>
   }),
 );
 
-export const vertexTypesSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return configuration?.schema.vertices.map(vt => vt.type) || [];
-});
-
-export const edgeTypesSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return configuration?.schema.edges.map(vt => vt.type) || [];
-});
-
 export const defaultVertexTypeConfig = {
   attributes: [],
   ...appDefaultVertexStyle,
