@@ -1,70 +1,15 @@
 import { atom, useAtomValue } from "jotai";
 import { atomFamily } from "jotai-family";
 
-import type { SavedConnection } from "@/connections";
-
-import {
-  activeSavedConnectionSelector,
-  normalizeConnection,
-} from "@/connections";
-
 import type { EdgeType, VertexType } from "../entities";
 import type {
   AttributeConfig,
   EdgeTypeConfig,
-  MergedConfiguration,
   VertexTypeConfig,
 } from "./typeConfigTypes";
 
 import { appDefaultEdgeStyle, appDefaultVertexStyle } from "./graphStyles";
-import {
-  activeSchemaAtom,
-  activeSchemaSelector,
-  type SchemaStorageModel,
-} from "./schema";
-
-export const mergedConfigurationSelector = atom(get => {
-  const currentConnection = get(activeSavedConnectionSelector);
-  if (!currentConnection) {
-    return null;
-  }
-
-  const currentSchema = get(activeSchemaSelector);
-
-  return mergeConfiguration(currentSchema, currentConnection);
-});
-
-export function mergeConfiguration(
-  currentSchema: SchemaStorageModel | null | undefined,
-  currentConnection: SavedConnection,
-): MergedConfiguration {
-  const mergedVertices = (currentSchema?.vertices ?? [])
-    .map(applyVertexTypeDefaults)
-    .toSorted((a, b) => a.type.localeCompare(b.type));
-
-  const mergedEdges = (currentSchema?.edges ?? []).map(applyEdgeTypeDefaults);
-
-  return {
-    id: currentConnection.id,
-    displayLabel: currentConnection.displayLabel,
-    connection: normalizeConnection(
-      currentConnection.connection || { graphDbUrl: "" },
-    ),
-    schema: {
-      vertices: mergedVertices,
-      edges: mergedEdges,
-      lastUpdate: currentSchema?.lastUpdate,
-      prefixes:
-        currentConnection.connection?.queryEngine === "sparql"
-          ? currentSchema?.prefixes
-          : undefined,
-      lastSyncFail: currentSchema?.lastSyncFail,
-      totalVertices: currentSchema?.totalVertices ?? 0,
-      totalEdges: currentSchema?.totalEdges ?? 0,
-      edgeConnections: currentSchema?.edgeConnections,
-    },
-  };
-}
+import { activeSchemaAtom } from "./schema";
 
 /** The schema's vertex type over the app defaults, without the display labels old versions cached. */
 function applyVertexTypeDefaults(
