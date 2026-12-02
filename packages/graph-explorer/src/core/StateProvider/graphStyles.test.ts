@@ -189,6 +189,82 @@ describe("useVertexStyling", () => {
       createExpectedVertex({ type: createVertexType("test") }),
     );
   });
+  it("saves only the draft fields that differ from the defaults", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("test");
+    const { result } = renderHookWithState(
+      () => useVertexStyling(vertexType),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveVertexStyle({
+        ...appDefaultVertexStyle,
+        color: "#ff0000",
+      }),
+    );
+
+    expect(
+      getAppStore().get(userVertexStylesAtom).get(vertexType),
+    ).toStrictEqual({ type: vertexType, color: "#ff0000" });
+  });
+
+  it("keeps stored fields the draft does not edit", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("test");
+    dbState.addVertexStyle(vertexType, {
+      displayLabel: "People",
+      color: "#00ff00",
+    });
+    const { result } = renderHookWithState(
+      () => useVertexStyling(vertexType),
+      dbState,
+    );
+
+    act(() => result.current.saveVertexStyle(appDefaultVertexStyle));
+
+    expect(
+      getAppStore().get(userVertexStylesAtom).get(vertexType),
+    ).toStrictEqual({ type: vertexType, displayLabel: "People" });
+  });
+
+  it("deletes the entry when the draft equals the defaults", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("test");
+    dbState.addVertexStyle(vertexType, { borderColor: "blue" });
+    const { result } = renderHookWithState(
+      () => useVertexStyling(vertexType),
+      dbState,
+    );
+
+    act(() => result.current.saveVertexStyle(appDefaultVertexStyle));
+
+    expect(getAppStore().get(userVertexStylesAtom).has(vertexType)).toBe(false);
+  });
+
+  it("does not affect other types when saving", () => {
+    const dbState = new DbState();
+    const type1 = createVertexType("type1");
+    const type2 = createVertexType("type2");
+    dbState.addVertexStyle(type1, { color: "red" });
+    dbState.addVertexStyle(type2, { color: "blue" });
+    const { result } = renderHookWithState(
+      () => useVertexStyling(type1),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveVertexStyle({
+        ...appDefaultVertexStyle,
+        borderColor: "green",
+      }),
+    );
+
+    expect(getAppStore().get(userVertexStylesAtom).get(type2)).toStrictEqual({
+      type: type2,
+      color: "blue",
+    });
+  });
 });
 
 describe("useEdgeStyling", () => {
@@ -345,6 +421,84 @@ describe("useEdgeStyling", () => {
     expect(result.current.edgeStyle).toStrictEqual(
       createExpectedEdge({ type: createEdgeType("test") }),
     );
+  });
+  it("saves only the draft fields that differ from the defaults", () => {
+    const dbState = new DbState();
+    const edgeType = createEdgeType("test");
+    const { result } = renderHookWithState(
+      () => useEdgeStyling(edgeType),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveEdgeStyle({
+        ...appDefaultEdgeStyle,
+        lineColor: "#ff0000",
+      }),
+    );
+
+    expect(getAppStore().get(userEdgeStylesAtom).get(edgeType)).toStrictEqual({
+      type: edgeType,
+      lineColor: "#ff0000",
+    });
+  });
+
+  it("keeps stored fields the draft does not edit", () => {
+    const dbState = new DbState();
+    const edgeType = createEdgeType("test");
+    dbState.addEdgeStyle(edgeType, {
+      displayLabel: "Knows",
+      lineColor: "#00ff00",
+    });
+    const { result } = renderHookWithState(
+      () => useEdgeStyling(edgeType),
+      dbState,
+    );
+
+    act(() => result.current.saveEdgeStyle(appDefaultEdgeStyle));
+
+    expect(getAppStore().get(userEdgeStylesAtom).get(edgeType)).toStrictEqual({
+      type: edgeType,
+      displayLabel: "Knows",
+    });
+  });
+
+  it("deletes the entry when the draft equals the defaults", () => {
+    const dbState = new DbState();
+    const edgeType = createEdgeType("test");
+    dbState.addEdgeStyle(edgeType, { lineColor: "blue" });
+    const { result } = renderHookWithState(
+      () => useEdgeStyling(edgeType),
+      dbState,
+    );
+
+    act(() => result.current.saveEdgeStyle(appDefaultEdgeStyle));
+
+    expect(getAppStore().get(userEdgeStylesAtom).has(edgeType)).toBe(false);
+  });
+
+  it("does not affect other types when saving", () => {
+    const dbState = new DbState();
+    const type1 = createEdgeType("type1");
+    const type2 = createEdgeType("type2");
+    dbState.addEdgeStyle(type1, { lineColor: "red" });
+    dbState.addEdgeStyle(type2, { lineColor: "blue" });
+    const { result } = renderHookWithState(
+      () => useEdgeStyling(type1),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveEdgeStyle({
+        ...appDefaultEdgeStyle,
+        labelColor: "green",
+      }),
+    );
+
+    expect(getAppStore().get(userEdgeStylesAtom).get(type2)).toStrictEqual({
+      type: type2,
+      lineColor: "blue",
+    });
   });
 });
 

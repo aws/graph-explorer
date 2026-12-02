@@ -4,7 +4,11 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { useDeferredValue } from "react";
 
-import { RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
+import {
+  RESERVED_ID_PROPERTY,
+  RESERVED_TYPES_PROPERTY,
+  typedEntries,
+} from "@/utils";
 import DEFAULT_ICON_URL from "@/utils/defaultIconUrl";
 
 import type { EdgeType, VertexType } from "../entities";
@@ -272,13 +276,44 @@ export const edgeStyleByTypeAtom = atomFamily((type: EdgeType) =>
   atom(get => resolveEdgeStyle(type, get(storedEdgeStyleByTypeAtom(type)))),
 );
 
+/**
+ * `styles` after a dialog saves `draft` for `type`. The type's entry stores
+ * each draft field that differs from the app default and keeps the fields the
+ * dialog does not edit. The entry is removed when it stores no field.
+ */
+function withStyleDraft<TType extends string, TFields extends object>(
+  styles: ReadonlyMap<TType, Partial<TFields> & { type: TType }>,
+  type: TType,
+  draft: Partial<TFields>,
+  defaults: Partial<TFields>,
+): Map<TType, Partial<TFields> & { type: TType }> {
+  const { type: _type, ...stored } = styles.get(type) ?? { type };
+  const fields: Partial<TFields> = stored;
+  for (const [key, value] of typedEntries(draft)) {
+    if (value === undefined || value === defaults[key]) {
+      delete fields[key];
+    } else {
+      fields[key] = value;
+    }
+  }
+
+  const next = new Map(styles);
+  if (Object.keys(fields).length) {
+    next.set(type, { ...fields, type });
+  } else {
+    next.delete(type);
+  }
+  return next;
+}
+
 type UpdatedVertexStyle = Partial<Omit<VertexStyle, "type">>;
 
 /**
  * Provides the necessary functions for managing vertex styles.
  *
  * @param type The vertex type
- * @returns The vertex style if it exists, an update function, and a reset function
+ * @returns The vertex style if it exists, an update function, a reset function,
+ *   and `saveVertexStyle`, which stores a dialog draft in one write
  */
 export function useVertexStyling(type: VertexType) {
   const setVertexStyles = useSetAtom(userVertexStylesAtom);
@@ -296,10 +331,16 @@ export function useVertexStyling(type: VertexType) {
       return next;
     });
 
+  const saveVertexStyle = (draft: UpdatedVertexStyle) =>
+    setVertexStyles(prev =>
+      withStyleDraft(prev, type, draft, appDefaultVertexStyle),
+    );
+
   return {
     vertexStyle,
     setVertexStyle,
     resetVertexStyle,
+    saveVertexStyle,
   };
 }
 
@@ -309,7 +350,8 @@ type UpdatedEdgeStyle = Partial<Omit<EdgeStyle, "type">>;
  * Provides the necessary functions for managing edge styles.
  *
  * @param type The edge type
- * @returns The edge style if it exists, an update function, and a reset function
+ * @returns The edge style if it exists, an update function, a reset function,
+ *   and `saveEdgeStyle`, which stores a dialog draft in one write
  */
 export function useEdgeStyling(type: EdgeType) {
   const setEdgeStyles = useSetAtom(userEdgeStylesAtom);
@@ -327,9 +369,15 @@ export function useEdgeStyling(type: EdgeType) {
       return next;
     });
 
+  const saveEdgeStyle = (draft: UpdatedEdgeStyle) =>
+    setEdgeStyles(prev =>
+      withStyleDraft(prev, type, draft, appDefaultEdgeStyle),
+    );
+
   return {
     edgeStyle,
     setEdgeStyle,
     resetEdgeStyle,
+    saveEdgeStyle,
   };
 }
