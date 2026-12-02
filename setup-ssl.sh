@@ -17,7 +17,7 @@ if [ -n "$HOST" ]; then
     echo "Generating new self-signed SSL cert using $HOST..."
     sed -i'' -e "s/^DNS\.1 = .*/DNS.1 = $HOST:*/" "$CERT_DIR/csr.conf"
     sed -i'' -e "s/^DNS\.1 = .*/DNS.1 = $HOST:*/" "$CERT_DIR/cert.conf"
-    openssl req -x509 -sha256 -days 356 -nodes -newkey rsa:2048 -subj "/CN=Graph Explorer/C=US/L=Seattle" -keyout "$CERT_DIR/rootCA.key" -out "$CERT_DIR/rootCA.crt"
+    openssl req -x509 -sha256 -days 365 -nodes -newkey rsa:2048 -subj "/CN=Graph Explorer/C=US/L=Seattle" -keyout "$CERT_DIR/rootCA.key" -out "$CERT_DIR/rootCA.crt"
     openssl genrsa -out "$CERT_DIR/server.key" 2048
     openssl req -new -key "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" -config "$CERT_DIR/csr.conf"
     openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/rootCA.crt" -CAkey "$CERT_DIR/rootCA.key" -CAcreateserial -out "$CERT_DIR/server.crt" -days 365 -sha256 -extfile "$CERT_DIR/cert.conf"
