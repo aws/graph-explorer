@@ -82,13 +82,16 @@ All user input goes through `useAppForm` from `@/components/form` with a Zod sch
 - In `onSubmit`, parse `value` with the schema again (`const data = schema.parse(value)`). TanStack Form passes the raw input, not the schema's output
 - Render code reads form state through `form.Subscribe` or `useSelector(form.store, selector)` from `@tanstack/react-form`. `useAppForm` doesn't subscribe the component to the form store, so a direct `form.state` read in render never updates. Event handlers may read `form.state`
 - Render fields with `form.AppField` and buttons inside `form.AppForm`. `form.SubmitButton` is `aria-disabled` and ignores activation while the form submits or can't submit, so keyboard focus stays on it. Pass `asChild` to slot its submit behavior onto a styled child such as `InputGroupButton`. The submit button belongs to the form, not the field, so it stays a plain `InputGroupButton` even inside `field.InputGroupAddon`
-- Build each field from the parts on `field.`. Each takes the same props as the shadcn primitive it wraps, and fills in the binding:
+- Build each field from the parts on `field.`. Each takes the same props as the shadcn primitive it wraps, except `field.Select`, and fills in the binding:
   - `field.Wrapper` (`Field`) sets `data-invalid` and shares ids with the parts inside it
   - `field.Label` (`FieldLabel`) sets `htmlFor`. Hide it with `className="sr-only"` rather than leaving it out
   - `field.Description` (`FieldDescription`) sets its id, which the control's `aria-describedby` points at
   - `field.Error` (`FieldError`) shows `field.state.meta.errors` once the field is touched and invalid, and renders nothing otherwise. Add it to every field whose schema can reject a value
   - `field.TextArea` (`TextArea`) sets `id`, `name`, `value`, `onChange`, `onBlur`, `aria-invalid`, and `aria-describedby`
   - `field.InputGroupTextarea` (`InputGroupTextarea`) takes the same binding as `field.TextArea`
+  - `field.NumberInput` (`NumberInput`) and `field.ColorPopover` (`ColorPopover`) bind through the control's value callback, in `src/components/form/valueControls.tsx`. `field.NumberInput` sets `id`, `name`, `aria-invalid`, and `aria-describedby`, and its value is `undefined` while the input is empty. `field.ColorPopover` sets its trigger's `id` and `aria-describedby`
+  - A form with a `field.NumberInput` sets `noValidate` on its `<form>`. The browser's step check would otherwise block submit on a value such as `0.75` with `step={0.1}`, and the Zod schema validates the number instead
+  - `field.Select` is the one part that doesn't take its primitive's props. It takes a `placeholder` and its `SelectItem`s as children, and renders the `Select` trigger, value, and content itself, binding `name`, `value`, and the trigger's `id` and `aria-describedby`
   - `field.InputGroup`, `field.InputGroupAddon`, `field.InputGroupButton`, and `field.InputGroupText` pass their props through unchanged. They're on `field.` so one object shows the whole vocabulary
 - The parts that fill in a binding throw outside `field.Wrapper`
 - Parts whose primitive starts with `Field` drop the prefix, since `field.` already says it. Every other part keeps the primitive's exact name, so moving a control onto a form adds `field.` in front of it

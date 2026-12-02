@@ -13,16 +13,20 @@ import {
 import { cn } from "@/utils";
 
 export function ColorPopover({
+  id,
   color,
   onColorChange,
+  "aria-describedby": ariaDescribedBy,
 }: {
+  id?: string;
   color: string;
   onColorChange: (color: string) => void;
+  "aria-describedby"?: string;
 }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline">
+        <Button id={id} variant="outline" aria-describedby={ariaDescribedBy}>
           <ColorSwatch color={color} />
           {color}
           <div className="flex-1" />

@@ -312,8 +312,8 @@ type UpdatedVertexStyle = Partial<Omit<VertexStyle, "type">>;
  * Provides the necessary functions for managing vertex styles.
  *
  * @param type The vertex type
- * @returns The vertex style if it exists, an update function, a reset function,
- *   and `saveVertexStyle`, which stores a dialog draft in one write
+ * @returns The vertex style if it exists, an update function, and
+ *   `saveVertexStyle`, which stores a dialog draft in one write
  */
 export function useVertexStyling(type: VertexType) {
   const setVertexStyles = useSetAtom(userVertexStylesAtom);
@@ -324,13 +324,6 @@ export function useVertexStyling(type: VertexType) {
       new Map(prev).set(type, { ...prev.get(type), ...updatedStyle, type }),
     );
 
-  const resetVertexStyle = () =>
-    setVertexStyles(prev => {
-      const next = new Map(prev);
-      next.delete(type);
-      return next;
-    });
-
   const saveVertexStyle = (draft: UpdatedVertexStyle) =>
     setVertexStyles(prev =>
       withStyleDraft(prev, type, draft, appDefaultVertexStyle),
@@ -339,7 +332,6 @@ export function useVertexStyling(type: VertexType) {
   return {
     vertexStyle,
     setVertexStyle,
-    resetVertexStyle,
     saveVertexStyle,
   };
 }

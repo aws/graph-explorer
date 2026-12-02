@@ -97,22 +97,6 @@ describe("useVertexStyling", () => {
     );
   });
 
-  it("should reset the vertex style", () => {
-    const dbState = new DbState();
-    dbState.addVertexStyle(createVertexType("test"), { borderColor: "blue" });
-
-    const { result } = renderHookWithState(
-      () => useVertexStyling(createVertexType("test")),
-      dbState,
-    );
-
-    act(() => result.current.resetVertexStyle());
-
-    expect(result.current.vertexStyle).toStrictEqual(
-      createExpectedVertex({ type: createVertexType("test") }),
-    );
-  });
-
   it("should not affect other vertex styles when updating", () => {
     const dbState = new DbState();
     dbState.addVertexStyle(createVertexType("type1"), { color: "red" });
@@ -135,35 +119,6 @@ describe("useVertexStyling", () => {
     );
 
     // Check that type2 was not affected by getting its hook
-    const { result: result2 } = renderHookWithState(
-      () => useVertexStyling(createVertexType("type2")),
-      dbState,
-    );
-    expect(result2.current.vertexStyle).toStrictEqual(
-      createExpectedVertex({
-        type: createVertexType("type2"),
-        color: "blue",
-      }),
-    );
-  });
-
-  it("should not affect other vertex styles when resetting", () => {
-    const dbState = new DbState();
-    dbState.addVertexStyle(createVertexType("type1"), { color: "red" });
-    dbState.addVertexStyle(createVertexType("type2"), { color: "blue" });
-
-    const { result } = renderHookWithState(
-      () => useVertexStyling(createVertexType("type1")),
-      dbState,
-    );
-
-    act(() => result.current.resetVertexStyle());
-
-    expect(result.current.vertexStyle).toStrictEqual(
-      createExpectedVertex({ type: createVertexType("type1") }),
-    );
-
-    // Check that type2 still exists
     const { result: result2 } = renderHookWithState(
       () => useVertexStyling(createVertexType("type2")),
       dbState,
