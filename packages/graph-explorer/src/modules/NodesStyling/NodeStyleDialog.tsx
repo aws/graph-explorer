@@ -1,11 +1,14 @@
 import { revalidateLogic } from "@tanstack/react-form";
 import { atom, useAtom, useSetAtom } from "jotai";
+import { isEqual } from "lodash";
 import { ImageUpIcon, SearchIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import {
   Button,
+  DiscardChangesDialog,
   Field,
   FieldGroup,
   FieldLabel,
@@ -19,7 +22,6 @@ import {
 import {
   Dialog,
   DialogBody,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -76,19 +78,16 @@ export function NodeStyleDialog() {
     customizeNodeTypeAtom,
   );
 
+  if (!customizeNodeType) {
+    return null;
+  }
+
   return (
-    <Dialog
-      open={Boolean(customizeNodeType)}
-      onOpenChange={open => !open && setCustomizeNodeType(undefined)}
-    >
-      {customizeNodeType ? (
-        <Content
-          key={customizeNodeType}
-          vertexType={customizeNodeType}
-          onClose={() => setCustomizeNodeType(undefined)}
-        />
-      ) : null}
-    </Dialog>
+    <Content
+      key={customizeNodeType}
+      vertexType={customizeNodeType}
+      onClose={() => setCustomizeNodeType(undefined)}
+    />
   );
 }
 
@@ -142,8 +141,9 @@ function Content({
   const { vertexStyle, saveVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
 
+  const [openedDraft] = useState(() => toDraft(vertexStyle));
   const form = useAppForm({
-    defaultValues: toDraft(vertexStyle),
+    defaultValues: openedDraft,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: vertexStyleDraftSchema },
     onSubmit: ({ value }) => {
@@ -151,6 +151,16 @@ function Content({
       onClose();
     },
   });
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  function requestClose() {
+    if (isEqual(form.state.values, openedDraft)) {
+      onClose();
+    } else {
+      setConfirmingDiscard(true);
+    }
+  }
 
   const selectOptions = (() => {
     const options = displayConfig.attributes.map(attr => ({
@@ -202,166 +212,42 @@ function Content({
   }
 
   return (
-    <DialogContent className="max-w-2xl">
-      <form.AppForm>
-        <form
-          className="flex min-h-0 flex-col"
-          noValidate
-          onSubmit={e => {
-            e.preventDefault();
-            e.stopPropagation();
-            void form.handleSubmit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Customize Your {t("node")} Style</DialogTitle>
-            <DialogDescription>
-              Changes here override the default style for this {t("node-type")}.
-            </DialogDescription>
-          </DialogHeader>
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) {
+          requestClose();
+        }
+      }}
+    >
+      <DialogContent className="max-w-2xl" ref={contentRef}>
+        <form.AppForm>
+          <form
+            className="flex min-h-0 flex-col"
+            noValidate
+            onSubmit={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              void form.handleSubmit();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Customize Your {t("node")} Style</DialogTitle>
+              <DialogDescription>
+                Changes here replace the default style for this {t("node-type")}
+                .
+              </DialogDescription>
+            </DialogHeader>
 
-          <DialogBody>
-            <FieldSet>
-              <FieldGroup>
-                <form.AppField name="displayNameAttribute">
-                  {field => (
-                    <field.Wrapper>
-                      <field.Label>Display Name {t("property")}</field.Label>
-                      <field.Select placeholder="Choose display name attribute">
-                        {selectOptions.map(option => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </field.Select>
-                    </field.Wrapper>
-                  )}
-                </form.AppField>
-                <form.AppField name="longDisplayNameAttribute">
-                  {field => (
-                    <field.Wrapper>
-                      <field.Label>
-                        Display Description {t("property")}
-                      </field.Label>
-                      <field.Select placeholder="Choose display name attribute">
-                        {selectOptions.map(option => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </field.Select>
-                    </field.Wrapper>
-                  )}
-                </form.AppField>
-              </FieldGroup>
-              <FieldGroup className="grid grid-cols-2 gap-4">
-                <form.AppField name="shape">
-                  {field => (
-                    <field.Wrapper className="col-start-1 row-start-1">
-                      <field.Label>Shape</field.Label>
-                      <field.Select placeholder="Choose shape">
-                        {NODE_SHAPE.map(option => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </field.Select>
-                    </field.Wrapper>
-                  )}
-                </form.AppField>
-                <Field className="col-start-1 row-start-2">
-                  <FieldLabel>Icon</FieldLabel>
-                  <div className="grid grid-cols-2 items-center gap-2">
-                    <form.Subscribe selector={state => state.values.iconUrl}>
-                      {iconUrl => (
-                        <IconPicker
-                          currentIconUrl={iconUrl}
-                          onSelect={(iconUrl, iconImageType) => {
-                            form.setFieldValue("iconUrl", iconUrl);
-                            form.setFieldValue("iconImageType", iconImageType);
-                          }}
-                        >
-                          <Button variant="outline">
-                            <SearchIcon className="size-4" />
-                            Browse
-                          </Button>
-                        </IconPicker>
-                      )}
-                    </form.Subscribe>
-                    <FileButton
-                      accept="image/*"
-                      onChange={file => {
-                        if (file) {
-                          void convertImageToBase64AndSetNewIcon(file);
-                        }
-                      }}
-                      variant="outline"
-                    >
-                      <ImageUpIcon />
-                      Upload
-                    </FileButton>
-                  </div>
-                </Field>
-
-                <Field className="col-start-2 row-span-2">
-                  <FieldLabel>Preview</FieldLabel>
-                  <PreviewSurface className="flex-1">
-                    <form.Subscribe selector={state => state.values}>
-                      {draft => (
-                        <VertexPreview
-                          vertexStyle={previewStyle(vertexStyle, draft)}
-                          transform={textTransform}
-                          className="zoom-50"
-                        />
-                      )}
-                    </form.Subscribe>
-                  </PreviewSurface>
-                </Field>
-              </FieldGroup>
-              <FieldGroup>
-                <div className="grid grid-cols-2 gap-4">
-                  <form.AppField name="color">
+            <DialogBody>
+              <FieldSet>
+                <FieldGroup>
+                  <form.AppField name="displayNameAttribute">
                     {field => (
                       <field.Wrapper>
-                        <field.Label>{t("node")} Color</field.Label>
-                        <field.ColorPopover />
-                      </field.Wrapper>
-                    )}
-                  </form.AppField>
-                  <form.AppField name="backgroundOpacity">
-                    {field => (
-                      <field.Wrapper>
-                        <field.Label>Background Opacity</field.Label>
-                        <field.NumberInput min={0} max={1} step={0.1} />
-                        <field.Error />
-                      </field.Wrapper>
-                    )}
-                  </form.AppField>
-                </div>
-                <div className="grid grid-cols-3 gap-4">
-                  <form.AppField name="borderColor">
-                    {field => (
-                      <field.Wrapper>
-                        <field.Label>Border Color</field.Label>
-                        <field.ColorPopover />
-                      </field.Wrapper>
-                    )}
-                  </form.AppField>
-                  <form.AppField name="borderWidth">
-                    {field => (
-                      <field.Wrapper>
-                        <field.Label>Border Width</field.Label>
-                        <field.NumberInput min={0} step={0.5} />
-                        <field.Error />
-                      </field.Wrapper>
-                    )}
-                  </form.AppField>
-                  <form.AppField name="borderStyle">
-                    {field => (
-                      <field.Wrapper>
-                        <field.Label>Border Style</field.Label>
-                        <field.Select placeholder="Choose border style">
-                          {LINE_STYLE_OPTIONS.map(option => (
+                        <field.Label>Display Name {t("property")}</field.Label>
+                        <field.Select placeholder="Choose display name attribute">
+                          {selectOptions.map(option => (
                             <SelectItem key={option.value} value={option.value}>
                               {option.label}
                             </SelectItem>
@@ -370,36 +256,182 @@ function Content({
                       </field.Wrapper>
                     )}
                   </form.AppField>
-                </div>
-              </FieldGroup>
-            </FieldSet>
-          </DialogBody>
-          <DialogFooter className="sm:justify-between">
-            <Button
-              type="button"
-              variant="outline-danger"
-              onClick={resetToDefault}
-            >
-              Reset to Default
-            </Button>
-            <div className="flex gap-2">
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
+                  <form.AppField name="longDisplayNameAttribute">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>
+                          Display Description {t("property")}
+                        </field.Label>
+                        <field.Select placeholder="Choose display name attribute">
+                          {selectOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+                <FieldGroup className="grid grid-cols-2 gap-4">
+                  <form.AppField name="shape">
+                    {field => (
+                      <field.Wrapper className="col-start-1 row-start-1">
+                        <field.Label>Shape</field.Label>
+                        <field.Select placeholder="Choose shape">
+                          {NODE_SHAPE.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <Field className="col-start-1 row-start-2">
+                    <FieldLabel>Icon</FieldLabel>
+                    <div className="grid grid-cols-2 items-center gap-2">
+                      <form.Subscribe selector={state => state.values.iconUrl}>
+                        {iconUrl => (
+                          <IconPicker
+                            currentIconUrl={iconUrl}
+                            onSelect={(iconUrl, iconImageType) => {
+                              form.setFieldValue("iconUrl", iconUrl);
+                              form.setFieldValue(
+                                "iconImageType",
+                                iconImageType,
+                              );
+                            }}
+                          >
+                            <Button variant="outline">
+                              <SearchIcon className="size-4" />
+                              Browse
+                            </Button>
+                          </IconPicker>
+                        )}
+                      </form.Subscribe>
+                      <FileButton
+                        accept="image/*"
+                        onChange={file => {
+                          if (file) {
+                            void convertImageToBase64AndSetNewIcon(file);
+                          }
+                        }}
+                        variant="outline"
+                      >
+                        <ImageUpIcon />
+                        Upload
+                      </FileButton>
+                    </div>
+                  </Field>
+
+                  <Field className="col-start-2 row-span-2">
+                    <FieldLabel>Preview</FieldLabel>
+                    <PreviewSurface className="flex-1">
+                      <form.Subscribe selector={state => state.values}>
+                        {draft => (
+                          <VertexPreview
+                            vertexStyle={previewStyle(vertexStyle, draft)}
+                            transform={textTransform}
+                            className="zoom-50"
+                          />
+                        )}
+                      </form.Subscribe>
+                    </PreviewSurface>
+                  </Field>
+                </FieldGroup>
+                <FieldGroup>
+                  <div className="grid grid-cols-2 gap-4">
+                    <form.AppField name="color">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>{t("node")} Color</field.Label>
+                          <field.ColorPopover />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="backgroundOpacity">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Background Opacity</field.Label>
+                          <field.NumberInput min={0} max={1} step={0.1} />
+                          <field.Error />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4">
+                    <form.AppField name="borderColor">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Color</field.Label>
+                          <field.ColorPopover />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="borderWidth">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Width</field.Label>
+                          <field.NumberInput min={0} step={0.5} />
+                          <field.Error />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="borderStyle">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Style</field.Label>
+                          <field.Select placeholder="Choose border style">
+                            {LINE_STYLE_OPTIONS.map(option => (
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                              >
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </field.Select>
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                  </div>
+                </FieldGroup>
+              </FieldSet>
+            </DialogBody>
+            <DialogFooter className="sm:justify-between">
+              <Button
+                type="button"
+                variant="outline-danger"
+                onClick={resetToDefault}
+              >
+                Reset to Default
+              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>
                   Cancel
                 </Button>
-              </DialogClose>
-              <form.Subscribe selector={state => state.isDefaultValue}>
-                {unchanged => (
-                  <form.SubmitButton variant="primary" disabled={unchanged}>
-                    Save
-                  </form.SubmitButton>
-                )}
-              </form.Subscribe>
-            </div>
-          </DialogFooter>
-        </form>
-      </form.AppForm>
-    </DialogContent>
+                <form.Subscribe
+                  selector={state => isEqual(state.values, openedDraft)}
+                >
+                  {unchanged => (
+                    <form.SubmitButton variant="primary" disabled={unchanged}>
+                      Save
+                    </form.SubmitButton>
+                  )}
+                </form.Subscribe>
+              </div>
+            </DialogFooter>
+          </form>
+        </form.AppForm>
+        <DiscardChangesDialog
+          open={confirmingDiscard}
+          onOpenChange={setConfirmingDiscard}
+          onDiscard={onClose}
+          fallbackFocusRef={contentRef}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 

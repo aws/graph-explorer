@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vite-plus/test";
 
@@ -50,7 +50,10 @@ async function open(user: ReturnType<typeof userEvent.setup>) {
 
 async function editSession(user: ReturnType<typeof userEvent.setup>) {
   await open(user);
-  const [opacity, borderWidth] = screen.getAllByRole("spinbutton");
+  const opacity = screen.getByRole("spinbutton", {
+    name: "Background Opacity",
+  });
+  const borderWidth = screen.getByRole("spinbutton", { name: "Border Width" });
   await user.clear(opacity);
   await user.type(opacity, "0.75");
   await user.clear(borderWidth);
@@ -59,13 +62,19 @@ async function editSession(user: ReturnType<typeof userEvent.setup>) {
   const hex = screen.getByRole("textbox");
   await user.clear(hex);
   await user.type(hex, "ff0000");
-  await act(() => new Promise(resolve => setTimeout(resolve, 200)));
   await user.keyboard("{Escape}");
 }
 
 function fileInput() {
   // eslint-disable-next-line testing-library/no-node-access
   return document.querySelector<HTMLInputElement>('input[type="file"]')!;
+}
+
+function seedCustomIcon(state: DbState) {
+  state.addVertexStyle(vertexType, {
+    iconUrl: createSvgIconDataUrl('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+    iconImageType: "image/png",
+  });
 }
 
 describe("NodeStyleDialog", () => {
@@ -113,6 +122,21 @@ describe("NodeStyleDialog", () => {
     expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
   });
 
+  test("Reset to Default and Save clears a type whose only change is its icon", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog(seedCustomIcon);
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toHaveAttribute("aria-disabled", "false");
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(writes()).toBe(1);
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
+  });
+
   test("Save is disabled until the draft changes", async () => {
     const user = userEvent.setup();
     renderDialog();
@@ -121,7 +145,9 @@ describe("NodeStyleDialog", () => {
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toHaveAttribute("aria-disabled", "true");
 
-    const [opacity] = screen.getAllByRole("spinbutton");
+    const opacity = screen.getByRole("spinbutton", {
+      name: "Background Opacity",
+    });
     await user.clear(opacity);
     await user.type(opacity, "0.75");
 
@@ -208,5 +234,188 @@ describe("NodeStyleDialog", () => {
       type: vertexType,
       shape: "rectangle",
     });
+  });
+
+  test("the preview shows the draft before Save", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await open(user);
+    expect(screen.getByText("<id>")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: /^Display Name/ }));
+    await user.click(
+      screen.getByRole("option", { name: /^(Node Label|Class)$/ }),
+    );
+
+    expect(screen.queryByText("<id>")).toBeNull();
+    expect(writes()).toBe(0);
+  });
+});
+
+describe("closing with unsaved changes", () => {
+  async function openDirty(user: ReturnType<typeof userEvent.setup>) {
+    await open(user);
+    const first = screen.getByRole("spinbutton", {
+      name: "Background Opacity",
+    });
+    await user.clear(first);
+    await user.type(first, "0.75");
+  }
+
+  // Radix waits for the click before it dismisses on an outside pointerdown,
+  // and the modal dialog sets pointer-events: none on the body, which
+  // userEvent refuses to click through.
+  function clickOutside() {
+    fireEvent.pointerDown(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseDown(document.body, { button: 0 });
+    fireEvent.pointerUp(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseUp(document.body, { button: 0 });
+    fireEvent.click(document.body, { button: 0 });
+  }
+
+  function discardPrompt() {
+    return screen.queryByRole("alertdialog", {
+      name: "Discard Unsaved Changes?",
+    });
+  }
+
+  test("asks before Escape discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("asks before the close button discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(discardPrompt()).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("asks before an outside click discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    clickOutside();
+
+    await waitFor(() => expect(discardPrompt()).toBeInTheDocument());
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("Discard Changes closes and writes nothing", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Discard Changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toBe(0);
+  });
+
+  test("Keep Editing keeps the dialog and its draft", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Keep Editing" }));
+
+    await waitFor(() => expect(discardPrompt()).toBeNull());
+    expect(
+      screen.getByRole("spinbutton", { name: "Background Opacity" }),
+    ).toHaveValue(0.75);
+    expect(writes()).toBe(0);
+  });
+
+  test("asks before Escape discards a reset of the icon", async () => {
+    const user = userEvent.setup();
+    renderDialog(seedCustomIcon);
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeInTheDocument();
+  });
+
+  test("Keep Editing returns focus to where it was", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Keep Editing" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("spinbutton", { name: "Background Opacity" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  test("Keep Editing after an outside click returns focus to the dialog", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    // A browser moves focus to the body when the pointer goes down on the overlay.
+    (document.activeElement as HTMLElement).blur();
+    clickOutside();
+    await user.click(
+      await screen.findByRole("button", { name: "Keep Editing" }),
+    );
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("tabindex", "-1");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+  });
+
+  test("a color button is named by its label and described by its color", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+
+    expect(
+      screen.getByRole("button", { name: "Border Color" }),
+    ).toHaveAccessibleDescription("#128EE5");
+  });
+
+  test("closes without asking when nothing changed", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  test("Cancel discards without asking", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(discardPrompt()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toBe(0);
   });
 });

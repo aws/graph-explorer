@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vite-plus/test";
 
@@ -49,7 +49,10 @@ async function open(user: ReturnType<typeof userEvent.setup>) {
 
 async function editSession(user: ReturnType<typeof userEvent.setup>) {
   await open(user);
-  const [opacity, borderWidth] = screen.getAllByRole("spinbutton");
+  const opacity = screen.getByRole("spinbutton", {
+    name: "Background Opacity",
+  });
+  const borderWidth = screen.getByRole("spinbutton", { name: "Border Width" });
   await user.clear(opacity);
   await user.type(opacity, "0.75");
   await user.clear(borderWidth);
@@ -58,8 +61,12 @@ async function editSession(user: ReturnType<typeof userEvent.setup>) {
   const hex = screen.getByRole("textbox");
   await user.clear(hex);
   await user.type(hex, "ff0000");
-  await act(() => new Promise(resolve => setTimeout(resolve, 200)));
   await user.keyboard("{Escape}");
+}
+
+function seedSparqlDisplayName(state: DbState) {
+  state.activeConnection.connection!.queryEngine = "sparql";
+  state.addEdgeStyle(edgeType, { displayNameAttribute: "label" });
 }
 
 describe("EdgeStyleDialog", () => {
@@ -107,6 +114,21 @@ describe("EdgeStyleDialog", () => {
     expect(store.get(userEdgeStylesAtom).get(edgeType)).toBeUndefined();
   });
 
+  test("Reset to Default and Save clears a display name hidden under SPARQL", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog(seedSparqlDisplayName);
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toHaveAttribute("aria-disabled", "false");
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(writes()).toBe(1);
+    expect(store.get(userEdgeStylesAtom).get(edgeType)).toBeUndefined();
+  });
+
   test("Save is disabled until the draft changes", async () => {
     const user = userEvent.setup();
     renderDialog();
@@ -115,7 +137,9 @@ describe("EdgeStyleDialog", () => {
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toHaveAttribute("aria-disabled", "true");
 
-    const [opacity] = screen.getAllByRole("spinbutton");
+    const opacity = screen.getByRole("spinbutton", {
+      name: "Background Opacity",
+    });
     await user.clear(opacity);
     await user.type(opacity, "0.75");
 
@@ -142,6 +166,38 @@ describe("EdgeStyleDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  test("a line thickness below 1 is rejected until corrected", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog();
+
+    await open(user);
+    const thickness = screen.getByRole("spinbutton", {
+      name: "Line Thickness",
+    });
+    await user.clear(thickness);
+    await user.type(thickness, "0");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(thickness).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(thickness).toHaveAccessibleDescription(
+      "Enter a thickness of 1 or more",
+    );
+    expect(writes()).toBe(0);
+
+    await user.clear(thickness);
+    await user.type(thickness, "4");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(writes()).toBe(1);
+    expect(store.get(userEdgeStylesAtom).get(edgeType)).toStrictEqual({
+      type: edgeType,
+      lineThickness: 4,
+    });
+  });
+
   test("choosing a line style sets it in the draft and Save stores it", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog();
@@ -157,5 +213,181 @@ describe("EdgeStyleDialog", () => {
       type: edgeType,
       lineStyle: "dashed",
     });
+  });
+
+  test("the preview shows the draft before Save", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog(state => {
+      state.activeConnection.connection!.queryEngine = "gremlin";
+      state.activeSchema.edges.push({
+        type: edgeType,
+        attributes: [{ name: "since", dataType: "String" }],
+      });
+    });
+
+    await open(user);
+    expect(screen.queryByText("<since>")).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: /^Display Name/ }));
+    await user.click(screen.getByRole("option", { name: "since" }));
+
+    expect(screen.getByText("<since>")).toBeInTheDocument();
+    expect(writes()).toBe(0);
+  });
+});
+
+describe("closing with unsaved changes", () => {
+  async function openDirty(user: ReturnType<typeof userEvent.setup>) {
+    await open(user);
+    const first = screen.getByRole("spinbutton", {
+      name: "Background Opacity",
+    });
+    await user.clear(first);
+    await user.type(first, "0.75");
+  }
+
+  // Radix waits for the click before it dismisses on an outside pointerdown,
+  // and the modal dialog sets pointer-events: none on the body, which
+  // userEvent refuses to click through.
+  function clickOutside() {
+    fireEvent.pointerDown(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseDown(document.body, { button: 0 });
+    fireEvent.pointerUp(document.body, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseUp(document.body, { button: 0 });
+    fireEvent.click(document.body, { button: 0 });
+  }
+
+  function discardPrompt() {
+    return screen.queryByRole("alertdialog", {
+      name: "Discard Unsaved Changes?",
+    });
+  }
+
+  test("asks before Escape discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("asks before the close button discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(discardPrompt()).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("asks before an outside click discards", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    clickOutside();
+
+    await waitFor(() => expect(discardPrompt()).toBeInTheDocument());
+    expect(screen.getByRole("dialog", { hidden: true })).toBeInTheDocument();
+  });
+
+  test("Discard Changes closes and writes nothing", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Discard Changes" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toBe(0);
+  });
+
+  test("Keep Editing keeps the dialog and its draft", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Keep Editing" }));
+
+    await waitFor(() => expect(discardPrompt()).toBeNull());
+    expect(
+      screen.getByRole("spinbutton", { name: "Background Opacity" }),
+    ).toHaveValue(0.75);
+    expect(writes()).toBe(0);
+  });
+
+  test("asks before Escape discards a reset of a hidden display name", async () => {
+    const user = userEvent.setup();
+    renderDialog(seedSparqlDisplayName);
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeInTheDocument();
+  });
+
+  test("Keep Editing returns focus to where it was", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Keep Editing" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("spinbutton", { name: "Background Opacity" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  test("Keep Editing after an outside click returns focus to the dialog", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDirty(user);
+    // A browser moves focus to the body when the pointer goes down on the overlay.
+    (document.activeElement as HTMLElement).blur();
+    clickOutside();
+    await user.click(
+      await screen.findByRole("button", { name: "Keep Editing" }),
+    );
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("tabindex", "-1");
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+  });
+
+  test("closes without asking when nothing changed", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+    await user.keyboard("{Escape}");
+
+    expect(discardPrompt()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  test("Cancel discards without asking", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await openDirty(user);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(discardPrompt()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes()).toBe(0);
   });
 });
