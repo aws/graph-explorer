@@ -103,3 +103,45 @@ describe("VertexSymbol", () => {
     expect(clippingGroup!.contains(icon)).toBe(true);
   });
 });
+
+describe("border", () => {
+  it("draws no border group and keeps the 96 unit view box without a border", () => {
+    const root = renderSymbol({ borderWidth: 0 });
+
+    expect(root).toHaveAttribute("viewBox", "0 0 96 96");
+    expect(root.querySelector("g[stroke]")).toBeNull();
+  });
+
+  it("keeps the node at full size and centers the border on its outline, as the canvas does", () => {
+    const root = renderSymbol({ borderWidth: 6, shape: "ellipse" });
+
+    expect(root).toHaveAttribute("viewBox", "-12 -12 120 120");
+    const ellipses = [...root.querySelectorAll("ellipse")];
+    expect(ellipses.length).toBeGreaterThan(0);
+    for (const ellipse of ellipses) {
+      expect(ellipse).toHaveAttribute("rx", "48");
+      expect(ellipse).not.toHaveAttribute("transform");
+    }
+    const border = root.querySelector("g[stroke]");
+    expect(border).toHaveAttribute("stroke-width", "24");
+    expect(border).toHaveAttribute("fill", "none");
+  });
+
+  it("draws the border over the icon", async () => {
+    const root = renderSymbol({
+      iconUrl: "lucide:plane",
+      iconImageType: "image/svg+xml",
+      borderWidth: 2,
+    });
+
+    await waitFor(() => expect(root.querySelector("svg")).toBeTruthy());
+
+    const border = root.querySelector("g[stroke]");
+    const iconGroup = root.querySelector("g[clip-path]")!;
+    expect(root.lastElementChild).toBe(border);
+    expect(
+      iconGroup.compareDocumentPosition(border!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});

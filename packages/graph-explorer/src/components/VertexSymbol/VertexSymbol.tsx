@@ -1,3 +1,7 @@
+/**
+ * Draws a node's border as cytoscape 3.35.0's canvas renderer does
+ * (`src/extensions/renderer/canvas/drawing-nodes.mjs`, `drawNode`).
+ */
 import { useId } from "react";
 
 import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
@@ -25,21 +29,19 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
   // SVG url(#...) references reject the colons in React's raw useId format.
   const clipId = `vs-${useId().replace(/:/g, "")}`;
   const strokeWidth = vertexStyle.borderWidth * PREVIEW_SCALE;
-  const insetSize = Math.max(1, ICON_BOX - strokeWidth * 2);
-  const geometry = resolveShapeGeometry(vertexStyle.shape, insetSize);
+  const outerBorder = strokeWidth / 2;
+  const geometry = resolveShapeGeometry(vertexStyle.shape, ICON_BOX);
 
   const { size: iconSize, offset: iconOffset } = ICON_INSET;
 
-  // The shape is rendered twice: once filled/stroked, once as the icon's
-  // clipPath. clipPath children must be shape elements directly — a wrapping
-  // <g> is ignored by the spec and yields an empty clip — so the inset
-  // transform is carried by the shape element itself.
-  const transform = `translate(${strokeWidth} ${strokeWidth})`;
-  const shapeEl = renderShape(geometry, insetSize, transform);
+  // The shape is rendered more than once: filled, as the icon's clipPath, and
+  // stroked. clipPath children must be shape elements directly — a wrapping
+  // <g> is ignored by the spec and yields an empty clip.
+  const shapeEl = renderShape(geometry, ICON_BOX);
 
   return (
     <svg
-      viewBox={`0 0 ${ICON_BOX} ${ICON_BOX}`}
+      viewBox={`${-outerBorder} ${-outerBorder} ${ICON_BOX + strokeWidth} ${ICON_BOX + strokeWidth}`}
       className={cn("size-9 shrink-0", className)}
       // An inline SVG is required for the clipPath and nested icon.
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
@@ -49,13 +51,7 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
       <defs>
         <clipPath id={clipId}>{shapeEl}</clipPath>
       </defs>
-      <g
-        fill={vertexStyle.color}
-        fillOpacity={vertexStyle.backgroundOpacity}
-        stroke={strokeWidth > 0 ? vertexStyle.borderColor : "none"}
-        strokeWidth={strokeWidth}
-        strokeDasharray={strokeDash(vertexStyle.borderStyle)}
-      >
+      <g fill={vertexStyle.color} fillOpacity={vertexStyle.backgroundOpacity}>
         {shapeEl}
       </g>
       <g clipPath={`url(#${clipId})`}>
@@ -66,6 +62,17 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
           size={iconSize}
         />
       </g>
+      {/* Cytoscape centers a node's border on its outline and draws it over the icon. */}
+      {strokeWidth > 0 && (
+        <g
+          fill="none"
+          stroke={vertexStyle.borderColor}
+          strokeWidth={strokeWidth}
+          strokeDasharray={strokeDash(vertexStyle.borderStyle)}
+        >
+          {shapeEl}
+        </g>
+      )}
     </svg>
   );
 }
@@ -90,25 +97,18 @@ function strokeDash(style: string): string | undefined {
 function renderShape(
   geometry: ReturnType<typeof resolveShapeGeometry>,
   size: number,
-  transform: string,
 ) {
   switch (geometry.type) {
     case "polygon":
-      return <polygon points={geometry.points} transform={transform} />;
+      return <polygon points={geometry.points} />;
     case "round-polygon":
     case "round-rectangle":
     case "cut-rectangle":
     case "barrel":
-      return <path d={geometry.path} transform={transform} />;
+      return <path d={geometry.path} />;
     case "ellipse":
       return (
-        <ellipse
-          cx={size / 2}
-          cy={size / 2}
-          rx={size / 2}
-          ry={size / 2}
-          transform={transform}
-        />
+        <ellipse cx={size / 2} cy={size / 2} rx={size / 2} ry={size / 2} />
       );
     default: {
       const _exhaustive: never = geometry;
