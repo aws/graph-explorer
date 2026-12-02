@@ -17,6 +17,7 @@ Reshape the value **on read**, via a `transform` option on `atomWithLocalForage`
 
 - **Updated 2026-10-02:** `transformVertexStyles` also drops an `iconUrl` outside the icon allowlist, with its `iconImageType`, so the app default icon applies (#2142). See ADR `styling-file-format`.
 - **Updated 2026-10-19:** `transformVertexStyles` also trims padded colors and drops a color field that is not a color, and `transformEdgeStyles` (in `edgeStylesTransform.ts`) does the same for edge colors, both applied on read to their atoms and to incoming styles when the import plan is built. The default applies in its place; a blank is dropped silently. See ADR `styling-file-format`.
+- **Updated 2026-12-02:** `transformVertexStyles` also clamps a `borderWidth` above `MAX_VERTEX_BORDER_WIDTH` (6) to 6, on read and when the import plan is built. Older versions allowed any width, and a very wide border hides a node's badges. See ADR `styling-file-format`.
 
 Two decisions here are not obvious from the code:
 

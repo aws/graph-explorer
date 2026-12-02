@@ -184,4 +184,21 @@ describe("buildStyleImportPlan", () => {
       }),
     ]);
   });
+
+  test("clamps an incoming border width above the maximum", () => {
+    const type = createVertexType("Airport");
+
+    const plan = buildStyleImportPlan(
+      parseResult(new Map([[type, { type, borderWidth: 10 }]])),
+      new Map(),
+      new Map(),
+    );
+
+    expect(plan.items).toStrictEqual([
+      expect.objectContaining({
+        kind: "vertex",
+        incoming: { type, borderWidth: 6 },
+      }),
+    ]);
+  });
 });

@@ -11,6 +11,7 @@ import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
 import { appDefaultVertexStyle, resolveVertexStyle } from "./graphStyles";
 import { loadPersistedAtom } from "./persistedAtomRegistry";
 import {
+  clampBorderWidth,
   coerceBrokenShape,
   transformVertexStyles,
 } from "./vertexStylesTransform";
@@ -348,6 +349,97 @@ describe("backward compatibility: retired round-polygon shapes in storage", () =
     expect(storedAfterLoad!.get(createVertexType("Airport"))!.shape).toBe(
       "round-tag",
     );
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Older versions let the node style dialog store any non-negative
+ * `borderWidth`, since its input had no maximum, and styling files could carry
+ * any width too. A very wide border hides a node's badges, so a width above the
+ * maximum of 6 is clamped to 6 at load time via a ReadTransform.
+ *
+ * DO NOT delete these tests without confirming no stored or importable style
+ * can carry a border width above 6.
+ */
+describe("backward compatibility: border widths above the maximum in storage", () => {
+  beforeEach(async () => {
+    await localforage.clear();
+  });
+
+  it("clamps a stored border width above 6 to 6", () => {
+    const styles = vertexMap([
+      ["Person", { borderWidth: 10, color: "#ff0000", shape: "ellipse" }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("Person"))).toStrictEqual({
+      type: createVertexType("Person"),
+      borderWidth: 6,
+      color: "#ff0000",
+      shape: "ellipse",
+    });
+  });
+
+  it("keeps border widths of 6 or less", () => {
+    const styles = vertexMap([
+      ["A", { borderWidth: 6 }],
+      ["B", { borderWidth: 2.5 }],
+      ["C", { borderWidth: 0 }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("A"))!.borderWidth).toBe(6);
+    expect(result.get(createVertexType("B"))!.borderWidth).toBe(2.5);
+    expect(result.get(createVertexType("C"))!.borderWidth).toBe(0);
+  });
+
+  it("returns the same reference when no border width needs clamping", () => {
+    const styles = vertexMap([
+      ["A", { borderWidth: 6 }],
+      ["B", { color: "#fff" }],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
+  });
+
+  it("clamps a stored border width through the full atomWithLocalForage pipeline", async () => {
+    const store = createStore();
+    const key = "test-vertex-styles-border-width-compat";
+
+    const legacyData = new Map<VertexType, VertexStyleStorage>([
+      [
+        createVertexType("Airport"),
+        { type: createVertexType("Airport"), borderWidth: 12 },
+      ],
+    ]);
+
+    await localforage.setItem(key, legacyData);
+
+    const atom = await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
+    );
+
+    expect(store.get(atom).get(createVertexType("Airport"))).toStrictEqual({
+      type: createVertexType("Airport"),
+      borderWidth: 6,
+    });
+  });
+});
+
+describe("clampBorderWidth", () => {
+  it.each([
+    [7, 6],
+    [6, 6],
+    [0.5, 0.5],
+  ])("clamps %s to %s", (width, expected) => {
+    expect(clampBorderWidth(width)).toBe(expected);
   });
 });
 

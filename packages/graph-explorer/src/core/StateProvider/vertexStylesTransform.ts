@@ -6,6 +6,9 @@ import type { ShapeStyle, VertexStyleStorage } from "./graphStyles";
 
 import { findUnusableColors, trimColors } from "./colorFields";
 
+/** The widest node border, in canvas units. */
+export const MAX_VERTEX_BORDER_WIDTH = 6;
+
 /**
  * Shapes that cytoscape's round-polygon renderer draws incorrectly at small
  * node size (24px): their corner computation degenerates, rendering as a blob
@@ -29,6 +32,11 @@ const BROKEN_SHAPE_REPLACEMENTS = new Map<ShapeStyle, ShapeStyle>([
 /** Coerces a broken round-polygon shape to its non-round counterpart, passing all others through. */
 export function coerceBrokenShape(shape: ShapeStyle): ShapeStyle {
   return BROKEN_SHAPE_REPLACEMENTS.get(shape) ?? shape;
+}
+
+/** Clamps a border width to {@link MAX_VERTEX_BORDER_WIDTH}, passing narrower widths through. */
+export function clampBorderWidth(borderWidth: number): number {
+  return Math.min(borderWidth, MAX_VERTEX_BORDER_WIDTH);
 }
 
 const COLOR_FIELDS = [
@@ -62,8 +70,9 @@ function findDisallowedIconFields(
 
 /**
  * ReadTransform for vertex style maps: coerces broken round-polygon shapes to
- * their non-round counterpart, trims padded colors, and drops colors that are
- * not colors and icons outside the allowlist at load time.
+ * their non-round counterpart, clamps border widths to the maximum, trims
+ * padded colors, and drops colors that are not colors and icons outside the
+ * allowlist at load time.
  * Returns the same reference when nothing needed changing.
  */
 export function transformVertexStyles(
@@ -94,6 +103,16 @@ export function transformVertexStyles(
           `[vertex-styles] Coercing broken shape "${entry.shape}" to "${coerced}" for type "${type}"`,
         );
         updated = { ...updated, shape: coerced };
+      }
+    }
+
+    if (entry.borderWidth !== undefined) {
+      const clamped = clampBorderWidth(entry.borderWidth);
+      if (clamped !== entry.borderWidth) {
+        logger.debug(
+          `[vertex-styles] Clamping border width ${entry.borderWidth} to ${clamped} for type "${type}"`,
+        );
+        updated = { ...updated, borderWidth: clamped };
       }
     }
 
