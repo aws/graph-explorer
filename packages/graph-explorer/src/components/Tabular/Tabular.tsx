@@ -4,6 +4,7 @@ import {
   type PropsWithChildren,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useState,
 } from "react";
 import useDeepCompareEffect from "use-deep-compare-effect";
@@ -48,6 +49,10 @@ export const Tabular = <T extends object>({
   ref,
   ...useTabularOptions
 }: PropsWithChildren<TabularProps<T>>) => {
+  // React Compiler would memoize the handle on the react-table instance, which
+  // never changes identity, so the handle would go stale.
+  "use no memo";
+
   const tableInstance = useTabular({
     ...useTabularOptions,
     data,
@@ -71,9 +76,34 @@ export const Tabular = <T extends object>({
     tableInstance.setGlobalFilter(globalSearch);
   }, [globalSearch, tableInstance]);
 
-  const tabularInstance = tableInstanceToTabularInstance(
-    tableInstance,
-    tabularContentProps,
+  const { columns, initialColumnOrder, initialHiddenColumns } =
+    useTabularOptions;
+  // A new handle on every render loops a parent that stores it in state.
+  // react-table mutates one instance in place and rebuilds some derived rows on
+  // every render, so key on the inputs every exposed value derives from.
+  const tabularInstance = useMemo(
+    () =>
+      tableInstanceToTabularInstance(tableInstance, {
+        data,
+        columns,
+        disablePagination,
+        paginationOptions,
+        initialColumnOrder,
+        initialHiddenColumns,
+      }),
+    // oxlint-disable-next-line react/exhaustive-deps
+    [
+      tableInstance,
+      tableInstance.state,
+      tableInstance.data,
+      tableInstance.columns,
+      data,
+      columns,
+      disablePagination,
+      paginationOptions,
+      initialColumnOrder,
+      initialHiddenColumns,
+    ],
   );
 
   // This hook is only triggered when filter change

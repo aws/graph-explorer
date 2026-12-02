@@ -146,7 +146,15 @@ export type TabularInstance<T extends object> = {
 
 const tableInstanceToTabularInstance = <T extends object>(
   tableInstance: TableInstance<T>,
-  tableProps: TabularProps<T>,
+  tableProps: Pick<
+    TabularProps<T>,
+    | "data"
+    | "columns"
+    | "disablePagination"
+    | "paginationOptions"
+    | "initialColumnOrder"
+    | "initialHiddenColumns"
+  >,
 ): TabularInstance<T> => {
   return {
     data: tableProps.data,
