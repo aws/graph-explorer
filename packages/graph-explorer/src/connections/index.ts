@@ -3,6 +3,7 @@ export * from "./defaultConnection";
 export * from "./legacyConnection";
 export * from "./normalizeConnection";
 export * from "./parseConnectionFile";
+export * from "./prepareConnectionForExport";
 export { default as saveConnectionToFile } from "./saveConnectionToFile";
 export * from "./types";
 export { default as useActivateConnection } from "./useActivateConnection";

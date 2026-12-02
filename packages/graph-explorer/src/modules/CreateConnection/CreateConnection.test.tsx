@@ -14,13 +14,11 @@ import {
 } from "@/connections";
 import {
   allGraphSessionsAtom,
-  type ConfigurationContextProps,
   savedConnectionsAtom,
   getAppStore,
   schemaAtom,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
-import { mergeConfiguration } from "@/core/StateProvider/typeConfigs";
 import {
   createRandomEdgeId,
   createRandomSavedConnection,
@@ -135,13 +133,7 @@ describe("CreateConnection", () => {
       };
       const store = renderCreateConnection(
         <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, existingConnection),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
+          existingConnection={existingConnection}
           onClose={vi.fn()}
         />,
       );
@@ -385,16 +377,7 @@ describe("CreateConnection", () => {
         }),
       };
       const store = renderCreateConnection(
-        <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, connection),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
-          onClose={vi.fn()}
-        />,
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
       );
       const schema = createRandomSchema();
       const session = {
@@ -449,16 +432,7 @@ describe("CreateConnection", () => {
         connection: { graphDbUrl: "https://database.example.com:8182/" },
       };
       const store = renderCreateConnection(
-        <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, connection),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
-          onClose={vi.fn()}
-        />,
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
       );
       const schema = createRandomSchema();
       const session = {
@@ -562,9 +536,7 @@ describe("CreateConnection", () => {
       <TestProvider client={createQueryClient()} store={store}>
         <TooltipProvider>
           <CreateConnection
-            existingConfig={
-              { id: connectionId, connection } as ConfigurationContextProps
-            }
+            existingConnection={{ id: connectionId, connection }}
             onClose={vi.fn()}
           />
         </TooltipProvider>
@@ -763,16 +735,7 @@ describe("CreateConnection", () => {
     };
 
     renderCreateConnection(
-      <CreateConnection
-        existingConfig={{
-          ...mergeConfiguration(null, connection),
-          totalVertices: 0,
-          vertexTypes: [],
-          totalEdges: 0,
-          edgeTypes: [],
-        }}
-        onClose={vi.fn()}
-      />,
+      <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
     );
 
     expect(screen.getByLabelText("Name")).toHaveValue(connection.id);

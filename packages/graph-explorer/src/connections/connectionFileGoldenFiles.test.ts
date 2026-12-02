@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
-import type { ConfigurationContextProps } from "@/core/StateProvider/typeConfigTypes";
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { createEdgeType, createVertexType } from "@/core/entities";
 import { stubDocumentUrl } from "@/utils/testing";
 import { exportConnectionFileText } from "@/utils/testing/exportConnectionFileText";
+
+import type { ConnectionWithSchema } from "./prepareConnectionForExport";
 
 import exportGoldenLegacyUrlDirect from "./__fixtures__/connection-file-export-golden-legacy-url-direct.txt?raw";
 import exportGoldenLegacyUrlProxy from "./__fixtures__/connection-file-export-golden-legacy-url-proxy.txt?raw";
@@ -115,7 +116,7 @@ describe("golden Exported Connection File export is stable", () => {
   });
 
   test("saveConnectionToFile writes the pinned shape for a direct connection", async () => {
-    const input: ConfigurationContextProps = {
+    const input: ConnectionWithSchema = {
       ...fixedExportInput(),
       id: createConnectionId("44444444-4444-4444-8444-444444444444"),
       displayLabel: "Golden Neptune (direct)",
@@ -136,7 +137,7 @@ describe("golden Exported Connection File export is stable", () => {
  * A fully specified, deterministic input for the export golden. Every field is
  * pinned so the serialized output is stable across runs.
  */
-function fixedExportInput(): ConfigurationContextProps {
+function fixedExportInput(): ConnectionWithSchema {
   return {
     id: createConnectionId("33333333-3333-4333-8333-333333333333"),
     displayLabel: "Golden Neptune",
@@ -170,9 +171,5 @@ function fixedExportInput(): ConfigurationContextProps {
       ],
       lastUpdate: new Date("2024-01-01T12:30:00.000Z"),
     },
-    totalVertices: 1,
-    vertexTypes: [createVertexType("airport")],
-    totalEdges: 1,
-    edgeTypes: [createEdgeType("route")],
   };
 }

@@ -12,13 +12,13 @@ import {
   WorkspaceContent,
 } from "@/components";
 import GraphExplorerIcon from "@/components/icons/GraphExplorerIcon";
-import { useConfiguration } from "@/core";
+import { useActiveSavedConnection } from "@/connections";
 import { useIsSyncing } from "@/hooks/useSchemaSync";
 import AvailableConnections from "@/modules/AvailableConnections";
 import ConnectionDetail from "@/modules/ConnectionDetail";
 
 export default function Connections() {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
   const isSyncing = useIsSyncing();
 
   return (
@@ -27,7 +27,7 @@ export default function Connections() {
         <NavBarContent>
           <NavBarTitle
             title="Connections Details"
-            subtitle={`Connection: ${config?.displayLabel || config?.id || "none"}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>
@@ -38,9 +38,9 @@ export default function Connections() {
           <div className="h-full grow">
             <AvailableConnections isSync={isSyncing} />
           </div>
-          {config ? (
+          {savedConnection ? (
             <div className="h-full grow">
-              <ConnectionDetail config={config} />
+              <ConnectionDetail connection={savedConnection} />
             </div>
           ) : (
             <NoActiveConnectionPanel />

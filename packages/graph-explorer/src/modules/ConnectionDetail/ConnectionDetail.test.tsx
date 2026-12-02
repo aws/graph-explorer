@@ -7,7 +7,6 @@ import { describe, expect, test } from "vite-plus/test";
 import { TooltipProvider } from "@/components";
 import { getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
-import { mergeConfiguration } from "@/core/StateProvider/typeConfigs";
 import { DbState, TestProvider } from "@/utils/testing";
 
 import ConnectionDetail from "./ConnectionDetail";
@@ -17,18 +16,11 @@ function renderDetail(connection: ConnectionConfig) {
   state.activeConnection = { ...state.activeConnection, connection };
   const store = getAppStore();
   state.applyTo(store);
-  const config = {
-    ...mergeConfiguration(null, state.activeConnection),
-    totalVertices: 0,
-    vertexTypes: [],
-    totalEdges: 0,
-    edgeTypes: [],
-  };
 
   render(
     <TestProvider client={createQueryClient()} store={store}>
       <TooltipProvider>
-        <ConnectionDetail config={config} />
+        <ConnectionDetail connection={state.activeConnection} />
       </TooltipProvider>
     </TestProvider>,
   );

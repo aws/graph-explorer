@@ -1,24 +1,30 @@
 import { toast } from "sonner";
 
-import type { ConfigurationContextProps } from "@/core";
+import type { SchemaStorageModel } from "@/core";
 
-import { normalizeUrl, saveConnectionToFile } from "@/connections";
+import {
+  normalizeUrl,
+  prepareConnectionForExport,
+  type SavedConnection,
+  saveConnectionToFile,
+} from "@/connections";
 import { logger } from "@/utils";
 import { createDisplayError } from "@/utils/createDisplayError";
 
 /**
  * Exports a connection to a file, surfacing a toast when the connection has no
  * usable URL or the file cannot be written, such as when a misconfigured
- * reverse proxy hides the proxy server URL the file records. A URL-less config
+ * reverse proxy hides the proxy server URL the file records. A URL-less connection
  * produces a file that fails its own import validation, so the export is
  * refused with feedback rather than silently writing a broken file. Returns
  * whether the file was written, so callers that chain a destructive action
  * (e.g. save-a-copy-then-delete) can skip it when the copy was refused.
  */
 export function exportConnectionWithFeedback(
-  config: ConfigurationContextProps,
+  savedConnection: SavedConnection,
+  schema: SchemaStorageModel | undefined,
 ): boolean {
-  if (!normalizeUrl(config.connection?.graphDbUrl)) {
+  if (!normalizeUrl(savedConnection.connection?.graphDbUrl)) {
     toast.error("Cannot Export Connection", {
       description: "This connection has no URL to export",
     });
@@ -26,7 +32,7 @@ export function exportConnectionWithFeedback(
   }
 
   try {
-    saveConnectionToFile(config);
+    saveConnectionToFile(prepareConnectionForExport(savedConnection, schema));
   } catch (error) {
     logger.error("Export connection failed", error);
     toast.error("Cannot Export Connection", {
