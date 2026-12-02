@@ -5,6 +5,7 @@ import path from "path";
 import type { EnvironmentValues } from "./env.ts";
 import type { AppLogger } from "./logging.ts";
 
+import { resolveAllowedHost } from "./host-check.ts";
 import { clientRoot, proxyServerRoot } from "./paths.ts";
 
 export class ServerConfigError extends Error {
@@ -42,6 +43,7 @@ export function resolveServerConfig(env: EnvironmentValues) {
   return {
     host: env.HOST,
     listenAddress: env.PROXY_SERVER_LISTEN_ADDRESS,
+    allowedHost: resolveAllowedHost(env),
     port,
     startupWarnings: warnings,
     useHttps,
