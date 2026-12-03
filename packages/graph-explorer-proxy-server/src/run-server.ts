@@ -50,9 +50,6 @@ export function runServer({ image }: { image: boolean }): void {
 
   const logger = createLogger(env);
   logger.info("Parsed environment values: %o", env);
-  for (const warning of startup.warnings) {
-    logger.warn(warning);
-  }
 
   if (startup.httpsNotice) {
     logger.info(startup.httpsNotice);

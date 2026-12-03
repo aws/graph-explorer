@@ -169,12 +169,6 @@ describe("resolveStartupConfig in the image", () => {
     ).toBe("false");
   });
 
-  it("collects the config.json parser's warnings", () => {
-    expect(resolve({ configJson: { IAM: { nested: true } } }).warnings).toEqual(
-      ['config.json: IAM can\'t be {"nested":true}, so it is ignored.'],
-    );
-  });
-
   it("gives the server NEPTUNE_NOTEBOOK from the block, over a line in .env", () => {
     expect(
       resolve({ dotEnv: "NEPTUNE_NOTEBOOK=true\n" }).serverEnv.NEPTUNE_NOTEBOOK,
@@ -318,6 +312,23 @@ describe("resolveStartupConfig in the image", () => {
     });
   });
 
+  describe("NEPTUNE_NOTEBOOK in any letter case", () => {
+    it("applies the preset from config.json", () => {
+      const startup = resolve({ configJson: { NEPTUNE_NOTEBOOK: "True" } });
+
+      expect(startup.serverEnv.NEPTUNE_NOTEBOOK).toBe("true");
+      expect(startup.serverEnv.PROXY_SERVER_PORT).toBe("9250");
+      expect(startup.setUpCertificates).toBe(false);
+    });
+
+    it("doesn't apply the preset from the environment, which takes only an exact true", () => {
+      const startup = resolve({ processEnv: { NEPTUNE_NOTEBOOK: "True" } });
+
+      expect(startup.serverEnv.NEPTUNE_NOTEBOOK).toBe("True");
+      expect(startup.setUpCertificates).toBe(true);
+    });
+  });
+
   describe("certificate host", () => {
     it("never comes from .env", () => {
       expect(
@@ -367,7 +378,6 @@ describe("resolveStartupConfig from source", () => {
       setUpCertificates: false,
       certificateHost: undefined,
       httpsNotice: undefined,
-      warnings: [],
     });
   });
 });
@@ -486,6 +496,18 @@ describe("loadStartup", () => {
     expect(() => load({ PROXY_SERVER_HTTPS_CONNECTION: "" })).toThrow(
       "Failed to parse environment values",
     );
+  });
+
+  it("stops startup when config.json's NEPTUNE_NOTEBOOK in another letter case meets HTTPS", () => {
+    fs.writeFileSync(
+      configJsonPath,
+      JSON.stringify({
+        NEPTUNE_NOTEBOOK: "True",
+        PROXY_SERVER_HTTPS_CONNECTION: true,
+      }),
+    );
+
+    expect(() => load()).toThrow(conflictMessage);
   });
 
   it("changes neither the process environment nor the configuration folder", ({

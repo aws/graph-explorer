@@ -1,11 +1,12 @@
-import type { ConfigJson } from "./config-json.ts";
+import type { ScriptSettings } from "./startup-config.ts";
 
 /**
  * Renders the Default Connection from the connection settings, as the text
  * process-environment.sh wrote to `defaultConnection.json`, or returns
  * `undefined` when they name no URL. Each value is written as it is, so an
- * IAM value that isn't a JSON literal, such as `True`, makes text that isn't
- * valid JSON, as before.
+ * IAM value from the environment that isn't a JSON literal, such as `True`,
+ * makes text that isn't valid JSON, as before. A flag from `config.json` is
+ * a boolean, so it always renders as `true` or `false`.
  *
  * A connection is proxied when USING_PROXY_SERVER is true, or when it is unset
  * and only GRAPH_CONNECTION_URL is set. Earlier versions treated an unset
@@ -15,11 +16,11 @@ import type { ConfigJson } from "./config-json.ts";
  * requests and nothing would sign them.
  */
 export function renderDefaultConnection(
-  settings: ConfigJson["values"],
+  settings: ScriptSettings,
 ): string | undefined {
   const endpoint = settings.PUBLIC_OR_PROXY_ENDPOINT ?? "";
   const connectionUrl = settings.GRAPH_CONNECTION_URL ?? "";
-  const usingProxyServer = settings.USING_PROXY_SERVER ?? "";
+  const usingProxyServer = String(settings.USING_PROXY_SERVER ?? "");
 
   const isProxied =
     usingProxyServer.toLowerCase() === "true" ||
@@ -40,7 +41,7 @@ export function renderDefaultConnection(
   if (isProxied) {
     lines.push(
       `"GRAPH_EXP_SERVICE_TYPE":"${settings.SERVICE_TYPE || "neptune-db"}",`,
-      `"GRAPH_EXP_IAM":${settings.IAM || "false"},`,
+      `"GRAPH_EXP_IAM":${String(settings.IAM || false)},`,
       `"GRAPH_EXP_AWS_REGION":"${settings.AWS_REGION ?? ""}",`,
     );
   }

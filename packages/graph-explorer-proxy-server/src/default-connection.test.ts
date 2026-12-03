@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ConfigJson } from "./config-json.ts";
+import type { ScriptSettings } from "./startup-config.ts";
 
 import { renderDefaultConnection } from "./default-connection.ts";
 
 type Row = {
   name: string;
-  settings: ConfigJson["values"];
+  settings: ScriptSettings;
   /** The Default Connection the text parses to, or `undefined` when no connection is configured. */
   expected: Record<string, unknown> | undefined;
 };
@@ -321,7 +321,7 @@ const rowGroups: Record<string, Row[]> = {
 };
 
 /** The rendered Default Connection, parsed. */
-function renderParsed(settings: ConfigJson["values"]): unknown {
+function renderParsed(settings: ScriptSettings): unknown {
   const text = renderDefaultConnection(settings);
   return text === undefined ? undefined : JSON.parse(text);
 }
@@ -378,6 +378,46 @@ describe("renderDefaultConnection", () => {
         PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
       }),
     ).not.toHaveProperty("GRAPH_EXP_PUBLIC_OR_PROXY_ENDPOINT");
+  });
+
+  it("renders the boolean flags config.json gives", () => {
+    expect(
+      renderParsed({
+        GRAPH_CONNECTION_URL: db,
+        PUBLIC_OR_PROXY_ENDPOINT: "https://public:8182",
+        USING_PROXY_SERVER: false,
+        IAM: true,
+      }),
+    ).toStrictEqual({
+      GRAPH_EXP_CONNECTION_URL: "https://public:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    });
+  });
+
+  it("keeps GRAPH_CONNECTION_URL direct when config.json gives USING_PROXY_SERVER false", () => {
+    expect(
+      renderParsed({ GRAPH_CONNECTION_URL: db, USING_PROXY_SERVER: false }),
+    ).toStrictEqual({
+      GRAPH_EXP_CONNECTION_URL: db,
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    });
+  });
+
+  it("proxies through GRAPH_CONNECTION_URL, signing requests, for the boolean flags config.json gives", () => {
+    expect(
+      renderParsed({
+        GRAPH_CONNECTION_URL: db,
+        PUBLIC_OR_PROXY_ENDPOINT: "https://public:8182",
+        USING_PROXY_SERVER: true,
+        IAM: true,
+      }),
+    ).toStrictEqual({
+      GRAPH_EXP_CONNECTION_URL: db,
+      GRAPH_EXP_SERVICE_TYPE: "neptune-db",
+      GRAPH_EXP_IAM: true,
+      GRAPH_EXP_AWS_REGION: "",
+      GRAPH_EXP_USING_PROXY_SERVER: true,
+    });
   });
 
   it("treats an empty setting as unset", () => {

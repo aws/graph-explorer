@@ -4,8 +4,8 @@ import path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import {
-  type ConfigJson,
   ConfigJsonError,
+  type ConfigJsonSettings,
   parseConfigJson,
   readConfigJson,
 } from "./config-json.ts";
@@ -27,10 +27,25 @@ function catchError(run: () => unknown) {
   throw new Error("Expected an error to be thrown");
 }
 
+/** The error for `config.json` text whose settings have the `problems`, in order. */
+function rejected(...problems: string[]) {
+  return new ConfigJsonError(
+    `${filePath} has settings Graph Explorer can't use:${problems.map(problem => `\n- ${problem}`).join("")}`,
+  );
+}
+
+const flagMessage = (key: string) => `${key} must be true or false.`;
+const urlMessage = (key: string) =>
+  `${key} must be a URL, such as https://example.com:8182.`;
+const timeoutMessage =
+  "GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes.";
+const expansionLimitMessage =
+  "GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0, without quotes.";
+
 type Fixture = {
   name: string;
   text: string;
-  values: ConfigJson["values"];
+  settings: ConfigJsonSettings;
 };
 
 /** Texts of a config.json, with the settings the parser reads from them. */
@@ -47,14 +62,16 @@ const fixtures: Fixture[] = [
   "GRAPH_EXP_FETCH_REQUEST_TIMEOUT": 240000,
   "GRAPH_EXP_NODE_EXPANSION_LIMIT": 500
 }`,
-    values: {
+    settings: {
       GRAPH_CONNECTION_URL:
         "https://my-cluster.us-west-2.neptune.amazonaws.com:8182",
-      IAM: "true",
+      IAM: true,
       SERVICE_TYPE: "neptune-db",
       AWS_REGION: "us-west-2",
       GRAPH_TYPE: "gremlin",
-      PROXY_SERVER_HTTPS_CONNECTION: "true",
+      PROXY_SERVER_HTTPS_CONNECTION: true,
+      GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 240000,
+      GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
     },
   },
   {
@@ -71,71 +88,52 @@ const fixtures: Fixture[] = [
       GRAPH_EXP_HTTPS_CONNECTION: false,
       NEPTUNE_NOTEBOOK: true,
     }),
-    values: {
+    settings: {
       PUBLIC_OR_PROXY_ENDPOINT: "https://public:8182",
       GRAPH_TYPE: "sparql",
       SERVICE_TYPE: "neptune-graph",
-      USING_PROXY_SERVER: "false",
-      IAM: "false",
+      USING_PROXY_SERVER: false,
+      IAM: false,
       GRAPH_CONNECTION_URL: "https://db:8182",
       AWS_REGION: "eu-west-1",
-      PROXY_SERVER_HTTPS_CONNECTION: "false",
-      GRAPH_EXP_HTTPS_CONNECTION: "false",
-      NEPTUNE_NOTEBOOK: "true",
+      PROXY_SERVER_HTTPS_CONNECTION: false,
+      GRAPH_EXP_HTTPS_CONNECTION: false,
+      NEPTUNE_NOTEBOOK: true,
     },
   },
   {
-    name: "a null scalar and a numeric scalar",
-    text: '{"IAM": null, "USING_PROXY_SERVER": 0}',
-    values: { IAM: "null", USING_PROXY_SERVER: "0" },
-  },
-  {
-    name: "scalars written as strings",
-    text: '{"PROXY_SERVER_HTTPS_CONNECTION": "True", "NEPTUNE_NOTEBOOK": "TRUE", "IAM": " true "}',
-    values: {
-      PROXY_SERVER_HTTPS_CONNECTION: "True",
-      NEPTUNE_NOTEBOOK: "TRUE",
-      IAM: "true",
-    },
-  },
-  {
-    name: "text settings that are null, numbers, or booleans",
-    text: '{"GRAPH_TYPE": null, "AWS_REGION": 5, "SERVICE_TYPE": true}',
-    values: {},
+    name: "flags written as the strings true and false",
+    text: '{"PROXY_SERVER_HTTPS_CONNECTION": "true", "IAM": "false"}',
+    settings: { PROXY_SERVER_HTTPS_CONNECTION: true, IAM: false },
   },
   {
     name: "CRLF line endings",
     text: '{\r\n  "GRAPH_CONNECTION_URL": "https://db:8182",\r\n  "AWS_REGION": "us-west-2",\r\n  "IAM": true\r\n}\r\n',
-    values: {
+    settings: {
       GRAPH_CONNECTION_URL: "https://db:8182",
       AWS_REGION: "us-west-2",
-      IAM: "true",
+      IAM: true,
     },
   },
   {
     name: "a UTF-8 byte-order mark",
     text: '\uFEFF{"GRAPH_TYPE": "gremlin", "IAM": true}',
-    values: { GRAPH_TYPE: "gremlin", IAM: "true" },
+    settings: { GRAPH_TYPE: "gremlin", IAM: true },
   },
   {
     name: "spaces after the colon",
     text: '{"GRAPH_TYPE":    "sparql", "IAM":   true}',
-    values: { GRAPH_TYPE: "sparql", IAM: "true" },
+    settings: { GRAPH_TYPE: "sparql", IAM: true },
   },
   {
     name: "a URL whose slashes look like a comment",
     text: '{"GRAPH_CONNECTION_URL": "https://db:8182//path"}',
-    values: { GRAPH_CONNECTION_URL: "https://db:8182//path" },
+    settings: { GRAPH_CONNECTION_URL: "https://db:8182//path" },
   },
   {
     name: "an empty object",
     text: "{}",
-    values: {},
-  },
-  {
-    name: "an empty string for a text setting",
-    text: '{"GRAPH_TYPE": ""}',
-    values: {},
+    settings: {},
   },
 ];
 
@@ -144,10 +142,10 @@ describe("parseConfigJson", () => {
    * BACKWARD COMPATIBILITY: config.json FILES EARLIER VERSIONS READ
    *
    * Through v3.3.0, process-environment.sh read config.json by searching its
-   * text for each setting, so a file with CRLF line endings, a byte-order
-   * mark, or flags written as strings, numbers, or null started the
-   * container. Each fixture is a valid JSON file of one such shape, with the
-   * settings that script took from it.
+   * text for each setting. Each fixture is a file of a shape that earlier
+   * versions read and this one still takes, with its settings: CRLF line
+   * endings, a byte-order mark, and flags written as the strings "true" and
+   * "false".
    *
    * Do not delete or weaken these without confirming that no deployment
    * mounts a config.json of these shapes while upgrades from 3.3.0 or earlier
@@ -156,11 +154,8 @@ describe("parseConfigJson", () => {
   describe("backward compatibility: config.json files earlier versions read", () => {
     it.for(fixtures.map(fixture => [fixture.name, fixture] as const))(
       "reads %s",
-      ([_name, { text, values }]) => {
-        expect(parseConfigJson(text, filePath)).toStrictEqual({
-          values,
-          warnings: [],
-        });
+      ([_name, { text, settings }]) => {
+        expect(parseConfigJson(text, filePath)).toStrictEqual(settings);
       },
     );
   });
@@ -176,22 +171,7 @@ describe("parseConfigJson", () => {
     );
   });
 
-  it("reads the settings beside a number too large for a double", () => {
-    expect(
-      parseConfigJson(
-        '{"GRAPH_EXP_FETCH_REQUEST_TIMEOUT": 1e999, "IAM": true}',
-        filePath,
-      ),
-    ).toStrictEqual({ values: { IAM: "true" }, warnings: [] });
-  });
-
-  it("ignores settings it doesn't know", () => {
-    expect(
-      parseConfigJson('{"SOMETHING_ELSE": "x", "IAM": true}', filePath).values,
-    ).toStrictEqual({ IAM: "true" });
-  });
-
-  it("takes the last value of a key set more than once, without a warning", () => {
+  it("takes the last value of a key set more than once", () => {
     expect(
       parseConfigJson(
         `{
@@ -202,25 +182,179 @@ describe("parseConfigJson", () => {
         filePath,
       ),
     ).toStrictEqual({
-      values: { PROXY_SERVER_HTTPS_CONNECTION: "true", GRAPH_TYPE: "gremlin" },
-      warnings: [],
+      PROXY_SERVER_HTTPS_CONNECTION: true,
+      GRAPH_TYPE: "gremlin",
+    });
+  });
+
+  describe.each([
+    "USING_PROXY_SERVER",
+    "IAM",
+    "PROXY_SERVER_HTTPS_CONNECTION",
+    "GRAPH_EXP_HTTPS_CONNECTION",
+    "NEPTUNE_NOTEBOOK",
+  ])("the flag %s", key => {
+    it.for([
+      [true, true],
+      [false, false],
+      ["TRUE", true],
+      ["True", true],
+      ["False", false],
+    ] as const)("reads %j as %j", ([value, read]) => {
+      expect(
+        parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+      ).toStrictEqual({ [key]: read });
+    });
+
+    it.for([" true", "true ", "yes", "", 1, 0, null])("refuses %j", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+      ).toThrow(rejected(flagMessage(key)));
+    });
+  });
+
+  describe("GRAPH_EXP_FETCH_REQUEST_TIMEOUT", () => {
+    it.for([1, 240000, 86400000])("reads %j", value => {
+      expect(
+        parseConfigJson(
+          JSON.stringify({ GRAPH_EXP_FETCH_REQUEST_TIMEOUT: value }),
+          filePath,
+        ),
+      ).toStrictEqual({ GRAPH_EXP_FETCH_REQUEST_TIMEOUT: value });
+    });
+
+    it.for(["86400001", "0", "-1", "1.5", '"60000"', "1e999", "null"])(
+      "refuses %s",
+      value => {
+        expect(() =>
+          parseConfigJson(
+            `{"GRAPH_EXP_FETCH_REQUEST_TIMEOUT": ${value}}`,
+            filePath,
+          ),
+        ).toThrow(rejected(timeoutMessage));
+      },
+    );
+  });
+
+  describe("GRAPH_EXP_NODE_EXPANSION_LIMIT", () => {
+    it.for([1, 500, 9007199254740991])("reads %j", value => {
+      expect(
+        parseConfigJson(
+          JSON.stringify({ GRAPH_EXP_NODE_EXPANSION_LIMIT: value }),
+          filePath,
+        ),
+      ).toStrictEqual({ GRAPH_EXP_NODE_EXPANSION_LIMIT: value });
+    });
+
+    it.for(["0", "-5", "2.5", '"500"', "null"])("refuses %s", value => {
+      expect(() =>
+        parseConfigJson(
+          `{"GRAPH_EXP_NODE_EXPANSION_LIMIT": ${value}}`,
+          filePath,
+        ),
+      ).toThrow(rejected(expansionLimitMessage));
+    });
+  });
+
+  describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
+    "the URL %s",
+    key => {
+      it("reads a URL", () => {
+        expect(
+          parseConfigJson(
+            JSON.stringify({ [key]: "https://db.example.com:8182" }),
+            filePath,
+          ),
+        ).toStrictEqual({ [key]: "https://db.example.com:8182" });
+      });
+
+      it.for(["not a url", "", null, 8182, true])("refuses %j", value => {
+        expect(() =>
+          parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+        ).toThrow(rejected(urlMessage(key)));
+      });
+    },
+  );
+
+  describe("SERVICE_TYPE", () => {
+    it.for(["neptune-db", "neptune-graph"])("reads %j", value => {
+      expect(
+        parseConfigJson(JSON.stringify({ SERVICE_TYPE: value }), filePath),
+      ).toStrictEqual({ SERVICE_TYPE: value });
+    });
+
+    it.for(["neptune", "Neptune-DB", "", null])("refuses %j", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ SERVICE_TYPE: value }), filePath),
+      ).toThrow(
+        rejected('SERVICE_TYPE must be "neptune-db" or "neptune-graph".'),
+      );
+    });
+  });
+
+  describe("GRAPH_TYPE", () => {
+    it.for(["gremlin", "openCypher", "sparql"])("reads %j", value => {
+      expect(
+        parseConfigJson(JSON.stringify({ GRAPH_TYPE: value }), filePath),
+      ).toStrictEqual({ GRAPH_TYPE: value });
+    });
+
+    it.for(["opencypher", "cypher", "", null])("refuses %j", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ GRAPH_TYPE: value }), filePath),
+      ).toThrow(
+        rejected('GRAPH_TYPE must be "gremlin", "openCypher", or "sparql".'),
+      );
+    });
+  });
+
+  describe("AWS_REGION", () => {
+    it("reads a region", () => {
+      expect(
+        parseConfigJson('{"AWS_REGION": "us-west-2"}', filePath),
+      ).toStrictEqual({ AWS_REGION: "us-west-2" });
+    });
+
+    it.for(["", null, 5])("refuses %j", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ AWS_REGION: value }), filePath),
+      ).toThrow(rejected("AWS_REGION must be text that isn't empty."));
     });
   });
 
   it.for([
-    ["an object", '{"IAM": {"enabled": true}}', "IAM", '{"enabled":true}'],
-    ["an array", '{"GRAPH_TYPE": ["gremlin"]}', "GRAPH_TYPE", '["gremlin"]'],
-  ])(
-    "ignores %s with a warning naming the setting",
-    ([_kind, text, key, shown]) => {
-      const { values, warnings } = parseConfigJson(text, filePath);
+    ["an object", { enabled: true }],
+    ["an array", [true]],
+  ])("refuses %s for a setting", ([_kind, value]) => {
+    expect(() =>
+      parseConfigJson(JSON.stringify({ IAM: value }), filePath),
+    ).toThrow(rejected(flagMessage("IAM")));
+  });
 
-      expect(values).toStrictEqual({});
-      expect(warnings).toStrictEqual([
-        `${filePath}: ${key} can't be ${shown}, so it is ignored.`,
-      ]);
-    },
-  );
+  it("refuses a key that isn't a setting, naming it", () => {
+    expect(() =>
+      parseConfigJson('{"SOMETHING_ELSE": "x", "IAM": true}', filePath),
+    ).toThrow(
+      rejected(
+        "SOMETHING_ELSE isn't a config.json setting. Set other settings with -e flags or in .env.",
+      ),
+    );
+  });
+
+  it("lists every problem in one error, settings in the schema's order before unknown keys", () => {
+    expect(() =>
+      parseConfigJson(
+        '{"IAM": null, "GRAPH_TYPE": "cypher", "FOO": 1}',
+        filePath,
+      ),
+    ).toThrow(
+      rejected(
+        'GRAPH_TYPE must be "gremlin", "openCypher", or "sparql".',
+        flagMessage("IAM"),
+        "FOO isn't a config.json setting. Set other settings with -e flags or in .env.",
+      ),
+    );
+  });
 
   describe("text that isn't JSON", () => {
     /** The error for text `JSON.parse` rejects, whatever Node's message. */
@@ -292,9 +426,6 @@ describe("readConfigJson", () => {
     const file = path.join(folder, "real-config.json");
     fs.writeFileSync(file, '{"IAM": true}');
 
-    expect(readConfigJson(file)).toStrictEqual({
-      values: { IAM: "true" },
-      warnings: [],
-    });
+    expect(readConfigJson(file)).toStrictEqual({ IAM: true });
   });
 });

@@ -26,9 +26,10 @@ const EnvironmentFieldsSchema = z.object({
         "Must be an IP address such as 127.0.0.1 or ::. An empty value and a hostname are not accepted. Remove the variable to use the default.",
     })
     .default("127.0.0.1"),
-  // Mirrors the startup configuration, which applies the notebook preset only
-  // on an exact `true`, as the shell scripts did. Reading it any looser would
-  // refuse a server that has always run with HTTPS.
+  // Reads the value the startup configuration passes on: `true` from
+  // config.json in any letter case, or an exact `true` from the environment, as
+  // the shell scripts read it. Reading the environment any looser would refuse
+  // a server that has always run with HTTPS.
   NEPTUNE_NOTEBOOK: z
     .string()
     .optional()

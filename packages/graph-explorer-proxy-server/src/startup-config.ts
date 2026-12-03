@@ -3,8 +3,10 @@ import fs from "fs";
 import path from "path";
 
 import {
-  type ConfigJson,
+  type ConfigJsonFlagKey,
   configJsonKeys,
+  type ConfigJsonSettings,
+  type ConfigJsonTextKey,
   readConfigJson,
 } from "./config-json.ts";
 import { renderDefaultConnection } from "./default-connection.ts";
@@ -25,6 +27,16 @@ export class StartupError extends Error {
 
 export type TextFile = { path: string; text: string };
 
+/**
+ * The settings the startup scripts read, from `config.json` or else the
+ * environment. A flag is text only when it comes from the environment.
+ */
+export type ScriptSettings = {
+  [K in ConfigJsonTextKey]?: string;
+} & {
+  [K in ConfigJsonFlagKey]?: string | boolean;
+};
+
 export type StartupConfig = {
   /** What the server parses as its environment. */
   serverEnv: Record<string, string | undefined>;
@@ -38,14 +50,13 @@ export type StartupConfig = {
   certificateHost: string | undefined;
   /** The line the entrypoint printed when it skipped the certificate. */
   httpsNotice: string | undefined;
-  warnings: string[];
 };
 
 type StartupInputs = {
   processEnv: Record<string, string | undefined>;
   dotEnv: TextFile | undefined;
   dotEnvLocal: TextFile | undefined;
-  configJson: ConfigJson | undefined;
+  configJson: ConfigJsonSettings | undefined;
 };
 
 /**
@@ -77,7 +88,6 @@ function resolveSourceRun({
     setUpCertificates: false,
     certificateHost: undefined,
     httpsNotice: undefined,
-    warnings: [],
   };
 }
 
@@ -97,13 +107,11 @@ function resolveImageStart({
 }: StartupInputs): StartupConfig {
   const environment = definedValues(processEnv);
   // config.json replaced every key it can hold, even the ones it leaves out.
-  const settings: ConfigJson["values"] =
-    configJson?.values ??
-    Object.fromEntries(
-      configJsonKeys
-        .map(key => [key, environment[key]] as const)
-        .filter(([, value]) => value),
-    );
+  const settings: ScriptSettings = Object.fromEntries(
+    configJsonKeys
+      .map(key => [key, configJson ? configJson[key] : environment[key]])
+      .filter(([, value]) => value !== undefined && value !== ""),
+  );
 
   const envText =
     (dotEnv?.text ?? "") + appendedSettingsBlock(settings, environment);
@@ -140,7 +148,6 @@ function resolveImageStart({
         : setUpCertificates
           ? undefined
           : "SSL disabled. Skipping self-signed certificate generation.",
-    warnings: configJson?.warnings ?? [],
   };
 }
 
@@ -149,18 +156,18 @@ function resolveImageStart({
  * the settings it read and the container's environment.
  */
 export function appendedSettingsBlock(
-  settings: ConfigJson["values"],
+  settings: ScriptSettings,
   environment: Record<string, string>,
 ): string {
-  const neptuneNotebook = settings.NEPTUNE_NOTEBOOK ?? "false";
+  const neptuneNotebook = String(settings.NEPTUNE_NOTEBOOK ?? false);
   let https = settings.PROXY_SERVER_HTTPS_CONNECTION;
   let graphExpHttps = settings.GRAPH_EXP_HTTPS_CONNECTION;
   const lines = [`NEPTUNE_NOTEBOOK=${neptuneNotebook}`];
   if (neptuneNotebook === "true") {
     // The preset serves HTTP, but keeps an HTTPS request the server would read
     // as true, so the server can reject the conflict.
-    https = /^true$/i.test(https ?? "") ? https : "false";
-    graphExpHttps = "false";
+    https = /^true$/i.test(String(https ?? "")) ? https : false;
+    graphExpHttps = false;
     if (!environment.PROXY_SERVER_PORT && !environment.PROXY_SERVER_HTTP_PORT) {
       lines.push("PROXY_SERVER_PORT=9250");
     }
@@ -169,8 +176,8 @@ export function appendedSettingsBlock(
     }
   }
   lines.push(
-    `PROXY_SERVER_HTTPS_CONNECTION=${https || "true"}`,
-    `GRAPH_EXP_HTTPS_CONNECTION=${graphExpHttps || "true"}`,
+    `PROXY_SERVER_HTTPS_CONNECTION=${String(https ?? true)}`,
+    `GRAPH_EXP_HTTPS_CONNECTION=${String(graphExpHttps ?? true)}`,
   );
   return lines.map(line => `\n${line}\n`).join("");
 }

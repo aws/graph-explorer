@@ -281,7 +281,6 @@ describe("deployment scenarios: TypeScript startup", () => {
       return {
         started: {
           ...server,
-          warnings: [...startup.warnings, ...server.warnings],
           httpsNotice: startup.httpsNotice,
           certificatesGenerated,
           defaultConnection: await requestDefaultConnection(

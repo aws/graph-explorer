@@ -144,6 +144,16 @@ const configJsonInvalid: Refusal = {
   certificatesGenerated: false,
 };
 
+/** Expects the refusal for a config.json whose settings have the `problems`, in order. */
+function configJsonRejected(...problems: string[]): Refusal {
+  return {
+    refused:
+      `${workDirToken}/config.json has settings Graph Explorer can't use:` +
+      problems.map(problem => `\n- ${problem}`).join(""),
+    certificatesGenerated: false,
+  };
+}
+
 export function deprecated(name: string) {
   return `${name} is deprecated. Use PROXY_SERVER_PORT instead.`;
 }
@@ -603,9 +613,12 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: true,
       PROXY_SERVER_HTTPS_CONNECTION: value,
     },
-    // The preset replaces an HTTPS value that doesn't read as true with
-    // false.
-    expected: notebookPreset,
+    // config.json takes one type per setting, and a flag must be true or
+    // false, so the value stops startup. Before, the preset replaced an HTTPS
+    // value that didn't read as true with false.
+    expected: configJsonRejected(
+      "PROXY_SERVER_HTTPS_CONNECTION must be true or false.",
+    ),
   })),
   {
     name: '-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK true and HTTPS "TRUE"',
@@ -1004,16 +1017,18 @@ export const deployments: Deployment[] = [
   {
     name: 'config.json HTTPS "True"',
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: "True" },
-    // Like -e PROXY_SERVER_HTTPS_CONNECTION=TRUE, only an exact "true"
-    // generates a certificate, so the server fails on the missing
-    // certificates.
-    expected: missingCertificates,
+    // config.json reads a flag's "true" in any letter case as true, so it
+    // generates the certificate and serves TLS. Before, only an exact "true"
+    // generated one, so the server failed on the missing certificates.
+    expected: standardTls,
   },
   {
     name: "config.json IAM null with GRAPH_CONNECTION_URL",
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: null },
-    // Earlier versions wrote the IAM value as it was.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: null })),
+    // config.json takes one type per setting, and a flag must be true or
+    // false, so null stops startup. Before, the IAM value was written as it
+    // was.
+    expected: configJsonRejected("IAM must be true or false."),
   },
   {
     name: "config.json with PROXY_SERVER_HTTPS_CONNECTION false commented out",
@@ -1293,9 +1308,12 @@ export const deployments: Deployment[] = [
     name: "-e GRAPH_CONNECTION_URL with an empty config.json GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     configJson: { GRAPH_CONNECTION_URL: "" },
-    // config.json replaces the environment, and its empty URL makes no
-    // Default Connection.
-    expected: standardTls,
+    // config.json takes a text setting only as text that isn't empty, and the
+    // URL must parse, so the empty URL stops startup. Before, config.json
+    // replaced the environment and its empty URL made no Default Connection.
+    expected: configJsonRejected(
+      "GRAPH_CONNECTION_URL must be a URL, such as https://example.com:8182.",
+    ),
   },
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION= with config.json HTTPS false",
@@ -1438,8 +1456,9 @@ export const deployments: Deployment[] = [
   {
     name: "config.json IAM 1 with GRAPH_CONNECTION_URL",
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: 1 },
-    // Earlier versions wrote the IAM value as it was.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: 1 })),
+    // config.json takes one type per setting, and a flag must be true or
+    // false, so 1 stops startup. Before, the IAM value was written as it was.
+    expected: configJsonRejected("IAM must be true or false."),
   },
   {
     name: 'config.json IAM "true" with GRAPH_CONNECTION_URL',
@@ -1451,9 +1470,12 @@ export const deployments: Deployment[] = [
   {
     name: "config.json GRAPH_EXP_FETCH_REQUEST_TIMEOUT as the bare number 1e999 with GRAPH_CONNECTION_URL",
     configJson: `{ "GRAPH_CONNECTION_URL": "${clusterUrl}", "GRAPH_EXP_FETCH_REQUEST_TIMEOUT": 1e999 }`,
-    // Earlier versions never wrote the fetch timeout, and startup doesn't
-    // read it, so the number too large for a double changes nothing.
-    expected: servingConnection(proxiedConnection()),
+    // config.json takes the fetch timeout only as a whole number up to 24
+    // hours, so the number too large for a double stops startup. Before,
+    // startup didn't read the fetch timeout, so it changed nothing.
+    expected: configJsonRejected(
+      "GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes.",
+    ),
   },
   {
     name: "-e GRAPH_EXP_NODE_EXPANSION_LIMIT=-5 with GRAPH_CONNECTION_URL",
