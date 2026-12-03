@@ -4,10 +4,12 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 import {
   clientRoot,
+  configJsonPath,
   isDirectory,
   isMissingFileError,
   isUnwritableError,
   proxyServerRoot,
+  repoRoot,
 } from "./paths.ts";
 
 test("clientRoot is points to graph-explorer", () => {
@@ -16,6 +18,10 @@ test("clientRoot is points to graph-explorer", () => {
 
 test("proxyServerRoot points to graph-explorer-proxy-server", () => {
   expect(proxyServerRoot).toMatch("/packages/graph-explorer-proxy-server");
+});
+
+test("configJsonPath is config.json at the repository root, where the image keeps it", () => {
+  expect(configJsonPath).toBe(path.join(repoRoot, "config.json"));
 });
 
 describe("isDirectory", () => {
