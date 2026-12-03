@@ -38,7 +38,10 @@ import {
   useVertexStyling,
   type VertexStyle,
 } from "@/core/StateProvider/graphStyles";
-import { MAX_VERTEX_BORDER_WIDTH } from "@/core/StateProvider/vertexStylesTransform";
+import {
+  styleNumberInputBounds,
+  styleNumberSchema,
+} from "@/core/StateProvider/styleNumberBounds";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { colorValueSchema } from "@/utils/colorValueSchema";
@@ -93,9 +96,6 @@ export function NodeStyleDialog() {
   );
 }
 
-const OPACITY_ERROR = "Enter an opacity from 0 to 1";
-const BORDER_WIDTH_ERROR = `Enter a width from 0 to ${MAX_VERTEX_BORDER_WIDTH}`;
-
 const vertexStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
   longDisplayNameAttribute: z.string(),
@@ -103,17 +103,11 @@ const vertexStyleDraftSchema = z.object({
   iconUrl: z.string(),
   iconImageType: z.string(),
   color: colorValueSchema,
-  backgroundOpacity: z
-    .number({ error: OPACITY_ERROR })
-    .min(0, OPACITY_ERROR)
-    .max(1, OPACITY_ERROR),
-  borderWidth: z
-    .number({ error: BORDER_WIDTH_ERROR })
-    .min(0, BORDER_WIDTH_ERROR)
-    .max(MAX_VERTEX_BORDER_WIDTH, BORDER_WIDTH_ERROR),
+  backgroundOpacity: styleNumberSchema("backgroundOpacity"),
+  borderWidth: styleNumberSchema("borderWidth"),
   borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),
-});
+}) satisfies z.ZodType<Omit<VertexStyle, "type" | "displayLabel">>;
 
 type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
 
@@ -357,7 +351,10 @@ function Content({
                       {field => (
                         <field.Wrapper>
                           <field.Label>Background Opacity</field.Label>
-                          <field.NumberInput min={0} max={1} step={0.1} />
+                          <field.NumberInput
+                            {...styleNumberInputBounds("backgroundOpacity")}
+                            step={0.1}
+                          />
                           <field.Error />
                         </field.Wrapper>
                       )}
@@ -377,8 +374,7 @@ function Content({
                         <field.Wrapper>
                           <field.Label>Border Width</field.Label>
                           <field.NumberInput
-                            min={0}
-                            max={MAX_VERTEX_BORDER_WIDTH}
+                            {...styleNumberInputBounds("borderWidth")}
                             step={0.5}
                           />
                           <field.Error />

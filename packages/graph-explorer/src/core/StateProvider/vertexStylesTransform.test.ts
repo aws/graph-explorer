@@ -11,7 +11,6 @@ import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
 import { appDefaultVertexStyle, resolveVertexStyle } from "./graphStyles";
 import { loadPersistedAtom } from "./persistedAtomRegistry";
 import {
-  clampBorderWidth,
   coerceBrokenShape,
   transformVertexStyles,
 } from "./vertexStylesTransform";
@@ -433,13 +432,53 @@ describe("backward compatibility: border widths above the maximum in storage", (
   });
 });
 
-describe("clampBorderWidth", () => {
-  it.each([
-    [7, 6],
-    [6, 6],
-    [0.5, 0.5],
-  ])("clamps %s to %s", (width, expected) => {
-    expect(clampBorderWidth(width)).toBe(expected);
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Older versions let a styling file store any `backgroundOpacity`, which the
+ * node style dialog then rejected on Save. A value outside 0 to 1 is clamped
+ * into that range at load time via a ReadTransform.
+ *
+ * DO NOT delete these tests without confirming no stored or importable style
+ * can carry a background opacity outside 0 to 1.
+ */
+describe("backward compatibility: background opacities outside 0 to 1 in storage", () => {
+  it("clamps a stored background opacity above 1 to 1", () => {
+    const styles = vertexMap([
+      ["Person", { backgroundOpacity: 5, color: "#ff0000" }],
+    ]);
+
+    expect(
+      transformVertexStyles(styles).get(createVertexType("Person")),
+    ).toStrictEqual({
+      type: createVertexType("Person"),
+      backgroundOpacity: 1,
+      color: "#ff0000",
+    });
+  });
+
+  it("clamps a stored background opacity below 0 to 0", () => {
+    const styles = vertexMap([
+      ["Person", { backgroundOpacity: -0.5, color: "#ff0000" }],
+    ]);
+
+    expect(
+      transformVertexStyles(styles).get(createVertexType("Person")),
+    ).toStrictEqual({
+      type: createVertexType("Person"),
+      backgroundOpacity: 0,
+      color: "#ff0000",
+    });
+  });
+
+  it("returns the same reference when no background opacity needs clamping", () => {
+    const styles = vertexMap([
+      ["A", { backgroundOpacity: 0 }],
+      ["B", { backgroundOpacity: 0.4 }],
+      ["C", { backgroundOpacity: 1 }],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
   });
 });
 

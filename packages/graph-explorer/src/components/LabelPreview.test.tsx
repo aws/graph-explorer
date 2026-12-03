@@ -33,27 +33,46 @@ describe("LabelPreview", () => {
     });
   });
 
-  describe("border is applied only when width is positive", () => {
-    it("omits border styling at width 0", () => {
-      const el = renderLabel(labelStyle({ labelBorderWidth: 0 }));
-      expect(el.style.borderWidth).toBe("");
-      expect(el.style.borderStyle).toBe("");
-      expect(el.style.borderColor).toBe("");
+  describe("border is drawn like the canvas draws it", () => {
+    function renderBorder(overrides: Partial<LabelVisualStyle>) {
+      const { container } = render(
+        <LabelPreview labelStyle={labelStyle(overrides)} scale={2}>
+          label
+        </LabelPreview>,
+      );
+      return container.querySelector("rect");
+    }
+
+    it("draws no border at width 0", () => {
+      expect(renderBorder({ labelBorderWidth: 0 })).toBeNull();
     });
 
-    it("applies border styling at a positive width", () => {
-      const el = renderLabel(
-        labelStyle({
-          labelBorderWidth: 1,
-          labelBorderStyle: "dashed",
-          labelBorderColor: "#ff0000",
-        }),
-        2,
-      );
-      // width scales by the render scale (1 * 2)
-      expect(el.style.borderWidth).toBe("2px");
-      expect(el.style.borderStyle).toBe("dashed");
-      expect(el.style.borderColor).toBe("#ff0000");
+    it("strokes the border on the label box outline, scaled", () => {
+      const rect = renderBorder({
+        labelBorderWidth: 1,
+        labelBorderColor: "#ff0000",
+      });
+
+      expect(rect).toHaveAttribute("stroke", "#ff0000");
+      expect(rect).toHaveAttribute("stroke-width", "2");
+      expect(rect).toHaveAttribute("rx", "4");
+      expect(rect).toHaveAttribute("fill", "none");
+      expect(rect).not.toHaveAttribute("stroke-dasharray");
+    });
+
+    it.each([
+      ["dashed", "8 4"],
+      ["dotted", "2 2"],
+    ] as const)("uses the canvas %s pattern", (labelBorderStyle, dash) => {
+      const rect = renderBorder({ labelBorderWidth: 1, labelBorderStyle });
+
+      expect(rect).toHaveAttribute("stroke-dasharray", dash);
+    });
+
+    it("adds no CSS border, which would grow the label box", () => {
+      const el = renderLabel(labelStyle({ labelBorderWidth: 3 }));
+
+      expect(el.style.borderWidth).toBe("");
     });
   });
 

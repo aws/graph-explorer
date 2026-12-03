@@ -7,7 +7,7 @@
 - **Updated:** 2026-07-21 — import is now selective (#1972). The whole-file confirm dialog and `getStylingConflicts` are gone; see the rewritten Import semantics below. The file format and atomic-parser contract are unchanged.
 - **Updated:** 2026-10-02 — the icon allowlist is now an app-wide invariant, not an import rule (#2142). See Icon security below.
 - **Updated:** 2026-10-19 — color fields are validated too, so the icon allowlist is no longer the whole boundary. See Color security below.
-- **Updated:** 2026-12-02 — a `borderWidth` above 6 is not a parse error, because older versions exported any width. The import plan and the load clamp it to 6 through `transformVertexStyles` (ADR `read-time-transform-for-persisted-values`).
+- **Updated:** 2026-12-02 — a style number outside its style dialog range (`backgroundOpacity`, `borderWidth`, `labelBackgroundOpacity`, `labelBorderWidth`, `lineThickness`) is not a parse error, because older versions exported any number. The import plan and the load clamp it into range through `transformVertexStyles` and `transformEdgeStyles`, which read the ranges from `styleNumberBounds.ts` (ADR `read-time-transform-for-persisted-values`).
 - **Related:** ADR `shared-file-envelope` (the outer envelope this payload lives inside). ADR `type-keyed-map-atoms-for-user-preferences` (the Map storage shape the user styles mirror). Issue #1866 (Preferences → Styles rename).
 
 ## Context

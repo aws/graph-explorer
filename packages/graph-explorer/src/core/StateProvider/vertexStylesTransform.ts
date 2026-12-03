@@ -5,9 +5,7 @@ import type { VertexType } from "../entities";
 import type { ShapeStyle, VertexStyleStorage } from "./graphStyles";
 
 import { findUnusableColors, trimColors } from "./colorFields";
-
-/** The widest node border, in canvas units. */
-export const MAX_VERTEX_BORDER_WIDTH = 6;
+import { clampStyleNumbers } from "./styleNumberBounds";
 
 /**
  * Shapes that cytoscape's round-polygon renderer draws incorrectly at small
@@ -34,11 +32,6 @@ export function coerceBrokenShape(shape: ShapeStyle): ShapeStyle {
   return BROKEN_SHAPE_REPLACEMENTS.get(shape) ?? shape;
 }
 
-/** Clamps a border width to {@link MAX_VERTEX_BORDER_WIDTH}, passing narrower widths through. */
-export function clampBorderWidth(borderWidth: number): number {
-  return Math.min(borderWidth, MAX_VERTEX_BORDER_WIDTH);
-}
-
 const COLOR_FIELDS = [
   "color",
   "borderColor",
@@ -47,6 +40,11 @@ const COLOR_FIELDS = [
 const ICON_FIELDS = [
   "iconUrl",
   "iconImageType",
+] as const satisfies readonly (keyof VertexStyleStorage)[];
+
+const NUMBER_FIELDS = [
+  "backgroundOpacity",
+  "borderWidth",
 ] as const satisfies readonly (keyof VertexStyleStorage)[];
 
 /**
@@ -70,7 +68,7 @@ function findDisallowedIconFields(
 
 /**
  * ReadTransform for vertex style maps: coerces broken round-polygon shapes to
- * their non-round counterpart, clamps border widths to the maximum, trims
+ * their non-round counterpart, clamps numbers into their style dialog ranges, trims
  * padded colors, and drops colors that are not colors and icons outside the
  * allowlist at load time.
  * Returns the same reference when nothing needed changing.
@@ -106,15 +104,7 @@ export function transformVertexStyles(
       }
     }
 
-    if (entry.borderWidth !== undefined) {
-      const clamped = clampBorderWidth(entry.borderWidth);
-      if (clamped !== entry.borderWidth) {
-        logger.debug(
-          `[vertex-styles] Clamping border width ${entry.borderWidth} to ${clamped} for type "${type}"`,
-        );
-        updated = { ...updated, borderWidth: clamped };
-      }
-    }
+    updated = clampStyleNumbers(updated, NUMBER_FIELDS);
 
     if (updated !== entry) {
       result ??= new Map(styles);

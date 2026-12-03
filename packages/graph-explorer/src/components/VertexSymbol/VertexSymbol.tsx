@@ -4,15 +4,11 @@
  */
 import { useId } from "react";
 
-import {
-  type LineStyle,
-  useVertexStyle,
-  type VertexStyle,
-  type VertexType,
-} from "@/core";
+import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
 import { ICON_BOX, ICON_INSET } from "@/core/icons";
 import { cn } from "@/utils";
 
+import { canvasStrokeDash } from "../canvasStrokeDash";
 import { resolveShapeGeometry } from "./nodeShapes";
 import { VertexSymbolIcon } from "./VertexSymbolIcon";
 
@@ -73,7 +69,10 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
           fill="none"
           stroke={vertexStyle.borderColor}
           strokeWidth={strokeWidth}
-          strokeDasharray={strokeDash(vertexStyle.borderStyle)}
+          strokeDasharray={canvasStrokeDash(
+            vertexStyle.borderStyle,
+            PREVIEW_SCALE,
+          )}
         >
           {shapeEl}
         </g>
@@ -91,22 +90,6 @@ export function VertexSymbolByType({
 }) {
   const vertexStyle = useVertexStyle(vertexType);
   return <VertexSymbol vertexStyle={vertexStyle} className={className} />;
-}
-
-// Cytoscape's default border-dash-pattern and its fixed dotted pattern, in canvas units.
-function strokeDash(style: LineStyle): string | undefined {
-  switch (style) {
-    case "dashed":
-      return `${4 * PREVIEW_SCALE} ${2 * PREVIEW_SCALE}`;
-    case "dotted":
-      return `${1 * PREVIEW_SCALE} ${1 * PREVIEW_SCALE}`;
-    case "solid":
-      return undefined;
-    default: {
-      const _exhaustive: never = style;
-      return _exhaustive;
-    }
-  }
 }
 
 function renderShape(

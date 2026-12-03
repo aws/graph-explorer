@@ -35,6 +35,10 @@ import {
   resolveEdgeStyle,
   useEdgeStyling,
 } from "@/core/StateProvider/graphStyles";
+import {
+  styleNumberInputBounds,
+  styleNumberSchema,
+} from "@/core/StateProvider/styleNumberBounds";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { RESERVED_TYPES_PROPERTY } from "@/utils";
@@ -75,30 +79,19 @@ export function EdgeStyleDialog() {
   );
 }
 
-const OPACITY_ERROR = "Enter an opacity from 0 to 1";
-const BORDER_WIDTH_ERROR = "Enter a width of 0 or more";
-const LINE_THICKNESS_ERROR = "Enter a thickness of 1 or more";
-
 const edgeStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
   labelColor: colorValueSchema,
-  labelBackgroundOpacity: z
-    .number({ error: OPACITY_ERROR })
-    .min(0, OPACITY_ERROR)
-    .max(1, OPACITY_ERROR),
+  labelBackgroundOpacity: styleNumberSchema("labelBackgroundOpacity"),
   labelBorderColor: colorValueSchema,
   labelBorderStyle: z.enum(LINE_STYLES),
-  labelBorderWidth: z
-    .number({ error: BORDER_WIDTH_ERROR })
-    .min(0, BORDER_WIDTH_ERROR),
+  labelBorderWidth: styleNumberSchema("labelBorderWidth"),
   lineColor: colorValueSchema,
-  lineThickness: z
-    .number({ error: LINE_THICKNESS_ERROR })
-    .min(1, LINE_THICKNESS_ERROR),
+  lineThickness: styleNumberSchema("lineThickness"),
   lineStyle: z.enum(LINE_STYLES),
   sourceArrowStyle: z.enum(ARROW_STYLES),
   targetArrowStyle: z.enum(ARROW_STYLES),
-});
+}) satisfies z.ZodType<Omit<EdgeStyle, "type" | "displayLabel">>;
 
 type EdgeStyleDraft = z.infer<typeof edgeStyleDraftSchema>;
 
@@ -256,7 +249,12 @@ function Content({
                       {field => (
                         <field.Wrapper>
                           <field.Label>Background Opacity</field.Label>
-                          <field.NumberInput min={0} max={1} step={0.1} />
+                          <field.NumberInput
+                            {...styleNumberInputBounds(
+                              "labelBackgroundOpacity",
+                            )}
+                            step={0.1}
+                          />
                           <field.Error />
                         </field.Wrapper>
                       )}
@@ -275,7 +273,10 @@ function Content({
                       {field => (
                         <field.Wrapper>
                           <field.Label>Border Width</field.Label>
-                          <field.NumberInput min={0} step={0.5} />
+                          <field.NumberInput
+                            {...styleNumberInputBounds("labelBorderWidth")}
+                            step={0.5}
+                          />
                           <field.Error />
                         </field.Wrapper>
                       )}
@@ -307,7 +308,10 @@ function Content({
                       {field => (
                         <field.Wrapper>
                           <field.Label>Line Thickness</field.Label>
-                          <field.NumberInput min={1} step={0.5} />
+                          <field.NumberInput
+                            {...styleNumberInputBounds("lineThickness")}
+                            step={0.5}
+                          />
                           <field.Error />
                         </field.Wrapper>
                       )}
