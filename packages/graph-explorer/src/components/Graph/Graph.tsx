@@ -28,6 +28,7 @@ import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
 
+import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
 import { runLayout } from "./helpers/layout";
 import useAddClickEvents from "./hooks/useAddClickEvents";
@@ -35,13 +36,10 @@ import useBlastRadius from "./hooks/useBlastRadius";
 import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
 import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
-import useManageElementsLock from "./hooks/useManageElementsLock";
 import useManageElementsSelection from "./hooks/useManageElementsSelection";
-import useManageElementsVisibility from "./hooks/useManageElementsVisibility";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
-import useUpdateGraphElements from "./hooks/useUpdateGraphElements";
 
 cytoscape.use(klay);
 cytoscape.use(dagre);
@@ -83,11 +81,8 @@ export interface GraphProps<
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
-  hiddenEdgesIds?: Set<string>;
-  hiddenNodesIds?: Set<string>;
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;
-  lockedNodesIds?: Set<string>;
   //property getters
   /**
    * Blast Radius Config will configure how the graph will visualize elements near a reference node (inside the blast
@@ -139,7 +134,6 @@ export interface GraphProps<
   defaultNodeLabelAttribute?: string;
   hideDefaultEdgeLabels?: boolean;
   defaultEdgeLabelAttribute?: string;
-  hideEdges?: boolean;
 }
 
 const DEFAULT_LAYOUT_CONFIG = {};
@@ -181,16 +175,12 @@ export const Graph = ({
   zoom = 1,
   autounselectify = false,
   autolock = false,
-  disableLockOnChange = false,
   autoungrabify = false,
   selectionType = "single",
   userPanningEnabled = true,
   userZoomingEnabled = true,
   onZoomChanged,
   onPanChanged,
-  hiddenNodesIds = EMPTY_SET,
-  hiddenEdgesIds = EMPTY_SET,
-  lockedNodesIds = EMPTY_SET,
   outOfFocusNodesIds = EMPTY_SET,
   outOfFocusEdgesIds = EMPTY_SET,
   getNodeBadges,
@@ -207,7 +197,6 @@ export const Graph = ({
   hideDefaultNodeLabels = false,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels = false,
-  hideEdges,
   ...props
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
@@ -230,7 +219,6 @@ export const Graph = ({
     boxSelectionEnabled,
     autounselectify,
     autolock,
-    disableLockOnChange,
     autoungrabify,
     selectionType,
     userPanningEnabled,
@@ -255,14 +243,12 @@ export const Graph = ({
     cy,
   );
 
-  // this hook return a different version number each time a node/edge is added or removed, it's used to trigger
-  // effects that need to run when the shape of the graph changes (like layouts)
-  const graphStructureVersion = useUpdateGraphElements({
+  const graphStructureVersion = useGraphCanvas({
     cy,
     nodes,
     edges,
-    lockedNodesIds,
-    disableLockOnChange,
+    outOfFocusNodesIds,
+    outOfFocusEdgesIds,
   });
 
   useManageElementsSelection(
@@ -282,23 +268,6 @@ export const Graph = ({
       disableSelectionEvents,
     },
   );
-
-  useManageElementsVisibility({
-    cy,
-    hiddenEdgesIds,
-    hiddenNodesIds,
-    outOfFocusNodesIds,
-    outOfFocusEdgesIds,
-    graphStructureVersion,
-    hideEdges,
-  });
-
-  useManageElementsLock({
-    cy,
-    autolock,
-    lockedNodesIds,
-    graphStructureVersion,
-  });
 
   useManageStyles({
     cy,
