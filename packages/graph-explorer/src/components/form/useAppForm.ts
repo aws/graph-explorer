@@ -19,6 +19,7 @@ import {
   BoundColorPopover,
   BoundNumberInput,
   BoundSelect,
+  BoundSwitch,
 } from "./valueControls";
 
 export const { useAppForm, withForm } = createFormHook({
@@ -38,6 +39,7 @@ export const { useAppForm, withForm } = createFormHook({
     NumberInput: BoundNumberInput,
     ColorPopover: BoundColorPopover,
     Select: BoundSelect,
+    Switch: BoundSwitch,
   },
   formComponents: { SubmitButton },
 });
