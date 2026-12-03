@@ -3,7 +3,7 @@
 # .node-version and the pnpm in packageManager, and hands vp run to the
 # project's installed vite-plus. So the tag can differ from the vite-plus
 # catalog version. Pinned by digest.
-FROM ghcr.io/voidzero-dev/vite-plus:1.8.0@sha256:648c4e90a1da9f9376ff869e9c1f823faeabc953a0213a67748bbdbdf90b31ae AS toolchain
+FROM ghcr.io/voidzero-dev/vite-plus:1.9.0@sha256:31298f327abbf5956873e1be92ae9f3d94847c1f1c8d9232b5cee713f91fd519 AS toolchain
 WORKDIR /app
 
 FROM toolchain AS build
