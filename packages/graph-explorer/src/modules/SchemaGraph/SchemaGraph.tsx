@@ -17,6 +17,7 @@ import { cn, logger } from "@/utils";
 
 import { SchemaGraphToolbar } from "./SchemaGraphToolbar";
 import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
+import { schemaViewLayoutOptions } from "./schemaViewLayoutOptions";
 import { SchemaExplorerSidebar } from "./Sidebar/SchemaExplorerSidebar";
 import { useSchemaViewSidebar } from "./Sidebar/schemaViewLayout";
 import { useSchemaGraphData } from "./useSchemaGraphData";
@@ -103,6 +104,7 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 styles={styles}
                 subscribeStyles={subscribeStyles}
                 layout={layout}
+                {...schemaViewLayoutOptions(layout, nodes.length)}
                 className="size-full"
                 onContextMenu={preventContextMenu}
               />
