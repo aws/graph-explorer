@@ -15,6 +15,11 @@ import {
 import { fieldContext, formContext } from "./formContexts";
 import { SubmitButton } from "./SubmitButton";
 import { BoundInputGroupTextarea, BoundTextArea } from "./textControls";
+import {
+  BoundColorPopover,
+  BoundNumberInput,
+  BoundSelect,
+} from "./valueControls";
 
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
@@ -30,6 +35,9 @@ export const { useAppForm, withForm } = createFormHook({
     InputGroupAddon,
     InputGroupButton,
     InputGroupText,
+    NumberInput: BoundNumberInput,
+    ColorPopover: BoundColorPopover,
+    Select: BoundSelect,
   },
   formComponents: { SubmitButton },
 });

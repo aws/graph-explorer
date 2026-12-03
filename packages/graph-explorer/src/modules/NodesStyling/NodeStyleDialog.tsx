@@ -1,44 +1,46 @@
+import { revalidateLogic } from "@tanstack/react-form";
 import { atom, useAtom, useSetAtom } from "jotai";
+import { isEqual } from "lodash";
 import { ImageUpIcon, SearchIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import {
   Button,
-  ColorPopover,
+  DiscardChangesDialog,
   Field,
   FieldGroup,
   FieldLabel,
   FieldSet,
   FileButton,
   IconPicker,
-  NumberInput,
   PreviewSurface,
-  Select,
-  SelectContent,
   SelectItem,
-  SelectTrigger,
-  SelectValue,
   VertexPreview,
 } from "@/components";
 import {
   Dialog,
   DialogBody,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
 import {
-  type LineStyle,
-  type ShapeStyle,
+  LINE_STYLES,
+  resolveVertexStyle,
+  SHAPE_STYLES,
   useVertexStyling,
+  type VertexStyle,
 } from "@/core/StateProvider/graphStyles";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
+import { colorValueSchema } from "@/utils/colorValueSchema";
 import {
   RESERVED_ID_PROPERTY,
   RESERVED_TYPES_PROPERTY,
@@ -77,23 +79,89 @@ export function NodeStyleDialog() {
     customizeNodeTypeAtom,
   );
 
+  if (!customizeNodeType) {
+    return null;
+  }
+
   return (
-    <Dialog
-      open={Boolean(customizeNodeType)}
-      onOpenChange={open => !open && setCustomizeNodeType(undefined)}
-    >
-      {customizeNodeType ? <Content vertexType={customizeNodeType} /> : null}
-    </Dialog>
+    <Content
+      key={customizeNodeType}
+      vertexType={customizeNodeType}
+      onClose={() => setCustomizeNodeType(undefined)}
+    />
   );
 }
 
-function Content({ vertexType }: { vertexType: VertexType }) {
+const OPACITY_ERROR = "Enter an opacity from 0 to 1";
+const BORDER_WIDTH_ERROR = "Enter a width of 0 or more";
+
+const vertexStyleDraftSchema = z.object({
+  displayNameAttribute: z.string(),
+  longDisplayNameAttribute: z.string(),
+  shape: z.enum(SHAPE_STYLES),
+  iconUrl: z.string(),
+  iconImageType: z.string(),
+  color: colorValueSchema,
+  backgroundOpacity: z
+    .number({ error: OPACITY_ERROR })
+    .min(0, OPACITY_ERROR)
+    .max(1, OPACITY_ERROR),
+  borderWidth: z
+    .number({ error: BORDER_WIDTH_ERROR })
+    .min(0, BORDER_WIDTH_ERROR),
+  borderColor: colorValueSchema,
+  borderStyle: z.enum(LINE_STYLES),
+});
+
+type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
+
+/** The fields the dialog edits. Numbers are `undefined` while their input is empty. */
+type VertexStyleDraftValues = Omit<
+  VertexStyleDraft,
+  "backgroundOpacity" | "borderWidth"
+> & {
+  backgroundOpacity: number | undefined;
+  borderWidth: number | undefined;
+};
+
+function toDraft(style: VertexStyle): VertexStyleDraftValues {
+  const { type: _type, displayLabel: _displayLabel, ...draft } = style;
+  return draft;
+}
+
+function Content({
+  vertexType,
+  onClose,
+}: {
+  vertexType: VertexType;
+  onClose: () => void;
+}) {
   const t = useTranslations();
   const textTransform = useTextTransform();
 
-  const { vertexStyle, setVertexStyle, resetVertexStyle } =
-    useVertexStyling(vertexType);
+  const { vertexStyle, saveVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
+
+  const [openedDraft] = useState(() => toDraft(vertexStyle));
+  const form = useAppForm({
+    defaultValues: openedDraft,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: vertexStyleDraftSchema },
+    onSubmit: ({ value }) => {
+      saveVertexStyle(vertexStyleDraftSchema.parse(value));
+      onClose();
+    },
+  });
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  function requestClose() {
+    if (isEqual(form.state.values, openedDraft)) {
+      onClose();
+    } else {
+      setConfirmingDiscard(true);
+    }
+  }
 
   const selectOptions = (() => {
     const options = displayConfig.attributes.map(attr => ({
@@ -128,7 +196,8 @@ function Content({ vertexType }: { vertexType: VertexType }) {
         });
         return;
       }
-      setVertexStyle({ iconUrl: result, iconImageType: file.type });
+      form.setFieldValue("iconUrl", result);
+      form.setFieldValue("iconImageType", file.type);
     } catch (error) {
       console.error("Unable to convert uploaded image to base64: ", error);
       toast.error("Invalid file", {
@@ -137,203 +206,239 @@ function Content({ vertexType }: { vertexType: VertexType }) {
     }
   };
 
+  function resetToDefault() {
+    form.reset(toDraft(resolveVertexStyle(vertexType)), {
+      keepDefaultValues: true,
+    });
+  }
+
   return (
-    <DialogContent className="max-w-2xl">
-      <form className="flex min-h-0 flex-col">
-        <DialogHeader>
-          <DialogTitle>Customize Your {t("node")} Style</DialogTitle>
-          <DialogDescription>
-            Changes here override the default style for this {t("node-type")}.
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogBody>
-          <FieldSet>
-            <FieldGroup>
-              <Field>
-                <FieldLabel>Display Name {t("property")}</FieldLabel>
-                <Select
-                  value={vertexStyle.displayNameAttribute}
-                  onValueChange={value =>
-                    setVertexStyle({ displayNameAttribute: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose display name attribute" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectOptions.map(option => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel>Display Description {t("property")}</FieldLabel>
-                <Select
-                  value={vertexStyle.longDisplayNameAttribute}
-                  onValueChange={value =>
-                    setVertexStyle({ longDisplayNameAttribute: value })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose display name attribute" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectOptions.map(option => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-            <FieldGroup className="grid grid-cols-2 gap-4">
-              <Field className="col-start-1 row-start-1">
-                <FieldLabel>Shape</FieldLabel>
-                <Select
-                  value={vertexStyle.shape}
-                  onValueChange={value =>
-                    setVertexStyle({ shape: value as ShapeStyle })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose shape" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {NODE_SHAPE.map(option => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field className="col-start-1 row-start-2">
-                <FieldLabel>Icon</FieldLabel>
-                <div className="grid grid-cols-2 items-center gap-2">
-                  <IconPicker
-                    currentIconUrl={vertexStyle.iconUrl}
-                    onSelect={(iconUrl, iconImageType) =>
-                      setVertexStyle({ iconUrl, iconImageType })
-                    }
-                  >
-                    <Button variant="outline">
-                      <SearchIcon className="size-4" />
-                      Browse
-                    </Button>
-                  </IconPicker>
-                  <FileButton
-                    accept="image/*"
-                    onChange={file => {
-                      if (file) {
-                        void convertImageToBase64AndSetNewIcon(file);
-                      }
-                    }}
-                    variant="outline"
-                  >
-                    <ImageUpIcon />
-                    Upload
-                  </FileButton>
-                </div>
-              </Field>
-
-              <Field className="col-start-2 row-span-2">
-                <FieldLabel>Preview</FieldLabel>
-                <PreviewSurface className="flex-1">
-                  <VertexPreview
-                    vertexStyle={vertexStyle}
-                    transform={textTransform}
-                    className="zoom-50"
-                  />
-                </PreviewSurface>
-              </Field>
-            </FieldGroup>
-            <FieldGroup>
-              <div className="grid grid-cols-2 gap-4">
-                <Field>
-                  <FieldLabel>{t("node")} Color</FieldLabel>
-                  <ColorPopover
-                    color={vertexStyle.color}
-                    onColorChange={(color: string) => setVertexStyle({ color })}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Background Opacity</FieldLabel>
-                  <NumberInput
-                    min={0}
-                    max={1}
-                    step={0.1}
-                    value={vertexStyle.backgroundOpacity}
-                    onValueChange={backgroundOpacity =>
-                      setVertexStyle({ backgroundOpacity })
-                    }
-                  />
-                </Field>
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <Field>
-                  <FieldLabel>Border Color</FieldLabel>
-                  <ColorPopover
-                    color={vertexStyle.borderColor}
-                    onColorChange={(color: string) =>
-                      setVertexStyle({ borderColor: color })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Border Width</FieldLabel>
-                  <NumberInput
-                    min={0}
-                    step={0.5}
-                    value={vertexStyle.borderWidth}
-                    onValueChange={borderWidth =>
-                      setVertexStyle({ borderWidth })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Border Style</FieldLabel>
-                  <Select
-                    value={vertexStyle.borderStyle}
-                    onValueChange={value =>
-                      setVertexStyle({ borderStyle: value as LineStyle })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose border style" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LINE_STYLE_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-            </FieldGroup>
-          </FieldSet>
-        </DialogBody>
-        <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
-            variant="outline-danger"
-            onClick={resetVertexStyle}
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open) {
+          requestClose();
+        }
+      }}
+    >
+      <DialogContent className="max-w-2xl" ref={contentRef}>
+        <form.AppForm>
+          <form
+            className="flex min-h-0 flex-col"
+            noValidate
+            onSubmit={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              void form.handleSubmit();
+            }}
           >
-            Clear Customization
-          </Button>
-          <DialogClose asChild>
-            <Button type="button" variant="primary">
-              Done
-            </Button>
-          </DialogClose>
-        </DialogFooter>
-      </form>
-    </DialogContent>
+            <DialogHeader>
+              <DialogTitle>Customize Your {t("node")} Style</DialogTitle>
+              <DialogDescription>
+                Changes here replace the default style for this {t("node-type")}
+                .
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogBody>
+              <FieldSet>
+                <FieldGroup>
+                  <form.AppField name="displayNameAttribute">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>Display Name {t("property")}</field.Label>
+                        <field.Select placeholder="Choose display name attribute">
+                          {selectOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="longDisplayNameAttribute">
+                    {field => (
+                      <field.Wrapper>
+                        <field.Label>
+                          Display Description {t("property")}
+                        </field.Label>
+                        <field.Select placeholder="Choose display name attribute">
+                          {selectOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                </FieldGroup>
+                <FieldGroup className="grid grid-cols-2 gap-4">
+                  <form.AppField name="shape">
+                    {field => (
+                      <field.Wrapper className="col-start-1 row-start-1">
+                        <field.Label>Shape</field.Label>
+                        <field.Select placeholder="Choose shape">
+                          {NODE_SHAPE.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </field.Select>
+                      </field.Wrapper>
+                    )}
+                  </form.AppField>
+                  <Field className="col-start-1 row-start-2">
+                    <FieldLabel>Icon</FieldLabel>
+                    <div className="grid grid-cols-2 items-center gap-2">
+                      <form.Subscribe selector={state => state.values.iconUrl}>
+                        {iconUrl => (
+                          <IconPicker
+                            currentIconUrl={iconUrl}
+                            onSelect={(iconUrl, iconImageType) => {
+                              form.setFieldValue("iconUrl", iconUrl);
+                              form.setFieldValue(
+                                "iconImageType",
+                                iconImageType,
+                              );
+                            }}
+                          >
+                            <Button variant="outline">
+                              <SearchIcon className="size-4" />
+                              Browse
+                            </Button>
+                          </IconPicker>
+                        )}
+                      </form.Subscribe>
+                      <FileButton
+                        accept="image/*"
+                        onChange={file => {
+                          if (file) {
+                            void convertImageToBase64AndSetNewIcon(file);
+                          }
+                        }}
+                        variant="outline"
+                      >
+                        <ImageUpIcon />
+                        Upload
+                      </FileButton>
+                    </div>
+                  </Field>
+
+                  <Field className="col-start-2 row-span-2">
+                    <FieldLabel>Preview</FieldLabel>
+                    <PreviewSurface className="flex-1">
+                      <form.Subscribe selector={state => state.values}>
+                        {draft => (
+                          <VertexPreview
+                            vertexStyle={previewStyle(vertexStyle, draft)}
+                            transform={textTransform}
+                            className="zoom-50"
+                          />
+                        )}
+                      </form.Subscribe>
+                    </PreviewSurface>
+                  </Field>
+                </FieldGroup>
+                <FieldGroup>
+                  <div className="grid grid-cols-2 gap-4">
+                    <form.AppField name="color">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>{t("node")} Color</field.Label>
+                          <field.ColorPopover />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="backgroundOpacity">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Background Opacity</field.Label>
+                          <field.NumberInput min={0} max={1} step={0.1} />
+                          <field.Error />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                  </div>
+                  <div className="grid grid-cols-3 gap-4">
+                    <form.AppField name="borderColor">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Color</field.Label>
+                          <field.ColorPopover />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="borderWidth">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Width</field.Label>
+                          <field.NumberInput min={0} step={0.5} />
+                          <field.Error />
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.AppField name="borderStyle">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Border Style</field.Label>
+                          <field.Select placeholder="Choose border style">
+                            {LINE_STYLE_OPTIONS.map(option => (
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                              >
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </field.Select>
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                  </div>
+                </FieldGroup>
+              </FieldSet>
+            </DialogBody>
+            <DialogFooter className="sm:justify-between">
+              <Button
+                type="button"
+                variant="outline-danger"
+                onClick={resetToDefault}
+              >
+                Reset to Default
+              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Cancel
+                </Button>
+                <form.SubmitButton variant="primary">
+                  Save Style
+                </form.SubmitButton>
+              </div>
+            </DialogFooter>
+          </form>
+        </form.AppForm>
+        <DiscardChangesDialog
+          open={confirmingDiscard}
+          onOpenChange={setConfirmingDiscard}
+          onDiscard={onClose}
+          fallbackFocusRef={contentRef}
+        />
+      </DialogContent>
+    </Dialog>
   );
+}
+
+/** The draft as the preview draws it: an empty number input keeps the saved value. */
+function previewStyle(
+  saved: VertexStyle,
+  draft: VertexStyleDraftValues,
+): VertexStyle {
+  return {
+    ...saved,
+    ...draft,
+    backgroundOpacity: draft.backgroundOpacity ?? saved.backgroundOpacity,
+    borderWidth: draft.borderWidth ?? saved.borderWidth,
+  };
 }
