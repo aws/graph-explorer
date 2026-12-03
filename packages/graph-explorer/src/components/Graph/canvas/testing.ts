@@ -1,3 +1,6 @@
+import cytoscape from "cytoscape";
+import { onTestFinished } from "vite-plus/test";
+
 import type { GraphEdge, GraphNode } from "../Graph.model";
 
 import {
@@ -38,4 +41,25 @@ export function edge(
   fields: Record<string, unknown> = {},
 ): GraphEdge {
   return { data: { id, source, target, ...fields } };
+}
+
+/** A headless Cytoscape instance with styles on, destroyed when the test ends. */
+export function createGraph(): cytoscape.Core {
+  const cy = cytoscape({ headless: true, styleEnabled: true });
+  onTestFinished(() => cy.destroy());
+  return cy;
+}
+
+/**
+ * Records the id of each element Cytoscape restyles from now on.
+ *
+ * Cytoscape emits "style" on each element it marks for a restyle, once per element per batch, so these ids are the restyle work an update caused.
+ */
+export function recordRestyles(cy: cytoscape.Core): string[] {
+  const restyled: string[] = [];
+  cy.on("style", event => {
+    const element: cytoscape.SingularElementArgument = event.target;
+    restyled.push(element.id());
+  });
+  return restyled;
 }
