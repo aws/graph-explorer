@@ -2,6 +2,8 @@ import type cytoscape from "cytoscape";
 
 import { useEffect } from "react";
 
+import type { EdgeType, VertexType } from "@/core";
+
 import type { CytoscapeType } from "../Graph.model";
 
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
@@ -142,13 +144,20 @@ export type StyleSelector =
         | undefined;
     };
 
+/** The drawn vertex types and drawn edge types whose style values changed. */
+export type StaleTypes = {
+  vertexTypes: ReadonlySet<VertexType>;
+  edgeTypes: ReadonlySet<EdgeType>;
+};
+
 /**
- * Calls `onStale` whenever a value the style mappers read has changed for a
- * type in `drawnTypes()`, which walks the canvas on every call. Returns the
- * unsubscribe. Supports one subscriber per styles object at a time.
+ * Calls `onStale` with the types whose style values changed, whenever a value
+ * the style mappers read has changed for a type in `drawnTypes()`, which walks
+ * the canvas on every call. Returns the unsubscribe. Supports one subscriber
+ * per styles object at a time.
  */
 export type StyleSubscriber = (
-  onStale: () => void,
+  onStale: (stale: StaleTypes) => void,
   drawnTypes: () => ReadonlySet<string>,
 ) => () => void;
 

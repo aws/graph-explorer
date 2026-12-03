@@ -169,6 +169,64 @@ describe("useGraphStyles icons", () => {
     });
   });
 
+  it("reports the type whose icon resolved", async () => {
+    const person = createVertexType("Person");
+    const dbState = new DbState();
+    withVertexType(dbState, person, {});
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          type: person,
+          iconUrl: "lucide:user",
+          iconImageType: "image/svg+xml",
+        }),
+      );
+    });
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "v", type: person } },
+    ]);
+    backgroundImage(cy.getElementById("v"));
+    const onStale = vi.fn();
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+
+    await waitFor(() => expect(onStale).toHaveBeenCalled());
+
+    expect(onStale.mock.calls).toStrictEqual([
+      [{ vertexTypes: new Set([person]), edgeTypes: new Set() }],
+    ]);
+  });
+
+  it("reports an icon that resolved while unsubscribed", async () => {
+    const person = createVertexType("Person");
+    const dbState = new DbState();
+    withVertexType(dbState, person, {});
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          type: person,
+          iconUrl: "lucide:user",
+          iconImageType: "image/svg+xml",
+        }),
+      );
+    });
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "v", type: person } },
+    ]);
+    backgroundImage(cy.getElementById("v"));
+    await waitFor(() => expect(iconRegistry.pendingCount).toBe(0));
+    const onStale = vi.fn();
+
+    onTestFinished(result.current.subscribeStyles(onStale, drawnTypesOn(cy)));
+
+    expect(onStale.mock.calls).toStrictEqual([
+      [{ vertexTypes: new Set([person]), edgeTypes: new Set() }],
+    ]);
+  });
+
   it("never restyles for an icon that resolves just before unsubscribing", async () => {
     const person = createVertexType("Person");
     const dbState = new DbState();

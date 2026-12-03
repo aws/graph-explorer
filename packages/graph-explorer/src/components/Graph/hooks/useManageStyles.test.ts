@@ -4,7 +4,12 @@ import { renderHook } from "@testing-library/react";
 import cytoscape from "cytoscape";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
-import useManageStyles, { type StyleSubscriber } from "./useManageStyles";
+import { createVertexType } from "@/core";
+
+import useManageStyles, {
+  type StaleTypes,
+  type StyleSubscriber,
+} from "./useManageStyles";
 
 function createGraph() {
   const cy = cytoscape({
@@ -21,7 +26,7 @@ describe("useManageStyles", () => {
     const cy = createGraph();
     let color = "#ff0000";
     const styles = { "node[type]": { "background-color": () => color } };
-    let onStale = () => {};
+    let onStale: (stale: StaleTypes) => void = () => {};
     const subscribeStyles: StyleSubscriber = callback => {
       onStale = callback;
       return () => {};
@@ -35,7 +40,10 @@ describe("useManageStyles", () => {
     );
 
     color = "#0000ff";
-    onStale();
+    onStale({
+      vertexTypes: new Set([createVertexType("A")]),
+      edgeTypes: new Set(),
+    });
 
     expect(cy.getElementById("v").style("background-color")).toBe(
       "rgb(0,0,255)",
