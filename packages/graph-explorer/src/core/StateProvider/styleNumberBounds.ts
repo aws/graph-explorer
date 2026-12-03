@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { EdgeVisualStyle, VertexVisualStyle } from "./graphStyles";
 
 /** The widest node border, in canvas units. */
-export const MAX_VERTEX_BORDER_WIDTH = 6;
+const MAX_VERTEX_BORDER_WIDTH = 6;
 
 /** Keys of T whose value is a number. */
 type NumberField<T> = {
@@ -50,6 +50,15 @@ const STYLE_NUMBER_BOUNDS = {
 export function styleNumberSchema(field: StyleNumberField): z.ZodNumber {
   const { min, max, error } = STYLE_NUMBER_BOUNDS[field];
   return z.number({ error }).min(min, error).max(max, error);
+}
+
+/** The `min` and `max` limits of the style dialog input for `field`, without a `max` when it has none. */
+export function styleNumberInputBounds(field: StyleNumberField): {
+  min: number;
+  max?: number;
+} {
+  const { min, max } = STYLE_NUMBER_BOUNDS[field];
+  return Number.isFinite(max) ? { min, max } : { min };
 }
 
 /**

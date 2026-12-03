@@ -193,6 +193,27 @@ describe("EdgeStyleDialog", () => {
     });
   });
 
+  test("a label border width below 0 shows an error and Save writes nothing", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog();
+
+    await open(user);
+    const borderWidth = screen.getByRole("spinbutton", {
+      name: "Border Width",
+    });
+    await user.clear(borderWidth);
+    await user.type(borderWidth, "-1");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+
+    await waitFor(() =>
+      expect(borderWidth).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(borderWidth).toHaveAccessibleDescription(
+      "Enter a width of 0 or more",
+    );
+    expect(writes()).toBe(0);
+  });
+
   test("choosing a line style sets it in the draft and Save stores it", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog();

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   clampStyleNumbers,
+  styleNumberInputBounds,
   styleNumberSchema,
   type StyleNumberField,
 } from "./styleNumberBounds";
@@ -68,5 +69,17 @@ describe("styleNumberSchema", () => {
     const clamped = clampStyleNumbers(entry, [field])[field];
 
     expect(styleNumberSchema(field).safeParse(clamped).success).toBe(true);
+  });
+});
+
+describe("styleNumberInputBounds", () => {
+  it.each<[StyleNumberField, { min: number; max?: number }]>([
+    ["backgroundOpacity", { min: 0, max: 1 }],
+    ["borderWidth", { min: 0, max: 6 }],
+    ["labelBackgroundOpacity", { min: 0, max: 1 }],
+    ["labelBorderWidth", { min: 0 }],
+    ["lineThickness", { min: 1 }],
+  ])("gives %s the input limits %o", (field, expected) => {
+    expect(styleNumberInputBounds(field)).toStrictEqual(expected);
   });
 });
