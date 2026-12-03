@@ -614,6 +614,28 @@ describe("parseStylingPayload", () => {
   });
 });
 
+/**
+ * BACKWARD COMPATIBILITY — IMPORTED FILES
+ *
+ * Older versions exported any border width, so the parser keeps accepting
+ * widths above the maximum of 6 and leaves clamping to the load transform.
+ *
+ * DO NOT delete this test without confirming no exported styling file can
+ * carry a border width above 6.
+ */
+describe("backward compatibility: border widths above the maximum", () => {
+  test("parses a border width above 6 so loading can clamp it", () => {
+    const result = parseStylingPayload({
+      vertices: { Person: { borderWidth: 10 } },
+      edges: {},
+    });
+
+    expect(
+      result.vertexStyles.get(createVertexType("Person"))!.borderWidth,
+    ).toBe(10);
+  });
+});
+
 describe("parseStylingPayloadForVersion", () => {
   test("dispatches generation 1 to the current parser", () => {
     const result = parseStylingPayloadForVersion(1, {

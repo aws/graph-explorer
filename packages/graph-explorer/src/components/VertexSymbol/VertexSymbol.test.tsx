@@ -103,3 +103,71 @@ describe("VertexSymbol", () => {
     expect(clippingGroup!.contains(icon)).toBe(true);
   });
 });
+
+describe("border", () => {
+  it("draws no border group and keeps the 96 unit view box without a border", () => {
+    const root = renderSymbol({ borderWidth: 0 });
+
+    expect(root).toHaveAttribute("viewBox", "0 0 96 96");
+    expect(root.querySelector("g[stroke]")).toBeNull();
+  });
+
+  it("keeps the node at full size and centers the border on its outline, as the canvas does", () => {
+    const root = renderSymbol({ borderWidth: 6, shape: "ellipse" });
+
+    expect(root).toHaveAttribute("viewBox", "-12 -12 120 120");
+    const ellipses = [...root.querySelectorAll("ellipse")];
+    expect(ellipses.length).toBeGreaterThan(0);
+    for (const ellipse of ellipses) {
+      expect(ellipse).toHaveAttribute("rx", "48");
+      expect(ellipse).not.toHaveAttribute("transform");
+    }
+    const border = root.querySelector("g[stroke]");
+    expect(border).toHaveAttribute("stroke-width", "24");
+    expect(border).toHaveAttribute("fill", "none");
+  });
+
+  it("draws the border over the icon", async () => {
+    const root = renderSymbol({
+      iconUrl: "lucide:plane",
+      iconImageType: "image/svg+xml",
+      borderWidth: 2,
+    });
+
+    await waitFor(() => expect(root.querySelector("svg")).toBeTruthy());
+
+    const border = root.querySelector("g[stroke]");
+    const iconGroup = root.querySelector("g[clip-path]")!;
+    expect(root.lastElementChild).toBe(border);
+    expect(
+      iconGroup.compareDocumentPosition(border!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("draws a dashed border with the canvas dash pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "dashed" });
+
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke-dasharray",
+      "16 8",
+    );
+  });
+
+  it("draws a dotted border with the canvas dot pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "dotted" });
+
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke-dasharray",
+      "4 4",
+    );
+  });
+
+  it("draws a solid border with no dash pattern", () => {
+    const root = renderSymbol({ borderWidth: 2, borderStyle: "solid" });
+
+    expect(root.querySelector("g[stroke]")).not.toHaveAttribute(
+      "stroke-dasharray",
+    );
+  });
+});

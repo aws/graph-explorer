@@ -38,6 +38,7 @@ import {
   useVertexStyling,
   type VertexStyle,
 } from "@/core/StateProvider/graphStyles";
+import { MAX_VERTEX_BORDER_WIDTH } from "@/core/StateProvider/vertexStylesTransform";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { colorValueSchema } from "@/utils/colorValueSchema";
@@ -93,7 +94,7 @@ export function NodeStyleDialog() {
 }
 
 const OPACITY_ERROR = "Enter an opacity from 0 to 1";
-const BORDER_WIDTH_ERROR = "Enter a width of 0 or more";
+const BORDER_WIDTH_ERROR = `Enter a width from 0 to ${MAX_VERTEX_BORDER_WIDTH}`;
 
 const vertexStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
@@ -108,7 +109,8 @@ const vertexStyleDraftSchema = z.object({
     .max(1, OPACITY_ERROR),
   borderWidth: z
     .number({ error: BORDER_WIDTH_ERROR })
-    .min(0, BORDER_WIDTH_ERROR),
+    .min(0, BORDER_WIDTH_ERROR)
+    .max(MAX_VERTEX_BORDER_WIDTH, BORDER_WIDTH_ERROR),
   borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),
 });
@@ -374,7 +376,11 @@ function Content({
                       {field => (
                         <field.Wrapper>
                           <field.Label>Border Width</field.Label>
-                          <field.NumberInput min={0} step={0.5} />
+                          <field.NumberInput
+                            min={0}
+                            max={MAX_VERTEX_BORDER_WIDTH}
+                            step={0.5}
+                          />
                           <field.Error />
                         </field.Wrapper>
                       )}
