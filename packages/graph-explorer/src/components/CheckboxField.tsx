@@ -1,7 +1,13 @@
 import { useId } from "react";
 
 import { Checkbox } from "./Checkbox";
-import { Field, FieldContent, FieldDescription, FieldLabel } from "./Field";
+import {
+  Field,
+  FieldContent,
+  FieldControl,
+  FieldDescription,
+  FieldLabel,
+} from "./Field";
 
 type CheckboxFieldProps = {
   label: string;
@@ -24,13 +30,15 @@ export function CheckboxField({
 
   return (
     <Field orientation="horizontal" data-disabled={disabled}>
-      <Checkbox
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={value => onCheckedChange(value === true)}
-        aria-describedby={descriptionId}
-      />
+      <FieldControl>
+        <Checkbox
+          id={id}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={value => onCheckedChange(value === true)}
+          aria-describedby={descriptionId}
+        />
+      </FieldControl>
       <FieldContent>
         <FieldLabel
           htmlFor={id}

@@ -63,18 +63,14 @@ All user input goes through `useAppForm` from `@/components/form` with a Zod sch
     });
     ```
 
-  - **Auto-save**, for settings that save as the user edits. The persisted atom stays the store: defaults read it, `onSubmit` writes it, and an external write to the atom calls `form.reset(next)`. `onChangeDebounceMs` is required and above 0: TanStack Form runs change listeners before change validation, so without a debounce the `isValid` check reads the previous change's result and drops the edit that fixes an invalid value. Each field keeps its own debounce timer, so edits to two fields inside the window save once per field; keep `onSubmit` safe to repeat:
+  - **Auto-save**, for settings that save as the user edits. The persisted atom stays the store: defaults read it, `onSubmit` writes it, and an external write to the atom calls `form.reset(next)`. Use `useAutoSaveListeners(debounceMs)` from `@/components/form` for the listeners rather than writing them by hand. It submits through one TanStack Pacer debouncer, so edits to several fields inside the window save once, and it flushes a change still waiting on the debounce when the form unmounts, so leaving the page never drops it. `debounceMs` must be above 0: TanStack Form runs change listeners before change validation, so without a debounce the `isValid` check reads the previous change's result and drops the edit that fixes an invalid value. An auto-save form still renders a `<form>` with `noValidate` whose submit calls `form.handleSubmit()`, so Enter in a text or number input saves at once. `src/routes/Settings/SettingsGeneral.tsx` is the reference auto-save form. It skips `form.reset`, because nothing writes its atoms while the page is open. A form whose atoms can change while it is mounted still needs it.
 
     ```ts
+    const autoSave = useAutoSaveListeners(150);
     useAppForm({
       defaultValues: stored,
       validators: { onChange: schema },
-      listeners: {
-        onChange: ({ formApi }) => {
-          if (formApi.state.isValid) void formApi.handleSubmit();
-        },
-        onChangeDebounceMs: 300,
-      },
+      listeners: autoSave,
       onSubmit: ({ value }) => setStored(schema.parse(value)),
     });
     ```
@@ -82,21 +78,15 @@ All user input goes through `useAppForm` from `@/components/form` with a Zod sch
 - In `onSubmit`, parse `value` with the schema again (`const data = schema.parse(value)`). TanStack Form passes the raw input, not the schema's output
 - Render code reads form state through `form.Subscribe` or `useSelector(form.store, selector)` from `@tanstack/react-form`. `useAppForm` doesn't subscribe the component to the form store, so a direct `form.state` read in render never updates. Event handlers may read `form.state`
 - Render fields with `form.AppField` and buttons inside `form.AppForm`. `form.SubmitButton` is `aria-disabled` and ignores activation while the form submits or can't submit, so keyboard focus stays on it. Pass `asChild` to slot its submit behavior onto a styled child such as `InputGroupButton`. The submit button belongs to the form, not the field, so it stays a plain `InputGroupButton` even inside `field.InputGroupAddon`
-- Build each field from the parts on `field.`. Each takes the same props as the shadcn primitive it wraps, except `field.Select`, and fills in the binding:
-  - `field.Wrapper` (`Field`) sets `data-invalid` and shares ids with the parts inside it
-  - `field.Label` (`FieldLabel`) sets `htmlFor`. Hide it with `className="sr-only"` rather than leaving it out
-  - `field.Description` (`FieldDescription`) sets its id, which the control's `aria-describedby` points at
-  - `field.Error` (`FieldError`) shows `field.state.meta.errors` once the field is touched and invalid, and renders nothing otherwise. Add it to every field whose schema can reject a value
-  - `field.TextArea` (`TextArea`) sets `id`, `name`, `value`, `onChange`, `onBlur`, `aria-invalid`, and `aria-describedby`
-  - `field.InputGroupTextarea` (`InputGroupTextarea`) takes the same binding as `field.TextArea`
-  - `field.NumberInput` (`NumberInput`) and `field.ColorPopover` (`ColorPopover`) bind through the control's value callback, in `src/components/form/valueControls.tsx`. `field.NumberInput` sets `id`, `name`, `aria-invalid`, and `aria-describedby`, and its value is `undefined` while the input is empty. `field.ColorPopover` sets its trigger's `id` and `aria-describedby`
-  - A form with a `field.NumberInput` sets `noValidate` on its `<form>`. The browser's step check would otherwise block submit on a value such as `0.75` with `step={0.1}`, and the Zod schema validates the number instead
-  - `field.Select` is the one part that doesn't take its primitive's props. It takes a `placeholder` and its `SelectItem`s as children, and renders the `Select` trigger, value, and content itself, binding `name`, `value`, and the trigger's `id` and `aria-describedby`
-  - `field.InputGroup`, `field.InputGroupAddon`, `field.InputGroupButton`, and `field.InputGroupText` pass their props through unchanged. They're on `field.` so one object shows the whole vocabulary
-- The parts that fill in a binding throw outside `field.Wrapper`
-- Parts whose primitive starts with `Field` drop the prefix, since `field.` already says it. Every other part keeps the primitive's exact name, so moving a control onto a form adds `field.` in front of it
-- `FieldSet`, `FieldLegend`, and `FieldGroup` wrap several fields, so they stay plain imports from `@/components`, outside `form.AppField`
-- A new part wraps one primitive, registers in `src/components/form/useAppForm.ts`, and arrives with its first consumer. A new bound text area takes its binding from `useBoundControlProps` in `src/components/form/textControls.tsx`, which types `onChange` for a `<textarea>`. Any other kind of control needs that event type widened, or its own binding
+- Build each field from the parts on `field.`, registered in `src/components/form/useAppForm.ts`; read that file for the current set. Each part takes its shadcn primitive's props and fills in the binding: ids, `htmlFor`, `aria-describedby`, `aria-invalid`, value, and change and blur handlers. Things the code doesn't make obvious:
+  - Wrap every field in `field.Wrapper`; the bound parts throw outside it
+  - Keep `field.Label` even when it's hidden, with `className="sr-only"`
+  - Add `field.Error` to every field whose schema can reject a value; it shows once the field is touched and invalid
+  - `field.NumberInput` holds `undefined` while the input is empty, so its schema must reject `undefined`. A `<form>` with one sets `noValidate`, since the browser's step check would otherwise block submit on a value such as `0.75` with `step={0.1}`
+  - `field.Select` is the one part that doesn't take its primitive's props: it takes a `placeholder` and its `SelectItem`s as children
+  - Parts whose primitive starts with `Field` drop the prefix (`field.Label`); every other part keeps the primitive's name, so moving a control onto a form adds `field.` in front of it
+  - `FieldSet`, `FieldLegend`, and `FieldGroup` wrap several fields, so they stay plain imports from `@/components`, outside `form.AppField`
+- To add a part, wrap one primitive, register it in `useAppForm.ts`, and ship it with its first consumer. Value controls live in `src/components/form/valueControls.tsx`, which shows the binding to copy; a text area takes its binding from `useBoundControlProps` in `src/components/form/textControls.tsx`
 - When code reads `FormData`, parse it through a Zod schema instead of reading raw string fields
 
 The query editor in `src/modules/SearchSidebar/QuerySearchTabContent.tsx`, trimmed to its structure:

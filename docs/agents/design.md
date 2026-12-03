@@ -128,6 +128,7 @@ Named gradients available as `bg-*` classes:
 - Font weights: Tailwind's default scale. In practice the app uses `font-normal` (400), `font-medium` (500), `font-semibold` (600), and `font-bold` (700).
 - Base font size: 14px (set on `html`)
 - Max prose width: `max-w-paragraph` (80ch) — for readable line lengths in body text
+- A switch, radio, or checkbox beside a label and description sits on the label's first line: wrap it in `FieldControl`, a `1lh`-tall container that centers the control, top-aligned in the horizontal `Field` row. A taller control overflows it evenly and stays centered. `FieldControl` measures `1lh` with the default label type (`text-sm leading-snug`), so a row that resizes its label passes the same classes to it, as `SettingsGeneral.tsx` does. Only the label and the control toggle it; the description doesn't.
 
 ### Animations
 
