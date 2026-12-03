@@ -63,6 +63,10 @@ const serverStartLine =
 const certDirAssignment =
   "CERT_DIR=/graph-explorer/packages/graph-explorer-proxy-server/cert-info";
 
+/** How the entrypoint runs the certificate step. */
+const certificateStepCommand =
+  "node /graph-explorer/packages/graph-explorer-proxy-server/src/setup-certificates.ts";
+
 const serverEnvironmentFile = "server-environment.json";
 const serverParentPidFile = "server-parent-pid";
 
@@ -70,9 +74,10 @@ const serverParentPidFile = "server-parent-pid";
  * Lays out a temp directory that runs docker-entrypoint.sh as the image does,
  * with the server start replaced by an `echo SERVER_STARTED` and a node
  * process that records its environment for {@link readServerEnvironment}, and
- * the certificate folder moved to `./cert-info`. The sibling scripts are stubs: process-environment.sh does nothing, and
- * setup-ssl.sh records the call in `ssl-called` and exits nonzero without
- * HOST, as the real script does when no certificates exist yet.
+ * the certificate folder moved to `./cert-info`. The steps it calls are stubs:
+ * process-environment.sh does nothing, and the certificate step,
+ * `./setup-certificates`, records the call in `ssl-called` and exits nonzero
+ * without HOST, as the real step does when no certificates exist yet.
  */
 export function createEntrypointWorkDir() {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-entrypoint-test-"));
@@ -90,12 +95,18 @@ export function createEntrypointWorkDir() {
       "docker-entrypoint.sh no longer assigns CERT_DIR as expected. Update the test stub.",
     );
   }
+  if (!script.includes(certificateStepCommand)) {
+    throw new Error(
+      "docker-entrypoint.sh no longer runs the certificate step as expected. Update the test stub.",
+    );
+  }
   const recordEnvironment = `const fs = require("fs"); fs.writeFileSync("${serverEnvironmentFile}", JSON.stringify(process.env)); fs.writeFileSync("${serverParentPidFile}", String(process.ppid))`;
   const scriptPath = path.join(workDir, "docker-entrypoint.sh");
   fs.writeFileSync(
     scriptPath,
     script
       .replace(certDirAssignment, "CERT_DIR=./cert-info")
+      .replace(certificateStepCommand, "./setup-certificates")
       .replace(
         serverStartLine,
         (_line, assignments: string) =>
@@ -110,7 +121,7 @@ export function createEntrypointWorkDir() {
     { mode: 0o755 },
   );
   fs.writeFileSync(
-    path.join(workDir, "setup-ssl.sh"),
+    path.join(workDir, "setup-certificates"),
     [
       "#!/bin/sh",
       "touch ./ssl-called",

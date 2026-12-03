@@ -59,8 +59,8 @@ The file exists. The error means the shell scripts were checked out with Windows
 To fix it, check the scripts out again from the root of your clone, then rebuild the image:
 
 ```bash
-git rm --cached docker-entrypoint.sh process-environment.sh setup-ssl.sh
-git checkout HEAD -- docker-entrypoint.sh process-environment.sh setup-ssl.sh
+git rm --cached docker-entrypoint.sh process-environment.sh
+git checkout HEAD -- docker-entrypoint.sh process-environment.sh
 ```
 
 A fresh clone also works.

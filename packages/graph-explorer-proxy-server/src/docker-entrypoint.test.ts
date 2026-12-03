@@ -56,10 +56,10 @@ describe("docker-entrypoint.sh", () => {
     expect(exitCode).not.toBe(0);
   });
 
-  it("set -e propagates setup-ssl.sh failure", () => {
+  it("set -e propagates a certificate step failure", () => {
     writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
     fs.writeFileSync(
-      path.join(workDir, "setup-ssl.sh"),
+      path.join(workDir, "setup-certificates"),
       "#!/bin/sh\nexit 1\n",
       { mode: 0o755 },
     );
@@ -69,7 +69,7 @@ describe("docker-entrypoint.sh", () => {
     expect(stdout).not.toContain("Starting graph explorer");
   });
 
-  it("calls setup-ssl.sh when HTTPS is true", () => {
+  it("calls the certificate step when HTTPS is true", () => {
     writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
 
     const { exitCode } = runEntrypoint(workDir, scriptPath, {
@@ -80,7 +80,7 @@ describe("docker-entrypoint.sh", () => {
     expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(true);
   });
 
-  it("skips setup-ssl.sh when HTTPS is false", () => {
+  it("skips the certificate step when HTTPS is false", () => {
     writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=false\n");
 
     const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
@@ -90,7 +90,7 @@ describe("docker-entrypoint.sh", () => {
     expect(stdout).toContain("SSL disabled");
   });
 
-  it("skips setup-ssl.sh when PROXY_SERVER_HTTPS_CONNECTION is absent", () => {
+  it("skips the certificate step when PROXY_SERVER_HTTPS_CONNECTION is absent", () => {
     writeEnv(configDir, "LOG_LEVEL=info\n");
 
     const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
@@ -104,10 +104,10 @@ describe("docker-entrypoint.sh", () => {
   // .env repeats each key. dotenv reads the last value, and NEPTUNE_NOTEBOOK
   // does too. PROXY_SERVER_HTTPS_CONNECTION deliberately doesn't: reading its
   // first match means a restart's repeated "true" fails the exact-match check
-  // below and setup-ssl.sh is skipped, so the container reuses the
+  // below and the certificate step is skipped, so the container reuses the
   // certificate from its first start instead of regenerating one.
   describe("with keys repeated by a restart", () => {
-    it("does not call setup-ssl.sh when PROXY_SERVER_HTTPS_CONNECTION is repeated", () => {
+    it("does not call the certificate step when PROXY_SERVER_HTTPS_CONNECTION is repeated", () => {
       writeEnv(
         configDir,
         "PROXY_SERVER_HTTPS_CONNECTION=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
@@ -143,9 +143,9 @@ describe("docker-entrypoint.sh", () => {
 
   describe("under the notebook preset", () => {
     // The preset serves HTTP only, so certificates would never be used. With
-    // no HOST, setup-ssl.sh would also exit before the server could name the
-    // real NEPTUNE_NOTEBOOK/HTTPS conflict.
-    it("skips setup-ssl.sh even when HTTPS is requested", () => {
+    // no HOST, the certificate step would also exit before the server could
+    // name the real NEPTUNE_NOTEBOOK/HTTPS conflict.
+    it("skips the certificate step even when HTTPS is requested", () => {
       writeEnv(
         configDir,
         "NEPTUNE_NOTEBOOK=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
@@ -177,7 +177,7 @@ describe("docker-entrypoint.sh", () => {
     });
 
     it.each(["TRUE", "True", "1", "yes", "false", ""])(
-      "still calls setup-ssl.sh when NEPTUNE_NOTEBOOK is %j",
+      "still calls the certificate step when NEPTUNE_NOTEBOOK is %j",
       value => {
         writeEnv(
           configDir,
@@ -223,7 +223,7 @@ describe("docker-entrypoint.sh", () => {
     expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
   });
 
-  it("passes HOST to setup-ssl.sh", () => {
+  it("passes HOST to the certificate step", () => {
     writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
 
     runEntrypoint(workDir, scriptPath, { HOST: "my-test-host" });
