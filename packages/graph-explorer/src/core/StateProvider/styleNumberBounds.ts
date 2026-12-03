@@ -2,9 +2,6 @@ import { z } from "zod";
 
 import type { EdgeVisualStyle, VertexVisualStyle } from "./graphStyles";
 
-/** The widest node border, in canvas units. */
-const MAX_VERTEX_BORDER_WIDTH = 6;
-
 /** Keys of T whose value is a number. */
 type NumberField<T> = {
   [K in keyof T]-?: NonNullable<T[K]> extends number ? K : never;
@@ -21,6 +18,13 @@ const OPACITY_BOUNDS: StyleNumberBounds = {
   error: "Enter an opacity from 0 to 1",
 };
 
+/** Node and label borders, in canvas units. A wider node border covers its badges. */
+const BORDER_WIDTH_BOUNDS: StyleNumberBounds = {
+  min: 0,
+  max: 6,
+  error: "Enter a width from 0 to 6",
+};
+
 /**
  * The range of each style number. The style dialogs reject a value
  * outside it, and loading clamps one into it, since older versions stored
@@ -28,21 +32,13 @@ const OPACITY_BOUNDS: StyleNumberBounds = {
  */
 const STYLE_NUMBER_BOUNDS = {
   backgroundOpacity: OPACITY_BOUNDS,
-  borderWidth: {
-    min: 0,
-    max: MAX_VERTEX_BORDER_WIDTH,
-    error: `Enter a width from 0 to ${MAX_VERTEX_BORDER_WIDTH}`,
-  },
+  borderWidth: BORDER_WIDTH_BOUNDS,
   labelBackgroundOpacity: OPACITY_BOUNDS,
-  labelBorderWidth: {
-    min: 0,
-    max: Number.POSITIVE_INFINITY,
-    error: "Enter a width of 0 or more",
-  },
+  labelBorderWidth: BORDER_WIDTH_BOUNDS,
   lineThickness: {
-    min: 1,
-    max: Number.POSITIVE_INFINITY,
-    error: "Enter a thickness of 1 or more",
+    min: 0.5,
+    max: 64,
+    error: "Enter a thickness from 0.5 to 64",
   },
 } satisfies Record<StyleNumberField, StyleNumberBounds>;
 
@@ -52,13 +48,13 @@ export function styleNumberSchema(field: StyleNumberField): z.ZodNumber {
   return z.number({ error }).min(min, error).max(max, error);
 }
 
-/** The `min` and `max` limits of the style dialog input for `field`, without a `max` when it has none. */
+/** The `min` and `max` limits of the style dialog input for `field`. */
 export function styleNumberInputBounds(field: StyleNumberField): {
   min: number;
-  max?: number;
+  max: number;
 } {
   const { min, max } = STYLE_NUMBER_BOUNDS[field];
-  return Number.isFinite(max) ? { min, max } : { min };
+  return { min, max };
 }
 
 /**

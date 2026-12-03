@@ -118,7 +118,9 @@ describe("backward compatibility: edge numbers outside their ranges in storage",
     ["labelBackgroundOpacity", 2, 1],
     ["labelBackgroundOpacity", -1, 0],
     ["labelBorderWidth", -2, 0],
-    ["lineThickness", 0, 1],
+    ["labelBorderWidth", 10, 6],
+    ["lineThickness", 0, 0.5],
+    ["lineThickness", 100, 64],
   ] as const)("clamps a stored %s of %s to %s", (field, value, expected) => {
     const styles = edgeMap([["knows", { [field]: value, lineColor: "#fff" }]]);
 

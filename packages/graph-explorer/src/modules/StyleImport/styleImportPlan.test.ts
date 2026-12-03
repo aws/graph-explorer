@@ -223,7 +223,7 @@ describe("buildStyleImportPlan", () => {
       }),
       expect.objectContaining({
         kind: "edge",
-        incoming: { type: edgeType, lineThickness: 1 },
+        incoming: { type: edgeType, lineThickness: 0.5 },
       }),
     ]);
   });
@@ -249,7 +249,7 @@ describe("backward compatibility: style file numbers outside their ranges", () =
       edges: {
         knows: {
           labelBackgroundOpacity: -1,
-          labelBorderWidth: -2,
+          labelBorderWidth: 10,
           lineThickness: 0,
         },
       },
@@ -262,8 +262,8 @@ describe("backward compatibility: style file numbers outside their ranges", () =
       {
         type: edgeType,
         labelBackgroundOpacity: 0,
-        labelBorderWidth: 0,
-        lineThickness: 1,
+        labelBorderWidth: 6,
+        lineThickness: 0.5,
       },
     ]);
   });

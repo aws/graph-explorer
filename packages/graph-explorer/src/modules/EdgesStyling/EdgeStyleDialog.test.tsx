@@ -161,7 +161,7 @@ describe("EdgeStyleDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  test("a line thickness below 1 is rejected until corrected", async () => {
+  test("a line thickness below 0.5 is rejected until corrected", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog();
 
@@ -177,7 +177,7 @@ describe("EdgeStyleDialog", () => {
       expect(thickness).toHaveAttribute("aria-invalid", "true"),
     );
     expect(thickness).toHaveAccessibleDescription(
-      "Enter a thickness of 1 or more",
+      "Enter a thickness from 0.5 to 64",
     );
     expect(writes()).toBe(0);
 
@@ -193,7 +193,7 @@ describe("EdgeStyleDialog", () => {
     });
   });
 
-  test("a label border width below 0 shows an error and Save writes nothing", async () => {
+  test("a label border width above 6 shows an error and Save writes nothing", async () => {
     const user = userEvent.setup();
     const { writes } = renderDialog();
 
@@ -202,14 +202,14 @@ describe("EdgeStyleDialog", () => {
       name: "Border Width",
     });
     await user.clear(borderWidth);
-    await user.type(borderWidth, "-1");
+    await user.type(borderWidth, "7");
     await user.click(screen.getByRole("button", { name: "Save Style" }));
 
     await waitFor(() =>
       expect(borderWidth).toHaveAttribute("aria-invalid", "true"),
     );
     expect(borderWidth).toHaveAccessibleDescription(
-      "Enter a width of 0 or more",
+      "Enter a width from 0 to 6",
     );
     expect(writes()).toBe(0);
   });

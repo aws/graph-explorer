@@ -15,16 +15,19 @@ const OUT_OF_RANGE: [StyleNumberField, number, number][] = [
   ["labelBackgroundOpacity", 2, 1],
   ["labelBackgroundOpacity", -1, 0],
   ["labelBorderWidth", -2, 0],
-  ["lineThickness", 0, 1],
-  ["lineThickness", 0.5, 1],
+  ["labelBorderWidth", 7, 6],
+  ["lineThickness", 0, 0.5],
+  ["lineThickness", 0.25, 0.5],
+  ["lineThickness", 65, 64],
 ];
 
 const IN_RANGE: [StyleNumberField, number, number][] = [
   ["backgroundOpacity", 0.4, 0.4],
   ["borderWidth", 6, 6],
   ["borderWidth", 0.5, 0.5],
-  ["labelBorderWidth", 100, 100],
-  ["lineThickness", 8, 8],
+  ["labelBorderWidth", 6, 6],
+  ["lineThickness", 0.5, 0.5],
+  ["lineThickness", 64, 64],
 ];
 
 describe("clampStyleNumbers", () => {
@@ -73,12 +76,12 @@ describe("styleNumberSchema", () => {
 });
 
 describe("styleNumberInputBounds", () => {
-  it.each<[StyleNumberField, { min: number; max?: number }]>([
+  it.each<[StyleNumberField, { min: number; max: number }]>([
     ["backgroundOpacity", { min: 0, max: 1 }],
     ["borderWidth", { min: 0, max: 6 }],
     ["labelBackgroundOpacity", { min: 0, max: 1 }],
-    ["labelBorderWidth", { min: 0 }],
-    ["lineThickness", { min: 1 }],
+    ["labelBorderWidth", { min: 0, max: 6 }],
+    ["lineThickness", { min: 0.5, max: 64 }],
   ])("gives %s the input limits %o", (field, expected) => {
     expect(styleNumberInputBounds(field)).toStrictEqual(expected);
   });
