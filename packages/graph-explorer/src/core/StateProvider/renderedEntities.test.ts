@@ -367,4 +367,45 @@ describe("useRenderedEntities", () => {
     expect(result.current.vertices).toBe(vertices);
     expect(result.current.edges).toBe(edges);
   });
+
+  it("keeps the drawn vertices and edges when a drawn type's color changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph({
+      ...createRandomEdge(source, target),
+      type: worksAt,
+    });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, { type: person, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
+  });
 });

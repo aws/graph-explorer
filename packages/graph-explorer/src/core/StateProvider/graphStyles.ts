@@ -291,6 +291,18 @@ export const edgeStyleByTypeAtom = atomFamily((type: EdgeType) =>
   atom(get => resolveEdgeStyle(type, get(storedEdgeStyleByTypeAtom(type)))),
 );
 
+/** A type's display fields, keeping identity across edits to visual fields only. */
+export const edgeTypeStyleByTypeAtom = atomFamily((type: EdgeType) =>
+  selectAtom(
+    edgeStyleByTypeAtom(type),
+    ({ displayLabel, displayNameAttribute }) => ({
+      displayLabel,
+      displayNameAttribute,
+    }),
+    isEqual,
+  ),
+);
+
 /**
  * `styles` after a dialog saves `draft` for `type`. The type's entry stores
  * each draft field that differs from the app default and keeps the fields the

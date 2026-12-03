@@ -7,12 +7,12 @@ import {
   type Edge,
   type EdgeId,
   edgeStyleAtom,
-  edgeStyleByTypeAtom,
-  type EdgeStyle,
   edgesAtom,
   edgeSelector,
   edgesSelectedIdsAtom,
   type EdgeType,
+  type EdgeTypeStyle,
+  edgeTypeStyleByTypeAtom,
   getRawId,
   getSortedDisplayAttributes,
   typeDisplayLabel,
@@ -64,14 +64,13 @@ export function useDisplayEdgeFromEdge(edge: Edge) {
 type DisplayEdgeContext = {
   textTransform: TextTransformer;
   isSparql: boolean;
-  styleOf(type: EdgeType): EdgeStyle;
+  styleOf(type: EdgeType): EdgeTypeStyle;
 };
 
 function toDisplayEdge(
   edge: Edge,
   { textTransform, isSparql, styleOf }: DisplayEdgeContext,
 ): DisplayEdge {
-  // One type config used for shape, color, icon, etc.
   const style = styleOf(edge.type);
 
   const displayTypes = typeDisplayLabel(
@@ -131,8 +130,8 @@ export const displayEdgeSelector = atomFamily((id: EdgeId) =>
     return toDisplayEdge(edge, {
       textTransform: get(textTransformSelector),
       isSparql: get(queryEngineSelector) === "sparql",
-      // Read per type, so an edge recomputes only when its own type's style changes.
-      styleOf: type => get(edgeStyleByTypeAtom(type)),
+      // Read only the display fields, so a visual-only style edit re-derives no edge.
+      styleOf: type => get(edgeTypeStyleByTypeAtom(type)),
     });
   }),
 );
