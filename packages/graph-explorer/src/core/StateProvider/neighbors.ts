@@ -4,12 +4,12 @@ import { atomFamily } from "jotai-family";
 import { useAtomCallback } from "jotai/utils";
 import { useCallback, useMemo } from "react";
 
-import type { VertexId, VertexType } from "@/core";
+import type { Vertex, VertexId, VertexType } from "@/core";
 
 import { bulkNeighborCountsQuery, neighborsCountQuery } from "@/connector";
 
 import { edgesAtom } from "./edges";
-import { nodesAtom, toNodeMap } from "./nodes";
+import { nodesAtom } from "./nodes";
 
 export type NeighborCounts = {
   all: number;
@@ -179,31 +179,40 @@ export function calculateNeighbors(
   };
 }
 
+/** Each vertex's neighbor ids across every edge on the canvas, built once per edge change. */
+const neighborIdsByVertexAtom = atom(get => {
+  const neighborIdsByVertex = new Map<VertexId, Set<VertexId>>();
+  for (const edge of get(edgesAtom).values()) {
+    addNeighborId(neighborIdsByVertex, edge.sourceId, edge.targetId);
+    addNeighborId(neighborIdsByVertex, edge.targetId, edge.sourceId);
+  }
+  return neighborIdsByVertex;
+});
+
+function addNeighborId(
+  neighborIdsByVertex: Map<VertexId, Set<VertexId>>,
+  vertexId: VertexId,
+  neighborId: VertexId,
+) {
+  const neighborIds = neighborIdsByVertex.get(vertexId);
+  if (neighborIds) {
+    neighborIds.add(neighborId);
+  } else {
+    neighborIdsByVertex.set(vertexId, new Set([neighborId]));
+  }
+}
+
 const fetchedNeighborsSelector = atomFamily((id: VertexId) =>
   atom(get => {
     const nodes = get(nodesAtom);
-    const edges = get(edgesAtom);
-
-    const neighbors = toNodeMap([]);
-
-    for (const edge of edges.values()) {
-      // This edge is not related to the given vertex id
-      if (id !== edge.sourceId && id !== edge.targetId) {
-        continue;
-      }
-
-      const neighborId = edge.sourceId === id ? edge.targetId : edge.sourceId;
+    const neighbors: Vertex[] = [];
+    for (const neighborId of get(neighborIdsByVertexAtom).get(id) ?? []) {
       const neighbor = nodes.get(neighborId);
-
-      if (!neighbor) {
-        // The neighbor is not in the graph
-        continue;
+      if (neighbor) {
+        neighbors.push(neighbor);
       }
-
-      neighbors.set(neighbor.id, neighbor);
     }
-
-    return Array.from(neighbors.values());
+    return neighbors;
   }),
 );
 
