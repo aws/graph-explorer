@@ -17,12 +17,6 @@ export type Config = {
   zoom?: number;
   autounselectify?: boolean;
   autolock?: boolean;
-  /**
-   * Nodes are locked while adding or removing nodes from the canvas.
-   * By setting disableLockOnChange to true, every time that a node is added or removed
-   * the entire layout is recomputed.
-   */
-  disableLockOnChange?: boolean;
   autoungrabify?: boolean;
   selectionType?: "additive" | "single";
   userPanningEnabled?: boolean;

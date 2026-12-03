@@ -7,8 +7,6 @@ import type { CytoscapeType } from "../Graph.model";
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
 import defaultNodeStyle from "../styles/defaultNodeStyle";
 import defaultSubwayEdgeStyles from "../styles/defaultSubwayEdgeStyles";
-import hiddenEdgeStyle from "../styles/hiddenEdgeStyle";
-import hiddenNodeStyle from "../styles/hiddenNodeStyle";
 import outOfFocusEdgeStyle from "../styles/outOfFocusEdgeStyle";
 import outOfFocusNodeStyle from "../styles/outOfFocusNodeStyle";
 import selectedEdgeStyle from "../styles/selectedEdgeStyle";
@@ -104,7 +102,6 @@ export const getStyles = ({
 
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
-  addDefault("node.hidden", toCyNodeStyle(hiddenNodeStyle));
   addDefault(
     "node.blast-radius-filter-out",
     toCyNodeStyle(outOfFocusNodeStyle),
@@ -112,7 +109,6 @@ export const getStyles = ({
   addDefault("node.connections-filter-out", toCyNodeStyle(outOfFocusNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
 
-  addDefault("edge.hidden", toCyEdgeStyle(hiddenEdgeStyle));
   if (layout.match("SUBWAY_")) {
     addDefault("edge:selected", toCyEdgeStyle(selectedSubwayEdgeStyles));
   } else {
