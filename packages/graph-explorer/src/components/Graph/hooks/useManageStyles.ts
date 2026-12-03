@@ -2,10 +2,9 @@ import type cytoscape from "cytoscape";
 
 import { useEffect } from "react";
 
-import type { EdgeType, VertexType } from "@/core";
-
 import type { CytoscapeType } from "../Graph.model";
 
+import { restyleTypes, type StaleTypes } from "../canvas/restyleTypes";
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
 import defaultNodeStyle from "../styles/defaultNodeStyle";
 import defaultSubwayEdgeStyles from "../styles/defaultSubwayEdgeStyles";
@@ -144,12 +143,6 @@ export type StyleSelector =
         | undefined;
     };
 
-/** The drawn vertex types and drawn edge types whose style values changed. */
-export type StaleTypes = {
-  vertexTypes: ReadonlySet<VertexType>;
-  edgeTypes: ReadonlySet<EdgeType>;
-};
-
 /**
  * Calls `onStale` with the types whose style values changed, whenever a value
  * the style mappers read has changed for a type in `drawnTypes()`, which walks
@@ -228,8 +221,8 @@ const useManageStyles = ({
     if (!cy || !subscribeStyles) {
       return;
     }
-    // Re-runs the mappers without rebuilding the stylesheet.
-    return subscribeStyles(() => cy.style().update(), drawnTypesOn(cy));
+    // Re-runs the stale types' mappers without rebuilding the stylesheet.
+    return subscribeStyles(stale => restyleTypes(cy, stale), drawnTypesOn(cy));
   }, [cy, subscribeStyles]);
 };
 

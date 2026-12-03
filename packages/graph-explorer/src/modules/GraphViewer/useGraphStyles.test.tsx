@@ -13,6 +13,8 @@ import {
 
 import type { GraphProps } from "@/components/Graph";
 
+import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
+import { recordRestyles } from "@/components/Graph/canvas/testing";
 import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
   createEdgeType,
@@ -522,7 +524,7 @@ describe("useGraphStyles", () => {
     ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );
@@ -532,6 +534,41 @@ describe("useGraphStyles", () => {
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
     ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
+  });
+
+  it("restyles only the elements of the type whose style changed", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    withVertexType("Company", { color: "#0000ff" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("p1", "Person"),
+      vertexElement("p2", "Person"),
+      vertexElement("c", "Company"),
+    ]);
+    resolvedStyle(cy.getElementById("p1"), ["background-color"]);
+    onTestFinished(
+      result.current.subscribeStyles(
+        stale => restyleTypes(cy, stale),
+        drawnTypesOn(cy),
+      ),
+    );
+    const restyled = recordRestyles(cy);
+
+    setVertexStyle("Person", { color: "#00ff00" });
+
+    expect({
+      restyled,
+      colors: ["p1", "p2", "c"].map(id =>
+        resolvedStyle(cy.getElementById(id), ["background-color"]),
+      ),
+    }).toStrictEqual({
+      restyled: ["p1", "p2"],
+      colors: [
+        { "background-color": "rgb(0,255,0)" },
+        { "background-color": "rgb(0,255,0)" },
+        { "background-color": "rgb(0,0,255)" },
+      ],
+    });
   });
 
   it("reports the drawn vertex type whose style changed", () => {
@@ -629,7 +666,7 @@ describe("useGraphStyles", () => {
     );
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );
@@ -658,7 +695,7 @@ describe("useGraphStyles", () => {
     ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );
@@ -809,7 +846,7 @@ describe("useGraphStyles", () => {
     resolvedStyle(cy.getElementById("company"), ["background-color"]);
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );
@@ -880,7 +917,7 @@ describe("useGraphStyles", () => {
     setVertexStyle("Person", { color: "#00ff00" });
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );

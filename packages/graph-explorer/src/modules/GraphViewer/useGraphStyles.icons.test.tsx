@@ -14,6 +14,7 @@ import {
   vi,
 } from "vite-plus/test";
 
+import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
 import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
   createVertexType,
@@ -154,7 +155,7 @@ describe("useGraphStyles icons", () => {
     ]);
     onTestFinished(
       result.current.subscribeStyles(
-        () => cy.style().update(),
+        stale => restyleTypes(cy, stale),
         drawnTypesOn(cy),
       ),
     );
