@@ -23,7 +23,7 @@ To make the refusal reachable from every route:
 - `docker-entrypoint.sh` skips `setup-ssl.sh` under the preset, so a notebook container without `HOST` reaches the parse instead of exiting in certificate generation.
 - The entrypoint starts node with the `NEPTUNE_NOTEBOOK` value from `.env`. The container's own value can differ, since `config.json` replaces it and dotenv won't override it. Passing the `.env` value means the server checks for the conflict exactly when the shell applied the preset.
 
-`NEPTUNE_NOTEBOOK` parses with an exact match on `"true"`, the same test the shell uses, and never fails the parse. Before the unified image, the standard image set it to `""`. `TRUE` or `1` mean "not the preset" in all three places.
+`NEPTUNE_NOTEBOOK` parses with an exact match on `"true"`, the same test the shell uses, and never fails the parse. Before the unified image, the standard image set it to `""`. `TRUE` or `1` mean "not the preset" in all three places. From the strict `config.json` reading (ADR `plain-json-config-with-one-type-per-setting`), `config.json` takes the flag in any letter case, so `"True"` there turns the preset on, and the startup passes it to the server as `true`. The environment keeps the exact match.
 
 ## Considered options
 
