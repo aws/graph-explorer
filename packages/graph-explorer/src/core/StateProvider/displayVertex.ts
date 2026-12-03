@@ -13,9 +13,9 @@ import {
   type Vertex,
   type VertexId,
   vertexStyleAtom,
-  vertexStyleByTypeAtom,
-  type VertexStyle,
   type VertexType,
+  type VertexTypeStyle,
+  vertexTypeStyleByTypeAtom,
   typeDisplayLabel,
 } from "@/core";
 import { type TextTransformer, textTransformSelector } from "@/hooks";
@@ -75,7 +75,7 @@ export function useSelectedDisplayVertices() {
 type DisplayVertexContext = {
   textTransform: TextTransformer;
   isSparql: boolean;
-  styleOf(type: VertexType): VertexStyle;
+  styleOf(type: VertexType): VertexTypeStyle;
 };
 
 function toDisplayVertex(
@@ -146,8 +146,8 @@ export const displayVertexSelector = atomFamily((id: VertexId) =>
     return toDisplayVertex(vertex, {
       textTransform: get(textTransformSelector),
       isSparql: get(queryEngineSelector) === "sparql",
-      // Read per type, so a vertex recomputes only when one of its own types' styles changes.
-      styleOf: type => get(vertexStyleByTypeAtom(type)),
+      // Read only the display fields, so a visual-only style edit re-derives no vertex.
+      styleOf: type => get(vertexTypeStyleByTypeAtom(type)),
     });
   }),
 );
