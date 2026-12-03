@@ -102,3 +102,43 @@ describe("backward compatibility: edge colors in storage", () => {
     );
   });
 });
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Older versions let a styling file store any label opacity, label border
+ * width, or line thickness, which the edge style dialog then rejected on Save.
+ * Each is clamped into its range at load time via a ReadTransform.
+ *
+ * DO NOT delete these tests without confirming no stored or importable edge
+ * style can carry a number outside its range.
+ */
+describe("backward compatibility: edge numbers outside their ranges in storage", () => {
+  it.each([
+    ["labelBackgroundOpacity", 2, 1],
+    ["labelBackgroundOpacity", -1, 0],
+    ["labelBorderWidth", -2, 0],
+    ["lineThickness", 0, 1],
+  ] as const)("clamps a stored %s of %s to %s", (field, value, expected) => {
+    const styles = edgeMap([["knows", { [field]: value, lineColor: "#fff" }]]);
+
+    expect(
+      transformEdgeStyles(styles).get(createEdgeType("knows")),
+    ).toStrictEqual({
+      type: createEdgeType("knows"),
+      [field]: expected,
+      lineColor: "#fff",
+    });
+  });
+
+  it("returns the same reference when every number is in range", () => {
+    const styles = edgeMap([
+      [
+        "knows",
+        { labelBackgroundOpacity: 0.7, labelBorderWidth: 0, lineThickness: 1 },
+      ],
+    ]);
+
+    expect(transformEdgeStyles(styles)).toBe(styles);
+  });
+});

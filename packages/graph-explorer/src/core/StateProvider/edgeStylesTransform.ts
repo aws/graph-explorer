@@ -4,6 +4,7 @@ import type { EdgeType } from "../entities";
 import type { EdgeStyleStorage } from "./graphStyles";
 
 import { findUnusableColors, trimColors } from "./colorFields";
+import { clampStyleNumbers } from "./styleNumberBounds";
 
 const COLOR_FIELDS = [
   "labelColor",
@@ -11,9 +12,16 @@ const COLOR_FIELDS = [
   "lineColor",
 ] as const satisfies readonly (keyof EdgeStyleStorage)[];
 
+const NUMBER_FIELDS = [
+  "labelBackgroundOpacity",
+  "labelBorderWidth",
+  "lineThickness",
+] as const satisfies readonly (keyof EdgeStyleStorage)[];
+
 /**
- * ReadTransform for edge style maps: trims padded colors and drops colors that
- * are not colors at load time. Returns the same reference when nothing needed changing.
+ * ReadTransform for edge style maps: trims padded colors, drops colors that
+ * are not colors, and clamps numbers into their style dialog ranges at load
+ * time. Returns the same reference when nothing needed changing.
  */
 export function transformEdgeStyles(
   styles: Map<EdgeType, EdgeStyleStorage>,
@@ -31,9 +39,12 @@ export function transformEdgeStyles(
       }
     }
 
-    const cleaned = omitFields(
-      trimmed,
-      unusableColors.map(c => c.field),
+    const cleaned = clampStyleNumbers(
+      omitFields(
+        trimmed,
+        unusableColors.map(c => c.field),
+      ),
+      NUMBER_FIELDS,
     );
     if (cleaned !== entry) {
       result ??= new Map(styles);

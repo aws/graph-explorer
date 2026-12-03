@@ -38,7 +38,7 @@ import {
   useVertexStyling,
   type VertexStyle,
 } from "@/core/StateProvider/graphStyles";
-import { MAX_VERTEX_BORDER_WIDTH } from "@/core/StateProvider/vertexStylesTransform";
+import { MAX_VERTEX_BORDER_WIDTH } from "@/core/StateProvider/styleNumberBounds";
 import { useTextTransform } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { colorValueSchema } from "@/utils/colorValueSchema";
