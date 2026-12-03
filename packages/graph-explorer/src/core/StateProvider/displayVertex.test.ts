@@ -29,7 +29,12 @@ import {
   userVertexStylesAtom,
   type Vertex,
 } from "@/core";
-import { formatDate, LABELS } from "@/utils";
+import {
+  formatDate,
+  LABELS,
+  RESERVED_ID_PROPERTY,
+  RESERVED_TYPES_PROPERTY,
+} from "@/utils";
 import {
   createRandomSavedConnection,
   createRandomSchema,
@@ -405,5 +410,128 @@ describe("useDisplayVerticesInCanvas", () => {
     });
 
     expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("keeps every display object when a type's color changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const mapBefore = result.current;
+    const before = result.current.get(vertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          color: "#0000ff",
+          type: person,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(mapBefore);
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("re-derives only the edited type's vertices when a display field changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const personVertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const companyVertex = createVertex({
+      id: createRandomVertexId(),
+      types: [company],
+    });
+    dbState.addVertexToGraph(personVertex);
+    dbState.addVertexToGraph(companyVertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const companyBefore = result.current.get(companyVertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          displayNameAttribute: RESERVED_TYPES_PROPERTY,
+          type: person,
+        }),
+      );
+    });
+
+    const personAfter = result.current.get(personVertex.id);
+    expect(personAfter?.displayName).toBe(personAfter?.displayTypes);
+    expect(result.current.get(companyVertex.id)).toBe(companyBefore);
+  });
+
+  it("re-derives a vertex when any of its types' display label changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person, company],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, {
+          ...prev.get(company),
+          displayLabel: "Firm",
+          type: company,
+        }),
+      );
+    });
+
+    expect(result.current.get(vertex.id)?.displayTypes).toBe("Person, Firm");
+  });
+
+  it("re-derives a vertex when its type's description attribute changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          longDisplayNameAttribute: RESERVED_ID_PROPERTY,
+          type: person,
+        }),
+      );
+    });
+
+    const after = result.current.get(vertex.id);
+    expect(after?.displayDescription).toBe(after?.displayId);
+    expect(after?.displayDescription).not.toBe(after?.displayTypes);
   });
 });

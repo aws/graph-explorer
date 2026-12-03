@@ -2,6 +2,8 @@ import type { Simplify } from "type-fest";
 
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import { atomFamily } from "jotai-family";
+import { selectAtom } from "jotai/utils";
+import { isEqual } from "lodash";
 import { useDeferredValue } from "react";
 
 import {
@@ -271,9 +273,34 @@ export const vertexStyleByTypeAtom = atomFamily((type: VertexType) =>
   atom(get => resolveVertexStyle(type, get(storedVertexStyleByTypeAtom(type)))),
 );
 
+/** A type's display fields, keeping identity across edits to visual fields only. */
+export const vertexTypeStyleByTypeAtom = atomFamily((type: VertexType) =>
+  selectAtom(
+    vertexStyleByTypeAtom(type),
+    ({ displayLabel, displayNameAttribute, longDisplayNameAttribute }) => ({
+      displayLabel,
+      displayNameAttribute,
+      longDisplayNameAttribute,
+    }),
+    isEqual,
+  ),
+);
+
 /** Returns the resolved style for the specified edge type. Keeps its identity while the type's stored entry is unchanged. */
 export const edgeStyleByTypeAtom = atomFamily((type: EdgeType) =>
   atom(get => resolveEdgeStyle(type, get(storedEdgeStyleByTypeAtom(type)))),
+);
+
+/** A type's display fields, keeping identity across edits to visual fields only. */
+export const edgeTypeStyleByTypeAtom = atomFamily((type: EdgeType) =>
+  selectAtom(
+    edgeStyleByTypeAtom(type),
+    ({ displayLabel, displayNameAttribute }) => ({
+      displayLabel,
+      displayNameAttribute,
+    }),
+    isEqual,
+  ),
 );
 
 /**

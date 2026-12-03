@@ -20,8 +20,9 @@ import {
   getRawId,
   schemaAtom,
   type SchemaStorageModel,
+  userEdgeStylesAtom,
 } from "@/core";
-import { formatDate } from "@/utils";
+import { formatDate, RESERVED_ID_PROPERTY } from "@/utils";
 import {
   createRandomEdge,
   createRandomEdgeStyleStorage,
@@ -340,5 +341,112 @@ describe("useDisplayEdgesInCanvas", () => {
     expect(Array.from(displayEdgeSelector.getParams()).length).toBe(
       entriesBefore,
     );
+  });
+
+  it("keeps an edge's display object when another type's style changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const owns = createEdgeType("OWNS");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(edge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(owns, {
+          ...prev.get(owns),
+          lineColor: "#0000ff",
+          type: owns,
+        }),
+      );
+    });
+
+    expect(result.current.get(edge.id)).toBe(before);
+  });
+
+  it("keeps every display object when a type's line color changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const mapBefore = result.current;
+    const before = result.current.get(edge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          lineColor: "#0000ff",
+          type: worksAt,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(mapBefore);
+    expect(result.current.get(edge.id)).toBe(before);
+  });
+
+  it("re-derives only the edited type's edges when a display field changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const owns = createEdgeType("OWNS");
+    const worksAtEdge = { ...createRandomEdge(), type: worksAt };
+    const ownsEdge = { ...createRandomEdge(), type: owns };
+    dbState.addEdgeToGraph(worksAtEdge);
+    dbState.addEdgeToGraph(ownsEdge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const ownsBefore = result.current.get(ownsEdge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          displayNameAttribute: RESERVED_ID_PROPERTY,
+          type: worksAt,
+        }),
+      );
+    });
+
+    const worksAtAfter = result.current.get(worksAtEdge.id);
+    expect(worksAtAfter?.displayName).toBe(worksAtAfter?.displayId);
+    expect(result.current.get(ownsEdge.id)).toBe(ownsBefore);
+  });
+
+  it("re-derives an edge when its type's display label changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          displayLabel: "Employment",
+          type: worksAt,
+        }),
+      );
+    });
+
+    expect(result.current.get(edge.id)?.displayTypes).toBe("Employment");
   });
 });
