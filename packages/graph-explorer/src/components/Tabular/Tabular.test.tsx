@@ -47,6 +47,16 @@ describe("Tabular", () => {
     expect(screen.getByTestId("sorts")).toHaveTextContent('[{"id":"name"}]');
   });
 
+  test("renders the rows in their new order after a sort", () => {
+    render(<Parent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "sort" }));
+
+    expect(
+      screen.getAllByRole("cell").map(cell => cell.textContent),
+    ).toStrictEqual(["a", "b"]);
+  });
+
   test("gives the parent a new handle when the data changes", () => {
     const { rerender } = render(<Parent />);
 

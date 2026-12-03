@@ -19,6 +19,8 @@ import type {
   UseTableInstanceProps,
 } from "react-table";
 
+import { useMemo } from "react";
+
 import type { TabularProps } from "../Tabular";
 import type { ColumnDefinition } from "../useTabular";
 
@@ -144,17 +146,66 @@ export type TabularInstance<T extends object> = {
   initialHiddenColumns: Array<IdType<T>>;
 };
 
+type TabularInstanceProps<T extends object> = Pick<
+  TabularProps<T>,
+  | "data"
+  | "columns"
+  | "disablePagination"
+  | "paginationOptions"
+  | "initialColumnOrder"
+  | "initialHiddenColumns"
+>;
+
+/**
+ * Returns a handle that keeps its identity until the table state, data,
+ * columns or the props it reads change.
+ */
+export function useTabularInstance<T extends object>(
+  tableInstance: TableInstance<T>,
+  {
+    data,
+    columns,
+    disablePagination,
+    paginationOptions,
+    initialColumnOrder,
+    initialHiddenColumns,
+  }: TabularInstanceProps<T>,
+): TabularInstance<T> {
+  // React Compiler would key the memo on the react-table instance, which
+  // never changes identity, so the handle would go stale.
+  "use no memo";
+
+  // react-table mutates one instance in place and rebuilds some derived rows on
+  // every render, so key on the inputs every exposed value derives from.
+  return useMemo(
+    () =>
+      tableInstanceToTabularInstance(tableInstance, {
+        data,
+        columns,
+        disablePagination,
+        paginationOptions,
+        initialColumnOrder,
+        initialHiddenColumns,
+      }),
+    // oxlint-disable-next-line react/exhaustive-deps
+    [
+      tableInstance,
+      tableInstance.state,
+      tableInstance.data,
+      tableInstance.columns,
+      data,
+      columns,
+      disablePagination,
+      paginationOptions,
+      initialColumnOrder,
+      initialHiddenColumns,
+    ],
+  );
+}
+
 const tableInstanceToTabularInstance = <T extends object>(
   tableInstance: TableInstance<T>,
-  tableProps: Pick<
-    TabularProps<T>,
-    | "data"
-    | "columns"
-    | "disablePagination"
-    | "paginationOptions"
-    | "initialColumnOrder"
-    | "initialHiddenColumns"
-  >,
+  tableProps: TabularInstanceProps<T>,
 ): TabularInstance<T> => {
   return {
     data: tableProps.data,
