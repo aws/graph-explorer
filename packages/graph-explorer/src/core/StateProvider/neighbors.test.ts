@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { NeighborCount } from "@/connector";
@@ -15,6 +15,8 @@ import {
   renderHookWithState,
 } from "@/utils/testing";
 
+import { getAppStore } from "./appStore";
+import { edgesAtom, toEdgeMap } from "./edges";
 import {
   calculateNeighbors,
   useAllNeighbors,
@@ -443,6 +445,51 @@ describe("useAllNeighbors", () => {
       });
     });
   });
+
+  it("updates the fetched count when an edge joins the canvas", async () => {
+    const dbState = new DbState();
+    const country = createVertexType("Country");
+    const vertex = createTestableVertex();
+    const neighbor1 = createTestableVertex().with({ types: [country] });
+    const neighbor2 = createTestableVertex().with({ types: [country] });
+    const edge1 = createTestableEdge().withSource(vertex).withTarget(neighbor1);
+    const edge2 = createTestableEdge().withSource(vertex).withTarget(neighbor2);
+    dbState.addTestableEdgeToGraph(edge1);
+    dbState.addTestableVertexToGraph(neighbor2);
+    vi.mocked(dbState.explorer.neighborCounts).mockResolvedValue({
+      counts: [
+        {
+          vertexId: vertex.id,
+          totalCount: 2,
+          counts: new Map([[country, 2]]),
+        },
+      ],
+    });
+
+    const { result } = renderHookWithState(() => useAllNeighbors(), dbState);
+
+    await waitFor(() => {
+      expect(result.current.get(vertex.id)).toEqual({
+        all: 2,
+        fetched: 1,
+        unfetched: 1,
+        byType: new Map([[country, { all: 2, fetched: 1, unfetched: 1 }]]),
+      });
+    });
+
+    act(() => {
+      getAppStore().set(edgesAtom, toEdgeMap([edge1.asEdge(), edge2.asEdge()]));
+    });
+
+    await waitFor(() => {
+      expect(result.current.get(vertex.id)).toEqual({
+        all: 2,
+        fetched: 2,
+        unfetched: 0,
+        byType: new Map([[country, { all: 2, fetched: 2, unfetched: 0 }]]),
+      });
+    });
+  });
 });
 
 describe("useFetchedNeighborsCallback", () => {
@@ -593,5 +640,110 @@ describe("useFetchedNeighborsCallback", () => {
 
     const neighbors = result.current(orphan.id);
     expect(neighbors).toEqual(new Set());
+  });
+
+  it("includes the vertex itself when it has a self-loop", () => {
+    const dbState = new DbState();
+    const vertex = createTestableVertex();
+    dbState.addTestableEdgeToGraph(
+      createTestableEdge().withSource(vertex).withTarget(vertex),
+    );
+
+    const { result } = renderHookWithState(
+      () => useFetchedNeighborsCallback(),
+      dbState,
+    );
+
+    expect(result.current(vertex.id)).toStrictEqual(new Set([vertex.id]));
+  });
+
+  it("returns each neighbor once across parallel edges", () => {
+    const dbState = new DbState();
+    const source = createTestableVertex();
+    const target = createTestableVertex();
+    dbState.addTestableEdgeToGraph(
+      createTestableEdge().withSource(source).withTarget(target),
+    );
+    dbState.addTestableEdgeToGraph(
+      createTestableEdge().withSource(source).withTarget(target),
+    );
+
+    const { result } = renderHookWithState(
+      () => useFetchedNeighborsCallback(),
+      dbState,
+    );
+
+    expect(result.current(source.id)).toStrictEqual(new Set([target.id]));
+    expect(result.current(target.id)).toStrictEqual(new Set([source.id]));
+  });
+
+  it("adds the neighbor of an edge added after render", () => {
+    const dbState = new DbState();
+    const source = createTestableVertex();
+    const target = createTestableVertex();
+    const edge = createTestableEdge().withSource(source).withTarget(target);
+    dbState.addTestableVertexToGraph(source);
+    dbState.addTestableVertexToGraph(target);
+
+    const { result } = renderHookWithState(
+      () => useFetchedNeighborsCallback(),
+      dbState,
+    );
+    expect(result.current(source.id)).toStrictEqual(new Set());
+
+    act(() => {
+      getAppStore().set(edgesAtom, toEdgeMap([edge.asEdge()]));
+    });
+
+    expect(result.current(source.id)).toStrictEqual(new Set([target.id]));
+  });
+
+  it("drops the neighbor of an edge removed after render", () => {
+    const dbState = new DbState();
+    const center = createTestableVertex();
+    const neighbor1 = createTestableVertex();
+    const neighbor2 = createTestableVertex();
+    const edge1 = createTestableEdge().withSource(center).withTarget(neighbor1);
+    const edge2 = createTestableEdge().withSource(center).withTarget(neighbor2);
+    dbState.addTestableEdgeToGraph(edge1);
+    dbState.addTestableEdgeToGraph(edge2);
+
+    const { result } = renderHookWithState(
+      () => useFetchedNeighborsCallback(),
+      dbState,
+    );
+
+    act(() => {
+      getAppStore().set(edgesAtom, toEdgeMap([edge2.asEdge()]));
+    });
+
+    expect(result.current(center.id)).toStrictEqual(new Set([neighbor2.id]));
+    expect(result.current(neighbor1.id)).toStrictEqual(new Set());
+  });
+
+  it("follows an edge whose endpoints change after render", () => {
+    const dbState = new DbState();
+    const vertex1 = createTestableVertex();
+    const vertex2 = createTestableVertex();
+    const vertex3 = createTestableVertex();
+    const edge = createTestableEdge().withSource(vertex1).withTarget(vertex2);
+    dbState.addTestableEdgeToGraph(edge);
+    dbState.addTestableVertexToGraph(vertex3);
+
+    const { result } = renderHookWithState(
+      () => useFetchedNeighborsCallback(),
+      dbState,
+    );
+
+    act(() => {
+      getAppStore().set(
+        edgesAtom,
+        toEdgeMap([edge.withTarget(vertex3).asEdge()]),
+      );
+    });
+
+    expect(result.current(vertex1.id)).toStrictEqual(new Set([vertex3.id]));
+    expect(result.current(vertex2.id)).toStrictEqual(new Set());
+    expect(result.current(vertex3.id)).toStrictEqual(new Set([vertex1.id]));
   });
 });
