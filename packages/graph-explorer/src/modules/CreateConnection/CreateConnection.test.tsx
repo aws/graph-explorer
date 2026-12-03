@@ -674,6 +674,20 @@ describe("CreateConnection", () => {
     ).toBeInTheDocument();
   });
 
+  test("caps the fetch timeout field's spin buttons at 24 hours", async () => {
+    const user = userEvent.setup();
+    renderCreateConnection(<CreateConnection onClose={vi.fn()} />);
+
+    await openAdvancedOptions(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: /Set a fetch timeout/ }),
+    );
+
+    expect(
+      screen.getByRole("spinbutton", { name: "Fetch Timeout (ms)" }),
+    ).toHaveAttribute("max", "86400000");
+  });
+
   test("refuses to save a neighbor expansion limit of 0", async () => {
     const user = userEvent.setup();
     const store = renderCreateConnection(

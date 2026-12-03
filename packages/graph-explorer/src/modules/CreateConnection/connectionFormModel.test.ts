@@ -429,6 +429,58 @@ describe("validateConnectionForm", () => {
     );
   });
 
+  describe("the fetch timeout's 24-hour cap", () => {
+    test("accepts 86400000, 24 hours", () => {
+      const form = createValidForm({
+        fetchTimeoutEnabled: true,
+        fetchTimeoutMs: 86_400_000,
+      });
+
+      expect(validateConnectionForm(form)).toStrictEqual({
+        valid: true,
+        values: form,
+      });
+    });
+
+    test("refuses 86400001", () => {
+      const validation = validateConnectionForm(
+        createValidForm({
+          fetchTimeoutEnabled: true,
+          fetchTimeoutMs: 86_400_001,
+        }),
+      );
+
+      expect(validation).toStrictEqual({
+        valid: false,
+        errors: { fetchTimeoutMs: "Enter 86400000 (24 hours) or less" },
+      });
+    });
+
+    test("ignores a value above it when the override is disabled", () => {
+      const form = createValidForm({
+        fetchTimeoutEnabled: false,
+        fetchTimeoutMs: 86_400_001,
+      });
+
+      expect(validateConnectionForm(form)).toStrictEqual({
+        valid: true,
+        values: form,
+      });
+    });
+
+    test("leaves the node expansion limit uncapped", () => {
+      const form = createValidForm({
+        nodeExpansionLimitEnabled: true,
+        nodeExpansionLimit: 86_400_001,
+      });
+
+      expect(validateConnectionForm(form)).toStrictEqual({
+        valid: true,
+        values: form,
+      });
+    });
+  });
+
   test("reports every invalid field at once", () => {
     const validation = validateConnectionForm(
       createValidForm({
