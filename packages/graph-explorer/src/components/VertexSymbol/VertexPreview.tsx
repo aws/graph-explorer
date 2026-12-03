@@ -40,10 +40,12 @@ export function VertexPreview({
         <LabelPreview
           labelStyle={appDefaultNodeLabelStyle}
           scale={PREVIEW_SCALE}
-          className="-mt-3 flex flex-col"
+          className="-mt-3"
         >
-          <span className="truncate text-[0.7em] font-bold">{type}</span>
-          <span className="truncate">{name}</span>
+          <span className="flex flex-col">
+            <span className="truncate text-[0.7em] font-bold">{type}</span>
+            <span className="truncate">{name}</span>
+          </span>
         </LabelPreview>
       </div>
     </div>
