@@ -1,0 +1,67 @@
+// @vitest-environment happy-dom
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, test } from "vite-plus/test";
+
+import type { TabularInstance } from "./helpers/tableInstanceToTabularInstance";
+
+import Tabular from "./Tabular";
+
+type Row = { name: string };
+
+const COLUMNS = [{ id: "name", accessor: "name" as const, label: "Name" }];
+const TWO_ROWS: Row[] = [{ name: "b" }, { name: "a" }];
+const THREE_ROWS: Row[] = [...TWO_ROWS, { name: "c" }];
+
+/** Stores the table handle in state, as callers that render external controls do. */
+function Parent({ data = TWO_ROWS }: { data?: Row[] }) {
+  // Uncompiled, so every render hands Tabular new props, as a parent passing a fresh closure does.
+  "use no memo";
+
+  const [instance, setInstance] = useState<TabularInstance<Row> | null>(null);
+
+  return (
+    <>
+      <div data-testid="sorts">{JSON.stringify(instance?.sorts ?? null)}</div>
+      <div data-testid="row-count">{instance?.rows.length}</div>
+      <button onClick={() => instance?.setSort([{ id: "name" }])}>sort</button>
+      <Tabular ref={setInstance} data={data} columns={COLUMNS}>
+        <span>rows</span>
+      </Tabular>
+    </>
+  );
+}
+
+describe("Tabular", () => {
+  test("renders a parent that stores its handle in state", () => {
+    render(<Parent />);
+
+    expect(screen.getByTestId("sorts")).toHaveTextContent("[]");
+  });
+
+  test("gives the parent a new handle when the table state changes", () => {
+    render(<Parent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "sort" }));
+
+    expect(screen.getByTestId("sorts")).toHaveTextContent('[{"id":"name"}]');
+  });
+
+  test("renders the rows in their new order after a sort", () => {
+    render(<Parent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "sort" }));
+
+    expect(
+      screen.getAllByRole("cell").map(cell => cell.textContent),
+    ).toStrictEqual(["a", "b"]);
+  });
+
+  test("gives the parent a new handle when the data changes", () => {
+    const { rerender } = render(<Parent />);
+
+    rerender(<Parent data={THREE_ROWS} />);
+
+    expect(screen.getByTestId("row-count")).toHaveTextContent("3");
+  });
+});

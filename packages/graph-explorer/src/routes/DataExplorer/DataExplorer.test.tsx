@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { TooltipProvider } from "@/components";
 import { createVertexType, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
+import { NetworkError } from "@/utils";
 import {
   createTestableVertex,
   DbState,
@@ -207,6 +208,22 @@ describe("DataExplorer", () => {
     expect(
       screen.getByText("Display Description").closest("button"),
     ).toHaveTextContent("Node Label");
+  });
+
+  test("shows the query error when the search fails", async () => {
+    const state = new DbState();
+    vi.mocked(state.explorer.keywordSearch).mockRejectedValue(
+      new NetworkError("Database unreachable", 403, null),
+    );
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({ types: ["Airport"] }),
+    );
+
+    renderDataExplorer("/data-explorer/Airport", state);
+
+    expect(
+      await screen.findByRole("button", { name: "Retry" }),
+    ).toBeInTheDocument();
   });
 
   describe("paging from the URL", () => {
