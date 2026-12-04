@@ -75,7 +75,9 @@ describe("schemaSyncQuery", () => {
   });
 
   it("should set lastUpdate to current time", async () => {
-    vi.useFakeTimers();
+    // Only the clock: faking every timer would strand the storage writes
+    // `beforeEach` started.
+    vi.useFakeTimers({ toFake: ["Date"] });
     const fakeNow = new Date("2025-06-15T12:00:00Z");
     vi.setSystemTime(fakeNow);
 
