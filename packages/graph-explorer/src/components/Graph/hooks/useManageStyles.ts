@@ -18,13 +18,15 @@ import toCyNodeStyle from "../styles/toCyNodeStyle";
 
 export const getStyles = ({
   styles,
-  layout,
+  isSubwayLayout,
   badgesEnabled,
   defaultNodeLabelAttribute,
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy" | "subscribeStyles">) => {
+}: Omit<UseManageStylesProps, "cy" | "subscribeStyles" | "layout"> & {
+  isSubwayLayout: boolean;
+}) => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
 
   if (!hideDefaultNodeLabels) {
@@ -78,7 +80,7 @@ export const getStyles = ({
 
   // Base styles
   addDefault("node", toCyNodeStyle(defaultNodeStyle));
-  if (layout.match("SUBWAY_")) {
+  if (isSubwayLayout) {
     addDefault("edge", toCyEdgeStyle(defaultSubwayEdgeStyles));
   } else {
     addDefault("edge", toCyEdgeStyle(defaultEdgeStyle));
@@ -110,7 +112,7 @@ export const getStyles = ({
   addDefault("node.connections-filter-out", toCyNodeStyle(outOfFocusNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
 
-  if (layout.match("SUBWAY_")) {
+  if (isSubwayLayout) {
     addDefault("edge:selected", toCyEdgeStyle(selectedSubwayEdgeStyles));
   } else {
     addDefault("edge:selected", toCyEdgeStyle(selectedEdgeStyle));
@@ -193,11 +195,13 @@ const useManageStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
 }: UseManageStylesProps) => {
+  // The stylesheet only reads whether the layout is Subway, so other layout switches keep it.
+  const isSubwayLayout = layout.includes("SUBWAY_");
   useEffect(() => {
     if (cy) {
       const newStyles = getStyles({
         styles,
-        layout,
+        isSubwayLayout,
         badgesEnabled,
         defaultNodeLabelAttribute,
         hideDefaultEdgeLabels,
@@ -209,7 +213,7 @@ const useManageStyles = ({
   }, [
     cy,
     styles,
-    layout,
+    isSubwayLayout,
     hideDefaultEdgeLabels,
     hideDefaultNodeLabels,
     badgesEnabled,

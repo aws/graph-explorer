@@ -101,6 +101,34 @@ describe("useManageStyles", () => {
     expect(restyled.toSorted()).toStrictEqual(["e", "v", "w"]);
   });
 
+  it("keeps the stylesheet when switching between non-Subway layouts", () => {
+    const cy = createTypedGraph();
+    const styles = {};
+    const { rerender } = renderHook(
+      ({ layout }) => useManageStyles({ cy, styles, layout }),
+      { initialProps: { layout: "F_COSE" } },
+    );
+    const restyled = recordRestyles(cy);
+
+    rerender({ layout: "CONCENTRIC" });
+
+    expect(restyled).toStrictEqual([]);
+  });
+
+  it("rebuilds the stylesheet once when switching to a Subway layout", () => {
+    const cy = createTypedGraph();
+    const styles = {};
+    const { rerender } = renderHook(
+      ({ layout }) => useManageStyles({ cy, styles, layout }),
+      { initialProps: { layout: "F_COSE" } },
+    );
+    const restyled = recordRestyles(cy);
+
+    rerender({ layout: "SUBWAY_LR" });
+
+    expect(restyled.toSorted()).toStrictEqual(["e", "v", "w"]);
+  });
+
   it("unsubscribes when unmounted", () => {
     const cy = createGraph();
     const unsubscribe = vi.fn();
