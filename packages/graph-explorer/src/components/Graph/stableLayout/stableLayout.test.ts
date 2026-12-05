@@ -9,9 +9,11 @@ import type { ExpandBehavior } from "../Graph.model";
 import type { Point, PositionMap } from "./geometry";
 
 import { REVEAL_PADDING } from "../expand/camera";
+import { availableLayoutsConfig } from "../helpers/layoutConfig";
 import { finishGlide } from "./motion";
 import {
   placeAfterChange,
+  relayoutAligned,
   rememberDraggedPositions,
   rememberPositionsAfterLayout,
   settleMotion,
@@ -549,5 +551,103 @@ describe("settleMotion", () => {
     vi.advanceTimersByTime(1000);
 
     expect(Object.fromEntries(snapshot(cy))).toStrictEqual(laidOut);
+  });
+});
+
+/** A hub at (2000, 2000) with six leaves around it at uneven angles. */
+function starDrawing() {
+  const leaves = [0.3, 1.1, 2.2, 3.0, 4.4, 5.5].map((angle, i) => ({
+    id: `leaf-${i}`,
+    at: {
+      x: 2000 + 150 * Math.cos(angle),
+      y: 2000 + 150 * Math.sin(angle),
+    },
+  }));
+  return canvas(
+    [{ id: "hub", at: { x: 2000, y: 2000 } }, ...leaves],
+    leaves.map(({ id }) => ["hub", id]),
+  );
+}
+
+function summedDistance(a: PositionMap, b: PositionMap) {
+  let sum = 0;
+  for (const [id, p] of a) {
+    const q = b.get(id);
+    sum += q ? Math.hypot(p.x - q.x, p.y - q.y) : Infinity;
+  }
+  return sum;
+}
+
+describe("relayoutAligned", () => {
+  test("turns and mirrors the full layout onto the drawing on screen without moving the camera", () => {
+    const raw = starDrawing();
+    const rawOptions = {
+      ...availableLayoutsConfig.CONCENTRIC,
+      animate: false,
+      fit: false,
+    };
+    raw.layout(rawOptions).run();
+    // The drawing on screen is the full layout mirrored, turned a quarter and moved.
+    const start: PositionMap = new Map(
+      raw.nodes().map(n => {
+        const p = n.position();
+        return [n.id(), { x: p.y + 700, y: p.x - 250 }];
+      }),
+    );
+    const cy = starDrawing();
+    for (const [id, p] of start) {
+      cy.getElementById(id).position(p);
+    }
+
+    relayoutAligned({
+      cy,
+      layout: "CONCENTRIC",
+      additionalLayoutsConfig: {},
+      positions: new Map(),
+    });
+
+    expect(summedDistance(snapshot(cy), start)).toBeLessThan(1e-6);
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual({
+      zoom: 1,
+      pan: { x: 0, y: 0 },
+    });
+  });
+
+  test("only moves a hierarchical layout onto the drawing's centroid, keeping its ranks level, and remembers the result", () => {
+    const cy = canvas(
+      [
+        { id: "root", at: { x: 500, y: -300 } },
+        { id: "a", at: { x: 420, y: -100 } },
+        { id: "b", at: { x: 640, y: -120 } },
+        { id: "c", at: { x: 380, y: 90 } },
+      ],
+      [
+        ["root", "a"],
+        ["root", "b"],
+        ["a", "c"],
+      ],
+    );
+    const centroidOf = (positions: PositionMap) => {
+      const points = [...positions.values()];
+      return {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+      };
+    };
+    const startCentroid = centroidOf(snapshot(cy));
+    const positions: PositionMap = new Map();
+
+    relayoutAligned({
+      cy,
+      layout: "DAGRE_TB",
+      additionalLayoutsConfig: {},
+      positions,
+    });
+
+    const endCentroid = centroidOf(snapshot(cy));
+    expect(endCentroid.x).toBeCloseTo(startCentroid.x, 6);
+    expect(endCentroid.y).toBeCloseTo(startCentroid.y, 6);
+    expect(positionOf(cy, "a").y).toBe(positionOf(cy, "b").y);
+    expect(positions).toStrictEqual(snapshot(cy));
   });
 });

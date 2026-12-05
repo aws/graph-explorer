@@ -7,7 +7,10 @@ import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 import { REVEAL_PADDING } from "../expand/camera";
 import { readGraphChange } from "../expand/graphChange";
 import { highlight } from "../expand/highlight";
+import { createLayout, type LayoutsConfig } from "../helpers/layout";
 import {
+  alignRigid,
+  alignTranslate,
   distance,
   type ExtentMap,
   median,
@@ -19,6 +22,9 @@ import { GAP, rankPlacement, roomPlacement } from "./placement";
 import { flowOf } from "./ranks";
 
 const FALLBACK_EDGE_LENGTH = 100;
+
+/** The relayout still running on each canvas, so the next change can stop it. */
+const runningLayouts = new WeakMap<CytoscapeType, cytoscape.Layouts>();
 
 /**
  * Places the nodes a graph change added without running the Layout. Returns false when no node on the canvas or in
@@ -119,6 +125,55 @@ export function placeAfterChange({
   return true;
 }
 
+/** Runs the full Layout, then moves its result onto the drawing on screen and glides the nodes there. */
+export function relayoutAligned({
+  cy,
+  layout,
+  additionalLayoutsConfig,
+  positions,
+}: {
+  cy: CytoscapeType;
+  layout: LayoutName;
+  additionalLayoutsConfig: LayoutsConfig;
+  positions: PositionMap;
+}) {
+  settleMotion(cy);
+  if (cy.nodes().empty()) {
+    return;
+  }
+  const before = snapshot(cy);
+  const ids = [...before.keys()];
+  const run = createLayout(cy, layout, additionalLayoutsConfig, {
+    animate: false,
+    fit: false,
+  });
+  runningLayouts.set(cy, run);
+  // Runs in the layout's own task, so the page never paints the unaligned result.
+  run.one("layoutstop", () => {
+    if (runningLayouts.get(cy) !== run) {
+      return;
+    }
+    runningLayouts.delete(cy);
+    const after = snapshot(cy);
+    if (flowOf(layout)) {
+      alignTranslate(after, before, ids);
+    } else {
+      alignRigid(after, before, ids);
+    }
+    separate(after, nodeExtents(cy), new Set(ids), GAP);
+    moveNodesAndCamera(cy, {
+      start: before,
+      after,
+      revealIds: [],
+      highlightIds: [],
+    });
+    for (const [id, p] of after) {
+      positions.set(id, p);
+    }
+  });
+  run.run();
+}
+
 /** Writes every node's position into `positions` when `layout` stops. */
 export function rememberPositionsAfterLayout(
   cy: CytoscapeType,
@@ -155,6 +210,17 @@ export function settleMotion(cy: CytoscapeType) {
   finishGlide(cy);
   cy.nodes().stop(true, true);
   cy.stop(true, true);
+  const running = runningLayouts.get(cy);
+  runningLayouts.delete(cy);
+  running?.stop();
+}
+
+function snapshot(cy: CytoscapeType): PositionMap {
+  const positions: PositionMap = new Map();
+  cy.nodes().forEach(node => {
+    positions.set(node.id(), { ...node.position() });
+  });
+  return positions;
 }
 
 /** Each node's half width and height, label included, so a label counts as part of the node. */
