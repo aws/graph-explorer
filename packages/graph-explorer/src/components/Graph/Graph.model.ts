@@ -10,6 +10,14 @@ export type CytoscapeCanvas = {
 
 export type CytoscapeType = cytoscape.Core & Partial<CytoscapeCanvas>;
 
+/** How Graph View shows what an expand added. A Graph without it keeps the plain layout run. */
+export type ExpandBehavior = {
+  /** Every node this canvas has shown, so a node a filter hid is not taken for a new one when it comes back. The caller owns its lifetime. */
+  knownNodeIds: Set<string>;
+  /** Whether an expand rings the nodes it adds and the nodes already on the canvas that gained an edge. */
+  highlight: boolean;
+};
+
 export type Config = {
   minZoom?: number;
   maxZoom?: number;
