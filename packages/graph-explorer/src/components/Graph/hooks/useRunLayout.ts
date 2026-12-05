@@ -1,5 +1,3 @@
-import type cytoscape from "cytoscape";
-
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { LayoutName } from "@/core/graphLayout";
@@ -8,15 +6,13 @@ import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 
 import { readGraphChange } from "../expand/graphChange";
 import { highlight } from "../expand/highlight";
-import { runLayout } from "../helpers/layout";
+import { createLayout, type LayoutsConfig } from "../helpers/layout";
 
 interface UseUpdateLayout {
   cy?: CytoscapeType;
   layout?: LayoutName;
-  useAnimation?: boolean;
-  additionalLayoutsConfig?: {
-    [layoutName: string]: Partial<cytoscape.LayoutOptions>;
-  };
+  useAnimation: boolean;
+  additionalLayoutsConfig: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => void;
   graphStructureVersion: number;
   mounted: boolean;
@@ -93,7 +89,10 @@ function useUpdateLayout({
     }
 
     // Perform the layout for any new nodes
-    runLayout(cy, layout, additionalLayoutsConfig, useAnimation);
+    createLayout(cy, layout, additionalLayoutsConfig, {
+      animate: useAnimation,
+      fit: true,
+    }).run();
     onLayoutUpdated?.(cy, layout);
 
     if (shouldLock) {

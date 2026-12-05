@@ -41,7 +41,10 @@ export const concentricLayout = {
   },
   ready: undefined, // callback on layoutready
   stop: undefined, // callback on layoutstop
-  transform: function (_node: cytoscape.NodeSingular, position: unknown) {
+  transform: function (
+    _node: cytoscape.NodeSingular,
+    position: cytoscape.Position,
+  ) {
     return position;
   }, // transform a given node position. Useful for changing flow direction in discrete layouts
 };
@@ -80,7 +83,10 @@ export const dagreLayoutTopToBottom = {
   animationDuration: 500, // duration of animation in ms if enabled
   animationEasing: undefined, // easing of animation if enabled
   boundingBox: undefined, // constrain layout bounds; { x1, y1, x2, y2 } or { x1, y1, w, h }
-  transform: function (_node: cytoscape.NodeSingular, position: unknown) {
+  transform: function (
+    _node: cytoscape.NodeSingular,
+    position: cytoscape.Position,
+  ) {
     return position;
   }, // a function that applies a transform to the final node position
   // ready: function () {}, // on layoutready
@@ -130,7 +136,10 @@ export const subwayLayoutTopToBottom = {
   animationDuration: 500, // duration of animation in ms if enabled
   animationEasing: undefined, // easing of animation if enabled
   boundingBox: undefined, // constrain layout bounds; { x1, y1, x2, y2 } or { x1, y1, w, h }
-  transform: function (_node: cytoscape.NodeSingular, position: unknown) {
+  transform: function (
+    _node: cytoscape.NodeSingular,
+    position: cytoscape.Position,
+  ) {
     return position;
   }, // a function that applies a transform to the final node position
   // ready: function () {}, // on layoutready
@@ -261,7 +270,10 @@ const klayLayoutLeftToRight = {
   }, // Whether to animate specific nodes when animation is on; non-animated nodes immediately go to their final positions
   animationDuration: 200, // Duration of animation in ms if enabled
   animationEasing: undefined, // Easing of animation if enabled
-  transform: function (_node: cytoscape.NodeSingular, position: unknown) {
+  transform: function (
+    _node: cytoscape.NodeSingular,
+    position: cytoscape.Position,
+  ) {
     return position;
   }, // A function that applies a transform to the final node position
   ready: undefined, // Callback on layoutready
