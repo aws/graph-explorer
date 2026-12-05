@@ -20,6 +20,9 @@ import { insertIntoRanks } from "./ranks";
 export const GAP = 12;
 const SUNFLOWER_TRIES = 500;
 
+/** Lays out a group of new nodes on its own and returns where each lands. */
+export type GroupLayout = (nodes: cytoscape.NodeCollection) => PositionMap;
+
 export type Placement = {
   /** Old nodes, some moved to make room. */
   positions: PositionMap;
@@ -48,6 +51,7 @@ export function roomPlacement(
   placed: PositionMap,
   extents: ExtentMap,
   medianEdge: number,
+  layOutGroup: GroupLayout,
 ): Placement {
   const positions: PositionMap = new Map(placed);
   const groups = new Map<string, cytoscape.NodeSingular[]>();
@@ -112,6 +116,7 @@ export function roomPlacement(
     new Map([...positions, ...seeds]),
     sunflowerSpacing(extents, medianEdge),
     extents,
+    layOutGroup,
   );
   for (const [id, p] of others.seeds) {
     seeds.set(id, p);
@@ -129,6 +134,7 @@ export function rankPlacement(
   extents: ExtentMap,
   flow: Flow,
   medianEdge: number,
+  layOutGroup: GroupLayout,
 ): Placement {
   const positions: PositionMap = new Map(placed);
   const ids = (collection: cytoscape.NodeCollection) =>
@@ -167,6 +173,7 @@ export function rankPlacement(
       seeds,
       entry,
       medianEdge,
+      layOutGroup,
     );
   }
   return { positions, seeds, entry };
@@ -181,6 +188,7 @@ function seedNewNodes(
   placed: PositionMap,
   spacing: number,
   extents: ExtentMap,
+  layOutGroup: GroupLayout,
 ) {
   const occupied = new BoxGrid(extents, GAP);
   for (const [id, p] of placed) {
@@ -208,7 +216,7 @@ function seedNewNodes(
       }
     }
     if (!wave.length) {
-      placeBeside(next, placed, seeds, entry, spacing);
+      placeBeside(next, placed, seeds, entry, spacing, layOutGroup);
       break;
     }
     for (const { node, center } of wave) {
@@ -233,23 +241,71 @@ function seedNewNodes(
   return { seeds, entry };
 }
 
-/** Nodes with no placed neighbor go in a grid to the right of the drawing. */
+/**
+ * Places new nodes with no placed neighbor to the right of the drawing: each linked group laid out on its own, then the
+ * rest in a grid.
+ */
 function placeBeside(
   nodes: cytoscape.NodeSingular[],
   placed: PositionMap,
   seeds: PositionMap,
   entry: PositionMap,
   spacing: number,
+  layOutGroup: GroupLayout,
 ) {
   const all = [...placed.values(), ...seeds.values()];
   const box = all.length ? boxOf(all, 0) : { x1: 0, y1: 0, x2: 0, y2: 0 };
-  const columns = Math.ceil(Math.sqrt(nodes.length));
-  nodes.forEach((node, i) => {
+  let left = box.x2 + spacing * 2;
+  const singles: cytoscape.NodeSingular[] = [];
+  for (const group of linkedGroups(nodes)) {
+    if (group.length < 2) {
+      singles.push(...group);
+      continue;
+    }
+    const collection = group[0].cy().collection();
+    for (const member of group) {
+      collection.merge(member);
+    }
+    const laidOut = layOutGroup(collection);
+    const groupBox = boxOf(laidOut.values(), 0);
+    for (const [id, p] of laidOut) {
+      const moved = {
+        x: p.x - groupBox.x1 + left,
+        y: p.y - groupBox.y1 + box.y1,
+      };
+      seeds.set(id, moved);
+      entry.set(id, moved);
+    }
+    left += groupBox.x2 - groupBox.x1 + spacing * 2;
+  }
+  const columns = Math.ceil(Math.sqrt(singles.length));
+  singles.forEach((node, i) => {
     const p = {
-      x: box.x2 + spacing * 2 + (i % columns) * spacing,
+      x: left + (i % columns) * spacing,
       y: box.y1 + Math.floor(i / columns) * spacing,
     };
     seeds.set(node.id(), p);
     entry.set(node.id(), p);
   });
+}
+
+/** Splits `nodes` into groups linked among themselves, in first-seen order. */
+function linkedGroups(nodes: cytoscape.NodeSingular[]) {
+  const pending = new Set(nodes.map(node => node.id()));
+  const groups: cytoscape.NodeSingular[][] = [];
+  for (const node of nodes) {
+    if (!pending.delete(node.id())) {
+      continue;
+    }
+    const group = [node];
+    for (let i = 0; i < group.length; i++) {
+      group[i].neighborhood("node").forEach(neighbor => {
+        if (pending.delete(neighbor.id())) {
+          group.push(neighbor);
+        }
+      });
+    }
+    groups.push(group);
+  }
+  return groups;
 }

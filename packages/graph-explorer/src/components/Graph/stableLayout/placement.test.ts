@@ -3,7 +3,12 @@ import { describe, expect, onTestFinished, test } from "vite-plus/test";
 
 import type { ExtentMap, Point, PositionMap } from "./geometry";
 
-import { GAP, rankPlacement, roomPlacement } from "./placement";
+import {
+  GAP,
+  type GroupLayout,
+  rankPlacement,
+  roomPlacement,
+} from "./placement";
 
 const EDGE_LENGTH = 100;
 
@@ -21,6 +26,11 @@ function graph(nodes: NodeSpec[], edges: [string, string][]) {
   });
   onTestFinished(() => cy.destroy());
   return cy;
+}
+
+/** A group layout that leaves each node where it is. */
+function inPlace(nodes: cytoscape.NodeCollection): PositionMap {
+  return new Map(nodes.map(node => [node.id(), { ...node.position() }]));
 }
 
 function extentsFor(cy: cytoscape.Core): ExtentMap {
@@ -67,6 +77,7 @@ describe("roomPlacement", () => {
       placed,
       extentsFor(cy),
       EDGE_LENGTH,
+      inPlace,
     );
 
     const byAngle = [...seeds]
@@ -99,6 +110,7 @@ describe("roomPlacement", () => {
       placed,
       extentsFor(cy),
       EDGE_LENGTH,
+      inPlace,
     );
 
     const seed = seeds.get("between");
@@ -120,9 +132,40 @@ describe("roomPlacement", () => {
       placed,
       extentsFor(cy),
       EDGE_LENGTH,
+      inPlace,
     );
 
     expect(seeds.get("alone")?.x).toBeGreaterThan(200);
+  });
+
+  test("lays out a linked group with no placed neighbor on its own, right of the drawing", () => {
+    const cy = graph(
+      [{ id: "left" }, { id: "right" }, { id: "x" }, { id: "y" }, { id: "z" }],
+      [
+        ["x", "y"],
+        ["y", "z"],
+      ],
+    );
+    const placed: PositionMap = new Map([
+      ["left", { x: 0, y: 0 }],
+      ["right", { x: 200, y: 0 }],
+    ]);
+    const inColumn: GroupLayout = nodes =>
+      new Map(nodes.map((node, i) => [node.id(), { x: 7, y: i * 80 }]));
+
+    const { seeds } = roomPlacement(
+      cy,
+      freshNodes(cy, placed),
+      placed,
+      extentsFor(cy),
+      EDGE_LENGTH,
+      inColumn,
+    );
+
+    const group = ["x", "y", "z"].map(id => seeds.get(id));
+    expect(new Set(group.map(p => p?.x)).size).toBe(1);
+    expect(group.map(p => p?.y)).toStrictEqual([0, 80, 160]);
+    expect(group.every(p => p !== undefined && p.x > 200)).toBe(true);
   });
 });
 
@@ -137,6 +180,7 @@ describe("rankPlacement", () => {
       extentsFor(cy),
       { axis: "y", sign: 1 },
       EDGE_LENGTH,
+      inPlace,
     );
 
     expect(seeds).toStrictEqual(new Map([["succ", { x: 0, y: EDGE_LENGTH }]]));

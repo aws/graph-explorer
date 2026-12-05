@@ -18,7 +18,12 @@ import {
   separate,
 } from "./geometry";
 import { finishGlide, moveNodesAndCamera, setPositions } from "./motion";
-import { GAP, rankPlacement, roomPlacement } from "./placement";
+import {
+  GAP,
+  type GroupLayout,
+  rankPlacement,
+  roomPlacement,
+} from "./placement";
 import { flowOf } from "./ranks";
 
 const FALLBACK_EDGE_LENGTH = 100;
@@ -37,12 +42,14 @@ export function placeAfterChange({
   layout,
   previousNodeIds,
   previousEdgeIds,
+  additionalLayoutsConfig,
   expandBehavior,
 }: {
   cy: CytoscapeType;
   layout: LayoutName;
   previousNodeIds: Set<string>;
   previousEdgeIds: Set<string>;
+  additionalLayoutsConfig: LayoutsConfig;
   expandBehavior: ExpandBehavior;
 }): boolean {
   settleMotion(cy);
@@ -88,9 +95,10 @@ export function placeAfterChange({
   const extents = nodeExtents(cy);
   const medianEdge = medianEdgeLength(cy, placed);
   const flow = flowOf(layout);
+  const layOutGroup = groupLayout(cy, layout, additionalLayoutsConfig);
   const placement = flow
-    ? rankPlacement(unplaced, placed, extents, flow, medianEdge)
-    : roomPlacement(cy, unplaced, placed, extents, medianEdge);
+    ? rankPlacement(unplaced, placed, extents, flow, medianEdge, layOutGroup)
+    : roomPlacement(cy, unplaced, placed, extents, medianEdge, layOutGroup);
 
   const after: PositionMap = new Map([
     ...placement.positions,
@@ -261,6 +269,26 @@ function snapshot(cy: CytoscapeType): PositionMap {
     positions.set(node.id(), { ...node.position() });
   });
   return positions;
+}
+
+/**
+ * Lays out a group with the current Layout, or fCoSE in place of D3, whose simulation runs on a timer and would finish
+ * after placement returns.
+ */
+function groupLayout(
+  cy: CytoscapeType,
+  layout: LayoutName,
+  additionalLayoutsConfig: LayoutsConfig,
+): GroupLayout {
+  return nodes => {
+    createLayout(
+      cy,
+      layout === "D3" ? "F_COSE" : layout,
+      additionalLayoutsConfig,
+      { animate: false, fit: false, eles: nodes.union(nodes.edgesWith(nodes)) },
+    ).run();
+    return new Map(nodes.map(node => [node.id(), { ...node.position() }]));
+  };
 }
 
 /** Each node's half width and height, label included, so a label counts as part of the node. */

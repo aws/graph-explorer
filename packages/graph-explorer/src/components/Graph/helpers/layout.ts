@@ -16,7 +16,7 @@ type ExpandedCytoscapeLayoutOptions = {
     position: { x: number; y: number };
   }[];
 };
-/** Builds the named Layout over the whole graph; the caller runs it. */
+/** Builds the named Layout over `eles`, or the whole graph; the caller runs it. */
 export function createLayout(
   cyReference: CytoscapeType,
   layoutName: LayoutName,
@@ -25,8 +25,13 @@ export function createLayout(
       cytoscape.LayoutOptions & ExpandedCytoscapeLayoutOptions
     >;
   },
-  { animate, fit }: { animate: boolean; fit: boolean },
+  {
+    animate,
+    fit,
+    eles,
+  }: { animate: boolean; fit: boolean; eles?: cytoscape.Collection },
 ) {
+  const scope = eles ?? cyReference;
   const _layout = {
     ...availableLayoutsConfig[layoutName],
     ...additionalLayoutsConfig[layoutName],
@@ -39,13 +44,13 @@ export function createLayout(
     if (layoutName === "F_COSE") {
       // using the fixedNodeConstraint of the newer version of cytoscape-fcose to achieve a better relayout when
       // there are locked nodes
-      const nodesToRunLayout = cyReference.nodes("[!__isGroupNode]:locked");
+      const nodesToRunLayout = scope.nodes("[!__isGroupNode]:locked");
       _layout.fixedNodeConstraint = nodesToRunLayout.map(node => ({
         nodeId: node.data().id,
         position: node.position(),
       }));
     }
-    return cyReference.layout(_layout);
+    return scope.layout(_layout);
   }
 
   throw new Error(

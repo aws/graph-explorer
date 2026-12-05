@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import cytoscape from "cytoscape";
+import d3Force from "cytoscape-d3-force";
 import dagre from "cytoscape-dagre";
+import fcose from "cytoscape-fcose";
 import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 
 import type { LayoutName } from "@/core/graphLayout";
@@ -21,6 +23,8 @@ import {
 } from "./stableLayout";
 
 cytoscape.use(dagre);
+cytoscape.use(fcose);
+cytoscape.use(d3Force);
 
 type NodeSpec = { id: string; at?: Point };
 
@@ -88,6 +92,7 @@ function change(
     layout,
     previousNodeIds,
     previousEdgeIds,
+    additionalLayoutsConfig: {},
     expandBehavior,
   });
 }
@@ -341,6 +346,61 @@ describe("placeAfterChange", () => {
     expect(
       ["child-1", "child-2"].map(id => positionOf(cy, id).y),
     ).toStrictEqual([200, 200]);
+  });
+
+  test("lays out an added chain with no edge to the drawing in ranks beside it", () => {
+    const cy = canvas(
+      [
+        { id: "root", at: { x: 0, y: 0 } },
+        { id: "left", at: { x: -100, y: 100 } },
+        { id: "right", at: { x: 100, y: 100 } },
+      ],
+      [
+        ["root", "left"],
+        ["root", "right"],
+      ],
+    );
+
+    change(cy, {
+      layout: "DAGRE_TB",
+      nodes: [{ id: "x" }, { id: "y" }, { id: "z" }],
+      edges: [
+        ["x", "y"],
+        ["y", "z"],
+      ],
+    });
+
+    const [x, y, z] = ["x", "y", "z"].map(id => positionOf(cy, id));
+    expect(x.y).toBeLessThan(y.y);
+    expect(y.y).toBeLessThan(z.y);
+    expect([x, y, z].every(p => p.x > 100)).toBe(true);
+    expect(overlappingPairs(cy)).toStrictEqual([]);
+  });
+
+  test("finishes laying out an added group before it returns when the layout is D3", async () => {
+    const cy = twoNodes();
+    const expandBehavior: ExpandBehavior = {
+      knownNodeIds: new Set(["a", "b"]),
+      positions: new Map(),
+      highlight: true,
+    };
+
+    change(cy, {
+      layout: "D3",
+      nodes: [{ id: "x" }, { id: "y" }, { id: "z" }],
+      edges: [
+        ["x", "y"],
+        ["y", "z"],
+      ],
+      expandBehavior,
+    });
+    // D3's simulation runs on real animation frames, so fake timers cannot drive it.
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    const group = ["x", "y", "z"];
+    expect(new Map(group.map(id => [id, positionOf(cy, id)]))).toStrictEqual(
+      new Map(group.map(id => [id, expandBehavior.positions.get(id)])),
+    );
   });
 
   test("asks for the full layout when nothing gives a place to start", () => {

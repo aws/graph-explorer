@@ -62,6 +62,7 @@ function useUpdateLayout({
           layout,
           previousNodeIds: previousNodesRef.current,
           previousEdgeIds: previousEdgesRef.current,
+          additionalLayoutsConfig,
           expandBehavior,
         });
       if (!placed) {
