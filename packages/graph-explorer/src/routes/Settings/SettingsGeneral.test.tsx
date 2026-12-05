@@ -125,7 +125,11 @@ describe("SettingsGeneral > auto-save", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Unmount and let persisted writes queued on fake timers land before the
+    // shared cleanup waits for storage to go idle on real timers.
+    cleanup();
+    await vi.runOnlyPendingTimersAsync();
     vi.useRealTimers();
   });
 
