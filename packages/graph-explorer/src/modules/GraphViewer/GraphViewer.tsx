@@ -24,6 +24,7 @@ import {
   ClearCanvasButton,
   DownloadScreenshotButton,
   Graph,
+  GraphOptionsButton,
   GraphProvider,
   RerunLayoutButton,
   type SelectedElements,
@@ -53,6 +54,7 @@ import { cn, isVisible } from "@/utils";
 
 import { ExportGraphButton } from "./ExportGraphButton";
 import { GraphViewerEmptyState } from "./GraphViewerEmptyState";
+import { HighlightOnExpandSetting } from "./HighlightOnExpandSetting";
 import { ImportGraphButton } from "./ImportGraphButton";
 import ContextMenu from "./internalComponents/ContextMenu";
 import useContextMenu from "./useContextMenu";
@@ -168,6 +170,9 @@ function GraphViewerContent({
             />
             <RerunLayoutButton />
             <ZoomToFitButton />
+            <GraphOptionsButton>
+              <HighlightOnExpandSetting />
+            </GraphOptionsButton>
             <div className="grow" />
             <DownloadScreenshotButton />
             <ExportGraphButton />
