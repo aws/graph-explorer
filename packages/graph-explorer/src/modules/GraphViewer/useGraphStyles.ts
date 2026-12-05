@@ -72,6 +72,7 @@ type EdgeTypeValues = {
 
 const DEFAULT_VERTEX_VALUES = toVertexTypeValues(appDefaultVertexStyle, "none");
 const DEFAULT_EDGE_VALUES = toEdgeTypeValues(appDefaultEdgeStyle);
+const NO_TYPES: ReadonlySet<never> = new Set();
 
 /** Cytoscape styles for a graph, plus the signal that restyles it in place. */
 export type GraphStyles = {
@@ -125,28 +126,28 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
     return { style, values: toEdgeTypeValues(style) };
   }
 
-  /** Drops every vertex entry the stored styles made stale. Returns whether a drawn type was dropped. */
-  function dropRestyledVertexEntries(isDrawn: DrawnCheck): boolean {
-    let restyle = false;
+  /** Drops every vertex entry the stored styles made stale. Returns the dropped types the canvas draws. */
+  function dropRestyledVertexEntries(isDrawn: DrawnCheck): Set<VertexType> {
+    const stale = new Set<VertexType>();
     for (const type of dropRestyledTypes(vertexEntries, vertexStyleOf)) {
       typesAwaitingIcon.delete(type);
-      restyle ||= isDrawn(type);
+      if (isDrawn(type)) stale.add(type);
     }
-    return restyle;
+    return stale;
   }
 
-  /** Drops every edge entry the stored styles made stale. Returns whether a drawn type was dropped. */
-  function dropRestyledEdgeEntries(isDrawn: DrawnCheck): boolean {
-    let restyle = false;
+  /** Drops every edge entry the stored styles made stale. Returns the dropped types the canvas draws. */
+  function dropRestyledEdgeEntries(isDrawn: DrawnCheck): Set<EdgeType> {
+    const stale = new Set<EdgeType>();
     for (const type of dropRestyledTypes(edgeEntries, edgeStyleOf)) {
-      restyle ||= isDrawn(type);
+      if (isDrawn(type)) stale.add(type);
     }
-    return restyle;
+    return stale;
   }
 
-  /** Gives each type awaiting an icon the icon once it settles. Returns whether a drawn type changed. */
-  function applyResolvedIcons(isDrawn: DrawnCheck): boolean {
-    let restyle = false;
+  /** Gives each type awaiting an icon the icon once it settles. Returns the changed types the canvas draws. */
+  function applyResolvedIcons(isDrawn: DrawnCheck): Set<VertexType> {
+    const stale = new Set<VertexType>();
     for (const [type, style] of typesAwaitingIcon) {
       const backgroundImage = canvasBackgroundImage(style);
       if (backgroundImage === null) {
@@ -156,10 +157,10 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
       // A failed icon draws as "none", which the entry already holds.
       if (backgroundImage !== "none") {
         vertexEntries.set(type, createVertexEntry(type, style));
-        restyle ||= isDrawn(type);
+        if (isDrawn(type)) stale.add(type);
       }
     }
-    return restyle;
+    return stale;
   }
 
   function createVertexEntry(
@@ -225,23 +226,28 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
     subscribe(onStale, drawnTypes) {
       let active = true;
       let iconCheckQueued = false;
+      function notify(
+        vertexTypes: ReadonlySet<VertexType>,
+        edgeTypes: ReadonlySet<EdgeType>,
+      ) {
+        if (vertexTypes.size > 0 || edgeTypes.size > 0) {
+          onStale({ vertexTypes, edgeTypes });
+        }
+      }
       // Catches up on changes made while nothing was subscribed, such as while the view was hidden.
       const catchUpCheck = drawnCheck(drawnTypes);
-      const verticesRestyled = dropRestyledVertexEntries(catchUpCheck);
-      const edgesRestyled = dropRestyledEdgeEntries(catchUpCheck);
-      if (
-        applyResolvedIcons(catchUpCheck) ||
-        verticesRestyled ||
-        edgesRestyled
-      ) {
-        onStale();
+      const vertexTypes = dropRestyledVertexEntries(catchUpCheck);
+      const edgeTypes = dropRestyledEdgeEntries(catchUpCheck);
+      for (const type of applyResolvedIcons(catchUpCheck)) {
+        vertexTypes.add(type);
       }
+      notify(vertexTypes, edgeTypes);
       const unsubscribers = [
         store.sub(userVertexStylesAtom, () => {
-          if (dropRestyledVertexEntries(drawnCheck(drawnTypes))) onStale();
+          notify(dropRestyledVertexEntries(drawnCheck(drawnTypes)), NO_TYPES);
         }),
         store.sub(userEdgeStylesAtom, () => {
-          if (dropRestyledEdgeEntries(drawnCheck(drawnTypes))) onStale();
+          notify(NO_TYPES, dropRestyledEdgeEntries(drawnCheck(drawnTypes)));
         }),
         iconRegistry.subscribe(() => {
           if (iconCheckQueued) {
@@ -251,7 +257,9 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
           // Waits for Cytoscape to finish a pass whose own request notified, and checks a burst of resolutions once.
           queueMicrotask(() => {
             iconCheckQueued = false;
-            if (active && applyResolvedIcons(drawnCheck(drawnTypes))) onStale();
+            if (active) {
+              notify(applyResolvedIcons(drawnCheck(drawnTypes)), NO_TYPES);
+            }
           });
         }),
       ];

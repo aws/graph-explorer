@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import type { CytoscapeType } from "../Graph.model";
 
+import { restyleTypes, type StaleTypes } from "../canvas/restyleTypes";
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
 import defaultNodeStyle from "../styles/defaultNodeStyle";
 import defaultSubwayEdgeStyles from "../styles/defaultSubwayEdgeStyles";
@@ -17,13 +18,15 @@ import toCyNodeStyle from "../styles/toCyNodeStyle";
 
 export const getStyles = ({
   styles,
-  layout,
+  isSubwayLayout,
   badgesEnabled,
   defaultNodeLabelAttribute,
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy" | "subscribeStyles">) => {
+}: Omit<UseManageStylesProps, "cy" | "subscribeStyles" | "layout"> & {
+  isSubwayLayout: boolean;
+}) => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
 
   if (!hideDefaultNodeLabels) {
@@ -77,7 +80,7 @@ export const getStyles = ({
 
   // Base styles
   addDefault("node", toCyNodeStyle(defaultNodeStyle));
-  if (layout.match("SUBWAY_")) {
+  if (isSubwayLayout) {
     addDefault("edge", toCyEdgeStyle(defaultSubwayEdgeStyles));
   } else {
     addDefault("edge", toCyEdgeStyle(defaultEdgeStyle));
@@ -109,7 +112,7 @@ export const getStyles = ({
   addDefault("node.connections-filter-out", toCyNodeStyle(outOfFocusNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
 
-  if (layout.match("SUBWAY_")) {
+  if (isSubwayLayout) {
     addDefault("edge:selected", toCyEdgeStyle(selectedSubwayEdgeStyles));
   } else {
     addDefault("edge:selected", toCyEdgeStyle(selectedEdgeStyle));
@@ -143,12 +146,13 @@ export type StyleSelector =
     };
 
 /**
- * Calls `onStale` whenever a value the style mappers read has changed for a
- * type in `drawnTypes()`, which walks the canvas on every call. Returns the
- * unsubscribe. Supports one subscriber per styles object at a time.
+ * Calls `onStale` with the types whose style values changed, whenever a value
+ * the style mappers read has changed for a type in `drawnTypes()`, which walks
+ * the canvas on every call. Returns the unsubscribe. Supports one subscriber
+ * per styles object at a time.
  */
 export type StyleSubscriber = (
-  onStale: () => void,
+  onStale: (stale: StaleTypes) => void,
   drawnTypes: () => ReadonlySet<string>,
 ) => () => void;
 
@@ -191,11 +195,13 @@ const useManageStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
 }: UseManageStylesProps) => {
+  // The stylesheet only reads whether the layout is Subway, so other layout switches keep it.
+  const isSubwayLayout = layout.includes("SUBWAY_");
   useEffect(() => {
     if (cy) {
       const newStyles = getStyles({
         styles,
-        layout,
+        isSubwayLayout,
         badgesEnabled,
         defaultNodeLabelAttribute,
         hideDefaultEdgeLabels,
@@ -207,7 +213,7 @@ const useManageStyles = ({
   }, [
     cy,
     styles,
-    layout,
+    isSubwayLayout,
     hideDefaultEdgeLabels,
     hideDefaultNodeLabels,
     badgesEnabled,
@@ -219,8 +225,8 @@ const useManageStyles = ({
     if (!cy || !subscribeStyles) {
       return;
     }
-    // Re-runs the mappers without rebuilding the stylesheet.
-    return subscribeStyles(() => cy.style().update(), drawnTypesOn(cy));
+    // Re-runs the stale types' mappers without rebuilding the stylesheet.
+    return subscribeStyles(stale => restyleTypes(cy, stale), drawnTypesOn(cy));
   }, [cy, subscribeStyles]);
 };
 
