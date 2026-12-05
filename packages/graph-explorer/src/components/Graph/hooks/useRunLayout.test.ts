@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import cytoscape from "cytoscape";
+import dagre from "cytoscape-dagre";
 import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 
 import type { LayoutName } from "@/core/graphLayout";
@@ -11,6 +12,8 @@ import type { LayoutsConfig } from "../helpers/layout";
 
 import { REVEAL_PADDING } from "../expand/camera";
 import useUpdateLayout from "./useRunLayout";
+
+cytoscape.use(dagre);
 
 type Point = { x: number; y: number };
 
@@ -96,6 +99,10 @@ function renderLayout(
   };
 }
 
+function positionsOf(cy: cytoscape.Core, ids: string[]) {
+  return new Map(ids.map(id => [id, { ...cy.getElementById(id).position() }]));
+}
+
 function ringed(cy: cytoscape.Core) {
   return cy
     .nodes()
@@ -105,7 +112,7 @@ function ringed(cy: cytoscape.Core) {
 }
 
 function expandBehavior(highlight = true): ExpandBehavior {
-  return { knownNodeIds: new Set(), highlight };
+  return { knownNodeIds: new Set(), positions: new Map(), highlight };
 }
 
 /** Adds `f1` and `f2` to the expanded node `a`, and links `f1` to `b`. */
@@ -235,36 +242,44 @@ describe("useUpdateLayout", () => {
     expect(cy.zoom()).not.toBe(0.05);
   });
 
-  test("keeps the fit when the layout changes before an expand's layout ends", async () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
+  test("leaves old nodes outside the fan where they are on an expand", () => {
     const cy = canvas(["a", "b"], [["a", "b"]]);
-    const { update, changeLayout } = renderLayout(cy, expandBehavior(), {
-      initialLayout: "DAGRE_TB",
-      useAnimation: true,
-      additionalLayoutsConfig: {
-        DAGRE_TB: {
-          name: "preset",
-          animationDuration: 1000,
-          positions: { f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } },
-        },
-        CONCENTRIC: { name: "preset", animationDuration: 100 },
-      },
-    });
-    await vi.advanceTimersByTimeAsync(2000);
-    cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
+    const { update } = renderLayout(cy, expandBehavior());
+    const before = positionsOf(cy, ["a", "b"]);
 
     expandA(cy);
     update();
-    changeLayout("CONCENTRIC");
-    await vi.advanceTimersByTimeAsync(300);
-    const fit = { zoom: cy.zoom(), pan: { ...cy.pan() } };
-    await vi.advanceTimersByTimeAsync(2000);
 
-    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual(fit);
+    expect(positionsOf(cy, ["a", "b"])).toStrictEqual(before);
+  });
+
+  test("remembers where the user drops a node", () => {
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const behavior = expandBehavior();
+    renderLayout(cy, behavior);
+
+    cy.getElementById("a").position({ x: 70, y: 80 });
+    cy.getElementById("a").emit("dragfree");
+
+    expect(behavior.positions.get("a")).toStrictEqual({ x: 70, y: 80 });
+  });
+
+  test("runs the full layout and remembers every node when the layout changes", () => {
+    const cy = canvas(
+      ["a", "b", "c"],
+      [
+        ["a", "b"],
+        ["b", "c"],
+      ],
+    );
+    const behavior = expandBehavior();
+    const { changeLayout } = renderLayout(cy, behavior);
+    const concentric = positionsOf(cy, ["a", "b", "c"]);
+
+    changeLayout("DAGRE_TB");
+
+    const dagre = positionsOf(cy, ["a", "b", "c"]);
+    expect(dagre).not.toStrictEqual(concentric);
+    expect(behavior.positions).toStrictEqual(dagre);
   });
 });

@@ -1,5 +1,7 @@
 import type cytoscape from "cytoscape";
 
+import type { PositionMap } from "./stableLayout/geometry";
+
 export type CytoscapeCanvas = {
   cyCanvas: () => CytoscapeCanvas;
   getCanvas: () => HTMLCanvasElement;
@@ -11,12 +13,15 @@ export type CytoscapeCanvas = {
 export type CytoscapeType = cytoscape.Core & Partial<CytoscapeCanvas>;
 
 /**
- * How Graph View shows what an expand added: a fading ring, and a camera that moves only as far as it needs instead of
- * fitting the whole graph. A Graph without it keeps the plain layout run.
+ * How Graph View keeps its drawing when the graph changes: new nodes are placed and glide in without a layout run, a
+ * fading ring marks what an expand added, and the camera moves only as far as it needs. A Graph without it runs its
+ * Layout on every change.
  */
 export type ExpandBehavior = {
   /** Every node this canvas has shown, so a node a filter hid is not taken for a new one when it comes back. The caller owns its lifetime. */
   knownNodeIds: Set<string>;
+  /** Last known position of each node this canvas has shown. The caller owns its lifetime. */
+  positions: PositionMap;
   /** Whether an expand rings the nodes it adds and the nodes already on the canvas that gained an edge. */
   highlight: boolean;
 };
