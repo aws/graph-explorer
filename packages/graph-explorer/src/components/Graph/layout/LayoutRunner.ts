@@ -1,0 +1,429 @@
+import type cytoscape from "cytoscape";
+
+import type { LayoutName } from "@/core/graphLayout";
+
+import { logger } from "@/utils";
+
+import type { CytoscapeType } from "../Graph.model";
+import type { LayoutWorkerEvent } from "./layoutProtocol";
+import type {
+  LayoutRequestOptions,
+  ResolvedLayoutOptions,
+} from "./layoutRequest";
+import type { CreateLayoutTransport, LayoutTransport } from "./layoutTransport";
+
+import { LayoutError } from "./LayoutError";
+import {
+  createLayoutRequest,
+  layoutRequestTransfer,
+  resolveLayoutOptions,
+} from "./layoutRequest";
+
+/** What a caller asks of one layout run. */
+export type LayoutRunOptions = LayoutRequestOptions;
+
+/**
+ * Where a graph's layout is: no run, a run waiting on the worker, or a run
+ * applying its result, which ends after its tween.
+ */
+export type LayoutPhase = "idle" | "computing" | "applying";
+
+/** What a runner needs from the graph it lays out. */
+export type LayoutRunnerOptions = {
+  cy: CytoscapeType;
+  createTransport: CreateLayoutTransport;
+  onPhaseChange: (phase: LayoutPhase) => void;
+};
+
+type ActiveRun = {
+  runId: number;
+  indexById: ReadonlyMap<string, number>;
+  /**
+   * Nodes the user dragged while the run computed, or held when its result
+   * arrived, which keep their spot.
+   */
+  movedNodeIds: Set<string>;
+  /** What the caller asked for. */
+  runOptions: LayoutRunOptions;
+  options: ResolvedLayoutOptions;
+  streamProgress: boolean;
+  nodes: cytoscape.NodeCollection;
+  phase: Exclude<LayoutPhase, "idle">;
+  /** Stops the run's main-thread compute, once the run falls back to it. */
+  mainThread: AbortController | null;
+  preset: cytoscape.Layouts | null;
+  latestProgress: Float64Array | null;
+  frame: number | null;
+  releaseInteraction: (() => void) | null;
+  resolve(): void;
+  reject(reason: unknown): void;
+};
+
+/**
+ * Runs layouts in a worker for one graph: one run at a time, each stoppable
+ * and superseded by the next.
+ */
+export class LayoutRunner {
+  readonly #cy: CytoscapeType;
+  readonly #createTransport: CreateLayoutTransport;
+  readonly #onPhaseChange: (phase: LayoutPhase) => void;
+  #transport: LayoutTransport | null = null;
+  /** Set once the worker fails, so later runs skip it. */
+  #workerFailed = false;
+  #phase: LayoutPhase = "idle";
+  #nextRunId = 1;
+  #active: ActiveRun | null = null;
+  #placedLayoutName: LayoutName | null = null;
+  #placedNodeIds: ReadonlySet<string> = new Set();
+
+  constructor({ cy, createTransport, onPhaseChange }: LayoutRunnerOptions) {
+    this.#cy = cy;
+    this.#createTransport = createTransport;
+    this.#onPhaseChange = onPhaseChange;
+    cy.on("drag", "node", this.#onDrag);
+  }
+
+  /**
+   * The layout of the last applied run, or null before any run applies or once
+   * a run moves nodes without holding the placed ones, such as a run of another
+   * layout or a re-run of the same one.
+   */
+  get placedLayoutName(): LayoutName | null {
+    return this.#placedLayoutName;
+  }
+
+  /** The nodes the last applied run placed, or none when `placedLayoutName` is null. */
+  get placedNodeIds(): ReadonlySet<string> {
+    return this.#placedNodeIds;
+  }
+
+  /**
+   * Computes a layout in the worker, or on the main thread when the worker
+   * can't start, runs out of stack, or fails, and applies it to the graph.
+   * Resolves once it's applied; rejects with a `LayoutError`, or with an
+   * `AbortError` when it's stopped or a newer run replaces it.
+   */
+  async run(options: LayoutRunOptions): Promise<void> {
+    const { request, indexById } = createLayoutRequest(this.#cy, options);
+    const nodes = this.#cy.nodes();
+    this.#stop(
+      new DOMException("A newer layout replaced this one.", "AbortError"),
+    );
+    const transport = this.#workerFailed
+      ? null
+      : (this.#transport ?? this.#spawn());
+    const runId = this.#nextRunId++;
+
+    return new Promise<void>((resolve, reject) => {
+      const run: ActiveRun = {
+        runId,
+        indexById,
+        movedNodeIds: new Set(),
+        runOptions: options,
+        options: resolveLayoutOptions(options.layoutName, options.overrides),
+        streamProgress: request.streamProgress,
+        nodes,
+        phase: "computing",
+        mainThread: null,
+        preset: null,
+        latestProgress: null,
+        frame: null,
+        releaseInteraction: null,
+        resolve,
+        reject,
+      };
+      this.#active = run;
+      this.#setPhase("computing");
+      if (transport) {
+        transport.post(
+          { type: "run", runId, request },
+          layoutRequestTransfer(request),
+        );
+      } else {
+        void this.#computeOnMainThread(run);
+      }
+    });
+  }
+
+  /** Stops the current run, leaving its nodes where they are. */
+  cancel(): void {
+    this.#stop(new DOMException("The layout was stopped.", "AbortError"));
+    this.#setPhase("idle");
+  }
+
+  /** Stops the current run and the worker, for a graph that's going away. */
+  dispose(): void {
+    this.#stop(new DOMException("The graph closed.", "AbortError"));
+    this.#setPhase("idle");
+    this.#discardTransport();
+    if (!this.#cy.destroyed()) {
+      this.#cy.off("drag", "node", this.#onDrag);
+    }
+  }
+
+  readonly #onDrag = (event: cytoscape.EventObject) => {
+    if (this.#active?.phase === "computing") {
+      const node: cytoscape.NodeSingular = event.target;
+      this.#active.movedNodeIds.add(node.id());
+    }
+  };
+
+  #spawn(): LayoutTransport | null {
+    try {
+      const transport = this.#createTransport({
+        onEvent: event => {
+          if (this.#transport === transport) {
+            this.#handleEvent(event);
+          }
+        },
+        onFailure: error => {
+          if (this.#transport === transport) {
+            this.#handleFailure(error);
+          }
+        },
+      });
+      this.#transport = transport;
+      return transport;
+    } catch (cause) {
+      this.#handleFailure(
+        new LayoutError("The layout worker could not start.", { cause }),
+      );
+      return null;
+    }
+  }
+
+  #handleEvent(event: LayoutWorkerEvent): void {
+    const run = this.#active;
+    if (run?.runId !== event.runId || run.phase !== "computing") {
+      return;
+    }
+    switch (event.type) {
+      case "progress":
+        this.#showProgress(run, event.positions);
+        return;
+      case "done":
+        this.#apply(run, event.positions);
+        return;
+      case "error":
+        if (event.kind === "stackOverflow") {
+          void this.#computeOnMainThread(run);
+        } else {
+          this.#fail(run, new LayoutError(event.message));
+        }
+        return;
+    }
+  }
+
+  /**
+   * Computes a run on the main thread, as layouts ran before the worker. Safari
+   * gives workers a far shallower stack, so a deep layout can overflow only
+   * there, and a worker that won't load fails every run.
+   */
+  async #computeOnMainThread(run: ActiveRun): Promise<void> {
+    const mainThread = new AbortController();
+    run.mainThread = mainThread;
+    try {
+      // Loaded on first use, so the layout engines stay out of the main chunk.
+      const { computeLayout } = await import("./computeLayout");
+      if (this.#active !== run) {
+        return;
+      }
+      // The worker holds the run's request buffers, so snapshot the graph again.
+      const { request, indexById } = createLayoutRequest(
+        this.#cy,
+        run.runOptions,
+      );
+      run.indexById = indexById;
+      run.nodes = this.#cy.nodes();
+      // A worker frame still waiting to draw is indexed by the old nodes.
+      run.latestProgress = null;
+      const positions = await computeLayout(
+        request,
+        progress => this.#showProgress(run, progress),
+        mainThread.signal,
+      );
+      if (this.#active === run) {
+        this.#apply(run, positions);
+      }
+    } catch (cause) {
+      if (this.#active === run) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.#fail(run, new LayoutError(message, { cause }));
+      }
+    }
+  }
+
+  #showProgress(run: ActiveRun, positions: Float64Array): void {
+    run.latestProgress = positions;
+    // Each frame fits the viewport and moves every node, as D3 does today, so
+    // a user's pan or drag would be undone every frame.
+    run.releaseInteraction ??= this.#holdInteraction();
+    run.frame ??= requestAnimationFrame(() => {
+      run.frame = null;
+      this.#drawProgress(run);
+    });
+  }
+
+  #drawProgress(run: ActiveRun): void {
+    const positions = run.latestProgress;
+    if (!positions || this.#active !== run) {
+      return;
+    }
+    this.#leavePlacedLayout(run);
+    const { nodes, options, movedNodeIds } = run;
+    this.#cy.batch(() => {
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        // A parent's position moves its children.
+        if (
+          !node.removed() &&
+          !node.isParent() &&
+          !movedNodeIds.has(node.id())
+        ) {
+          node.position({ x: positions[2 * i], y: positions[2 * i + 1] });
+        }
+      }
+    });
+    if (options.fit) {
+      this.#cy.fit(undefined, options.padding);
+    }
+  }
+
+  #holdInteraction(): () => void {
+    const cy = this.#cy;
+    const panning = cy.userPanningEnabled();
+    const zooming = cy.userZoomingEnabled();
+    const ungrabbable = cy.autoungrabify();
+    cy.userPanningEnabled(false);
+    cy.userZoomingEnabled(false);
+    cy.autoungrabify(true);
+    return () => {
+      cy.userPanningEnabled(panning);
+      cy.userZoomingEnabled(zooming);
+      cy.autoungrabify(ungrabbable);
+    };
+  }
+
+  #endProgress(run: ActiveRun): void {
+    if (run.frame !== null) {
+      cancelAnimationFrame(run.frame);
+      run.frame = null;
+    }
+    run.releaseInteraction?.();
+    run.releaseInteraction = null;
+  }
+
+  #handleFailure(error: LayoutError): void {
+    logger.warn(
+      "The layout worker failed, so layouts run on the main thread.",
+      error,
+    );
+    this.#discardTransport();
+    this.#workerFailed = true;
+    const run = this.#active;
+    if (run?.phase === "computing" && !run.mainThread) {
+      void this.#computeOnMainThread(run);
+    }
+  }
+
+  #apply(run: ActiveRun, positions: Float64Array): void {
+    this.#endProgress(run);
+    run.phase = "applying";
+    this.#setPhase("applying");
+    this.#leavePlacedLayout(run);
+    // A node the user holds now would fight the tween, so it stays put.
+    this.#cy.nodes(":grabbed").forEach(node => {
+      run.movedNodeIds.add(node.id());
+    });
+    const { fit, padding, animationDuration, animationEasing } = run.options;
+    // Preset leaves parents, locked nodes, and nodes without a position where
+    // they are.
+    function positionOf(node: cytoscape.NodeSingular) {
+      const id = node.id();
+      const i = run.movedNodeIds.has(id) ? undefined : run.indexById.get(id);
+      return i === undefined
+        ? null
+        : { x: positions[2 * i], y: positions[2 * i + 1] };
+    }
+    const preset = this.#cy.layout({
+      name: "preset",
+      // cytoscape passes the node, though its types say the node's id.
+      positions: positionOf as unknown as cytoscape.NodePositionFunction,
+      animate: run.runOptions.animate && !run.streamProgress,
+      animationDuration,
+      animationEasing,
+      fit,
+      padding,
+    });
+    run.preset = preset;
+    preset.one("layoutstop", () => {
+      if (this.#active === run) {
+        this.#finish(run);
+      }
+    });
+    preset.run();
+  }
+
+  /**
+   * Forgets the placed nodes once a run moves them, since a stop or a newer run
+   * can leave them part way. Only a run of the same layout whose fixed nodes
+   * are `placedNodeIds` itself holds them in place.
+   */
+  #leavePlacedLayout(run: ActiveRun): void {
+    const { layoutName, fixedNodeIds } = run.runOptions;
+    if (
+      layoutName !== this.#placedLayoutName ||
+      fixedNodeIds !== this.#placedNodeIds
+    ) {
+      this.#placedLayoutName = null;
+      this.#placedNodeIds = new Set();
+    }
+  }
+
+  #stop(reason: unknown): void {
+    const run = this.#active;
+    if (!run) {
+      return;
+    }
+    this.#active = null;
+    this.#endProgress(run);
+    if (run.phase === "computing") {
+      this.#discardTransport();
+      run.mainThread?.abort(reason);
+    } else if (!this.#cy.destroyed()) {
+      run.preset?.stop();
+    }
+    run.reject(reason);
+  }
+
+  #finish(run: ActiveRun): void {
+    this.#active = null;
+    this.#placedLayoutName = run.runOptions.layoutName;
+    this.#placedNodeIds = new Set(run.indexById.keys());
+    this.#endProgress(run);
+    this.#setPhase("idle");
+    run.resolve();
+  }
+
+  #fail(run: ActiveRun, error: LayoutError): void {
+    this.#active = null;
+    this.#endProgress(run);
+    if (run.phase === "computing") {
+      this.#discardTransport();
+    }
+    this.#setPhase("idle");
+    run.reject(error);
+  }
+
+  #discardTransport(): void {
+    this.#transport?.terminate();
+    this.#transport = null;
+  }
+
+  #setPhase(phase: LayoutPhase): void {
+    if (this.#phase !== phase) {
+      this.#phase = phase;
+      this.#onPhaseChange(phase);
+    }
+  }
+}

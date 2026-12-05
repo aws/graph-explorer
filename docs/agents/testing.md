@@ -35,6 +35,7 @@ Each project sets up its own environment. `setupTests.ts` below is registered by
 - Persistence: `PersistenceTab`, `readPersistedValue` (`persistence.ts`)
 - `preloadSavedConnection(connection)` — seeds the saved connection in IndexedDB and loads it through the real `savedConnectionsAtom` with `loadPersistedState()`, as the app does on load.
 - `preloadSavedConnections(...connections)` — the same, seeding several connections at once; returns `{ store, savedConnectionsAtom, activeConnectionIdAtom, persistenceStatusStore }` instead of a single transformed connection.
+- Layouts: `createFakeLayoutTransport` / `lastCommand` (stand in for the layout worker, since Vitest has no `Worker`) and `createLayoutTestCytoscape` (seeded headless graph). Import them from `@/utils/testing/layoutTesting`, not the barrel, so other tests don't load cytoscape.
 - `@shared/utils/testing` — primitives: `createRandomName`, `createRandomInteger`, `createRandomColor`, `createRandomUrlString`, …
 
 ## Patterns — copy from the real test, don't reinvent
