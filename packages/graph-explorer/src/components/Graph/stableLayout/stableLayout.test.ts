@@ -15,8 +15,9 @@ import {
   placeAfterChange,
   relayoutAligned,
   rememberDraggedPositions,
-  rememberPositionsAfterLayout,
+  runFullLayout,
   settleMotion,
+  stopFullLayout,
 } from "./stableLayout";
 
 cytoscape.use(dagre);
@@ -173,17 +174,45 @@ function presetLayout(cy: cytoscape.Core, positions: Record<string, Point>) {
   return cy.layout({ name: "preset", positions, fit: false, animate: false });
 }
 
-describe("rememberPositionsAfterLayout", () => {
-  test("writes every node's position when the layout stops", () => {
+/** Runs the full Layout as a preset layout that puts each node at `at`. */
+function fullLayout(
+  cy: cytoscape.Core,
+  {
+    at,
+    animate = false,
+    positions,
+  }: {
+    at: Record<string, Point>;
+    animate?: boolean;
+    positions: PositionMap;
+  },
+) {
+  runFullLayout({
+    cy,
+    layout: "DAGRE_TB",
+    additionalLayoutsConfig: { DAGRE_TB: { name: "preset", positions: at } },
+    animate,
+    positions,
+  });
+}
+
+function fakeFrames() {
+  vi.useFakeTimers({
+    toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+  });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+const LAID_OUT = { a: { x: 10, y: 20 }, b: { x: 30, y: 40 } };
+
+describe("runFullLayout", () => {
+  test("remembers every node's position once the layout stops", () => {
     const cy = twoNodes();
     const positions: PositionMap = new Map();
-    const layout = presetLayout(cy, {
-      a: { x: 10, y: 20 },
-      b: { x: 30, y: 40 },
-    });
 
-    rememberPositionsAfterLayout(cy, layout, positions);
-    layout.run();
+    fullLayout(cy, { at: LAID_OUT, positions });
 
     expect(positions).toStrictEqual(
       new Map([
@@ -196,25 +225,41 @@ describe("rememberPositionsAfterLayout", () => {
   test("forgets nodes that are not on the canvas when the layout stops", () => {
     const cy = twoNodes();
     const positions: PositionMap = new Map([["hidden", { x: 500, y: 500 }]]);
-    const layout = presetLayout(cy, {
-      a: { x: 10, y: 20 },
-      b: { x: 30, y: 40 },
-    });
 
-    rememberPositionsAfterLayout(cy, layout, positions);
-    layout.run();
+    fullLayout(cy, { at: LAID_OUT, positions });
 
     expect([...positions.keys()]).toStrictEqual(["a", "b"]);
   });
 
-  test("ignores a different layout stopping", () => {
+  test("ignores a different layout stopping", async () => {
+    fakeFrames();
     const cy = twoNodes();
     const positions: PositionMap = new Map();
-    const remembered = presetLayout(cy, { a: { x: 10, y: 20 } });
 
-    rememberPositionsAfterLayout(cy, remembered, positions);
+    fullLayout(cy, { at: LAID_OUT, animate: true, positions });
     presetLayout(cy, { a: { x: 50, y: 60 } }).run();
+    const beforeFrames = new Map(positions);
+    await vi.advanceTimersByTimeAsync(1000);
 
+    expect(beforeFrames).toStrictEqual(new Map());
+    expect(positions).toStrictEqual(
+      new Map([
+        ["a", { x: 10, y: 20 }],
+        ["b", { x: 30, y: 40 }],
+      ]),
+    );
+  });
+
+  test("keeps no positions from a full layout a later change stopped", async () => {
+    fakeFrames();
+    const cy = twoNodes();
+    const positions: PositionMap = new Map();
+    fullLayout(cy, { at: LAID_OUT, animate: true, positions });
+
+    const stopped = stopFullLayout(cy);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(stopped).toBe(true);
     expect(positions).toStrictEqual(new Map());
   });
 });

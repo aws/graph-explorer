@@ -25,6 +25,8 @@ const FALLBACK_EDGE_LENGTH = 100;
 
 /** The relayout still running on each canvas, so the next change can stop it. */
 const runningLayouts = new WeakMap<CytoscapeType, cytoscape.Layouts>();
+/** The full Layout still running on each canvas, so a change can stop it. */
+const fullLayouts = new WeakMap<CytoscapeType, cytoscape.Layouts>();
 
 /**
  * Places the nodes a graph change added without running the Layout. Returns false when no node on the canvas or in
@@ -172,15 +174,47 @@ export function relayoutAligned({
   run.run();
 }
 
-/** Writes every node's position into `positions` when `layout` stops. */
-export function rememberPositionsAfterLayout(
-  cy: CytoscapeType,
-  layout: cytoscape.Layouts,
-  positions: PositionMap,
-) {
-  layout.one("layoutstop", () => {
+/** Runs the full Layout and fits the camera, and once it stops makes its result the memory. */
+export function runFullLayout({
+  cy,
+  layout,
+  additionalLayoutsConfig,
+  animate,
+  positions,
+}: {
+  cy: CytoscapeType;
+  layout: LayoutName;
+  additionalLayoutsConfig: LayoutsConfig;
+  animate: boolean;
+  positions: PositionMap;
+}) {
+  settleMotion(cy);
+  const run = createLayout(cy, layout, additionalLayoutsConfig, {
+    animate,
+    fit: true,
+  });
+  fullLayouts.set(cy, run);
+  run.one("layoutstop", () => {
+    // A layout a later change stopped never finished; its positions are not the drawing.
+    if (fullLayouts.get(cy) !== run) {
+      return;
+    }
+    fullLayouts.delete(cy);
     replaceMemory(positions, snapshot(cy));
   });
+  run.run();
+}
+
+/** Stops the full Layout still running on this canvas. Returns whether one was. */
+export function stopFullLayout(cy: CytoscapeType): boolean {
+  const run = fullLayouts.get(cy);
+  if (!run) {
+    return false;
+  }
+  // `stop()` emits `layoutstop` at once, so the entry goes first.
+  fullLayouts.delete(cy);
+  run.stop();
+  return true;
 }
 
 /** Writes a node's position into `positions` when the user drops it. Returns the cleanup. */
@@ -203,6 +237,8 @@ export function rememberDraggedPositions(
 
 /** Stops anything still moving, so the drawing on screen is final before the next change reads it or a layout runs. */
 export function settleMotion(cy: CytoscapeType) {
+  // A layout's own stop halts its animations without the next-frame jump that `stop(true, true)` makes.
+  stopFullLayout(cy);
   finishGlide(cy);
   cy.nodes().stop(true, true);
   cy.stop(true, true);

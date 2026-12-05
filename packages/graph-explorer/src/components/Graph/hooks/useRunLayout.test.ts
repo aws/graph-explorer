@@ -282,4 +282,37 @@ describe("useUpdateLayout", () => {
     expect(dagre).not.toStrictEqual(concentric);
     expect(behavior.positions).toStrictEqual(dagre);
   });
+
+  test("runs the full layout again when a change arrives while it runs", async () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const behavior = expandBehavior();
+    const laidOut = {
+      a: { x: 0, y: 100 },
+      b: { x: 100, y: 100 },
+      n: { x: 5000, y: 5000 },
+    };
+    const { update } = renderLayout(cy, behavior, {
+      initialLayout: "DAGRE_TB",
+      useAnimation: true,
+      additionalLayoutsConfig: {
+        DAGRE_TB: { name: "preset", positions: laidOut },
+      },
+    });
+
+    cy.add([node("n"), edge("a", "n")]);
+    update();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(cy.getElementById("n").position()).toStrictEqual({
+      x: 5000,
+      y: 5000,
+    });
+    expect(behavior.positions.get("n")).toStrictEqual({ x: 5000, y: 5000 });
+  });
 });

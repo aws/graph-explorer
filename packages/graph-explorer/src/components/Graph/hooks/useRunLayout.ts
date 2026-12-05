@@ -8,8 +8,8 @@ import { createLayout, type LayoutsConfig } from "../helpers/layout";
 import {
   placeAfterChange,
   rememberDraggedPositions,
-  rememberPositionsAfterLayout,
-  settleMotion,
+  runFullLayout,
+  stopFullLayout,
 } from "../stableLayout/stableLayout";
 
 interface UseUpdateLayout {
@@ -53,7 +53,9 @@ function useUpdateLayout({
       if (!expandBehavior) {
         return false;
       }
+      const interrupted = stopFullLayout(cy);
       const placed =
+        !interrupted &&
         previousLayoutRef.current === layout &&
         placeAfterChange({
           cy,
@@ -63,14 +65,13 @@ function useUpdateLayout({
           expandBehavior,
         });
       if (!placed) {
-        // A glide still running would pull nodes back after the layout moves them.
-        settleMotion(cy);
-        const run = createLayout(cy, layout, additionalLayoutsConfig, {
+        runFullLayout({
+          cy,
+          layout,
+          additionalLayoutsConfig,
           animate: useAnimation,
-          fit: true,
+          positions: expandBehavior.positions,
         });
-        rememberPositionsAfterLayout(cy, run, expandBehavior.positions);
-        run.run();
       }
       return true;
     },
