@@ -24,6 +24,7 @@ import {
   ClearCanvasButton,
   DownloadScreenshotButton,
   Graph,
+  GraphOptionsButton,
   GraphProvider,
   RerunLayoutButton,
   type SelectedElements,
@@ -42,6 +43,7 @@ import {
   type RenderedVertex,
   type RenderedVertexId,
   useDisplayVertexTypeConfigs,
+  useHighlightOnExpand,
   useRenderedEntities,
 } from "@/core";
 import { edgesOutOfFocusIdsAtom } from "@/core/StateProvider/edges";
@@ -52,12 +54,17 @@ import { cn, isVisible } from "@/utils";
 
 import { ExportGraphButton } from "./ExportGraphButton";
 import { GraphViewerEmptyState } from "./GraphViewerEmptyState";
+import { HighlightOnExpandSetting } from "./HighlightOnExpandSetting";
 import { ImportGraphButton } from "./ImportGraphButton";
 import ContextMenu from "./internalComponents/ContextMenu";
 import useContextMenu from "./useContextMenu";
+import { useForgetNodesOutsideSession } from "./useForgetNodesOutsideSession";
 import { useGraphSelection } from "./useGraphSelection";
 import useGraphStyles from "./useGraphStyles";
 import useNodeBadges from "./useNodeBadges";
+
+/** Nodes Graph View has shown, kept across remounts so a node a filter hid is still known when it comes back. */
+const graphViewKnownNodeIds = new Set<string>();
 
 // Prevent open context menu on Windows
 function onContextMenu(e: MouseEvent<HTMLDivElement>) {
@@ -144,6 +151,8 @@ function GraphViewerContent({
   };
 
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
+  const [highlightOnExpand] = useHighlightOnExpand();
+  useForgetNodesOutsideSession(graphViewKnownNodeIds);
 
   const { vertices: nodes, edges } = useRenderedEntities();
 
@@ -161,6 +170,9 @@ function GraphViewerContent({
             />
             <RerunLayoutButton />
             <ZoomToFitButton />
+            <GraphOptionsButton>
+              <HighlightOnExpandSetting />
+            </GraphOptionsButton>
             <div className="grow" />
             <DownloadScreenshotButton />
             <ExportGraphButton />
@@ -198,6 +210,10 @@ function GraphViewerContent({
             styles={styles}
             subscribeStyles={subscribeStyles}
             layout={layout}
+            expandBehavior={{
+              knownNodeIds: graphViewKnownNodeIds,
+              highlight: highlightOnExpand,
+            }}
             className="col-start-1 row-start-1 min-h-0 min-w-0"
             onContextMenu={onContextMenu}
           />

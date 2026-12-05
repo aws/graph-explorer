@@ -838,6 +838,7 @@ export function createRandomGraphViewLayout(): GraphViewLayout {
       }),
     }),
     detailsAutoOpenOnSelection: randomlyUndefined(createRandomBoolean()),
+    highlightOnExpand: randomlyUndefined(createRandomBoolean()),
     layoutAlgorithm: pickRandomElement(layoutNames),
   };
 }
