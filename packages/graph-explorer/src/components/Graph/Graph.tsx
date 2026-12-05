@@ -338,12 +338,12 @@ export const Graph = ({
           return;
         }
         createLayout(cy, layout, additionalLayoutsConfig, {
-          animate: true,
+          animate: useAnimation,
           fit: true,
         }).run();
       },
     }),
-    [additionalLayoutsConfig, cy, layout],
+    [additionalLayoutsConfig, cy, layout, useAnimation],
   );
 
   const isEmpty = !nodes.length && !edges.length;
