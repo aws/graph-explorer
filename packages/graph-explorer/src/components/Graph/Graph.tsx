@@ -31,7 +31,7 @@ import type { BadgeRenderer } from "./hooks/useRenderBadges";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import { runLayout } from "./helpers/layout";
+import { createLayout, type LayoutsConfig } from "./helpers/layout";
 import useAddClickEvents from "./hooks/useAddClickEvents";
 import useBlastRadius from "./hooks/useBlastRadius";
 import useConnectionsFilter from "./hooks/useConnectionsFilter";
@@ -73,7 +73,7 @@ export interface GraphProps<
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
-  additionalLayoutsConfig?: { [key: string]: Partial<cytoscape.LayoutOptions> };
+  additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
   expandBehavior?: ExpandBehavior;
@@ -337,7 +337,10 @@ export const Graph = ({
         if (!cy) {
           return;
         }
-        runLayout(cy, layout, additionalLayoutsConfig, true);
+        createLayout(cy, layout, additionalLayoutsConfig, {
+          animate: true,
+          fit: true,
+        }).run();
       },
     }),
     [additionalLayoutsConfig, cy, layout],
