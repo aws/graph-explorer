@@ -4,7 +4,8 @@ import type { LayoutName } from "@/core/graphLayout";
 
 import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 
-import { readGraphChange } from "../expand/graphChange";
+import { revealAfterLayout } from "../expand/camera";
+import { type GraphChange, readGraphChange } from "../expand/graphChange";
 import { highlight } from "../expand/highlight";
 import { createLayout, type LayoutsConfig } from "../helpers/layout";
 
@@ -23,7 +24,7 @@ interface UseUpdateLayout {
  * Performs a layout on the graph when new nodes or edges are added or removed.
  *
  * Existing nodes are locked when the layout is run, and unlocked when the layout is complete. With `expandBehavior`, an
- * expand also rings the nodes it adds and links.
+ * expand also rings the nodes it adds and links, and moves the camera only as far as it needs to show them.
  */
 function useUpdateLayout({
   cy,
@@ -40,18 +41,24 @@ function useUpdateLayout({
   const previousLayoutRef = useRef(layout);
   const previousGraphStructureVersionRef = useRef(graphStructureVersion);
 
-  const highlightExpand = useEffectEvent((cy: CytoscapeType) => {
-    if (!expandBehavior?.highlight) {
-      return;
-    }
-    const { freshIds, linkedIds } = readGraphChange({
-      cy,
-      previousNodeIds: previousNodesRef.current,
-      previousEdgeIds: previousEdgesRef.current,
-      isKnown: id => expandBehavior.knownNodeIds.has(id),
-    });
-    highlight(cy, [...freshIds, ...linkedIds]);
-  });
+  /** What an expand added, for a Graph with expand behavior, ringed when its highlight is on. */
+  const readExpand = useEffectEvent(
+    (cy: CytoscapeType): GraphChange | undefined => {
+      if (!expandBehavior) {
+        return undefined;
+      }
+      const change = readGraphChange({
+        cy,
+        previousNodeIds: previousNodesRef.current,
+        previousEdgeIds: previousEdgesRef.current,
+        isKnown: id => expandBehavior.knownNodeIds.has(id),
+      });
+      if (expandBehavior.highlight) {
+        highlight(cy, [...change.freshIds, ...change.linkedIds]);
+      }
+      return change;
+    },
+  );
   const rememberShownNodes = useEffectEvent((cy: CytoscapeType) => {
     cy.nodes().forEach(node => {
       expandBehavior?.knownNodeIds.add(node.id());
@@ -78,8 +85,9 @@ function useUpdateLayout({
         )
       : [];
 
+    const change = shouldLock ? readExpand(cy) : undefined;
+
     if (shouldLock) {
-      highlightExpand(cy);
       // Lock all the previous nodes
       cy.batch(() => {
         nodesToLock.forEach(node => {
@@ -89,10 +97,19 @@ function useUpdateLayout({
     }
 
     // Perform the layout for any new nodes
-    createLayout(cy, layout, additionalLayoutsConfig, {
+    const run = createLayout(cy, layout, additionalLayoutsConfig, {
       animate: useAnimation,
-      fit: true,
-    }).run();
+      fit: !change,
+    });
+    // An expand moves the camera only as far as it needs, and only when it added a node the canvas has not shown.
+    revealAfterLayout(
+      cy,
+      run,
+      change?.freshIds.length
+        ? [...change.freshIds, ...(change.anchorId ? [change.anchorId] : [])]
+        : [],
+    );
+    run.run();
     onLayoutUpdated?.(cy, layout);
 
     if (shouldLock) {
