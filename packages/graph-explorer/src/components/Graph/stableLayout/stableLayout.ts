@@ -167,9 +167,7 @@ export function relayoutAligned({
       revealIds: [],
       highlightIds: [],
     });
-    for (const [id, p] of after) {
-      positions.set(id, p);
-    }
+    replaceMemory(positions, after);
   });
   run.run();
 }
@@ -181,9 +179,7 @@ export function rememberPositionsAfterLayout(
   positions: PositionMap,
 ) {
   layout.one("layoutstop", () => {
-    cy.nodes().forEach(node => {
-      positions.set(node.id(), { ...node.position() });
-    });
+    replaceMemory(positions, snapshot(cy));
   });
 }
 
@@ -213,6 +209,14 @@ export function settleMotion(cy: CytoscapeType) {
   const running = runningLayouts.get(cy);
   runningLayouts.delete(cy);
   running?.stop();
+}
+
+/** Makes `drawing` the whole position memory, so nodes off the canvas come back beside their neighbors. */
+function replaceMemory(positions: PositionMap, drawing: PositionMap) {
+  positions.clear();
+  for (const [id, p] of drawing) {
+    positions.set(id, p);
+  }
 }
 
 function snapshot(cy: CytoscapeType): PositionMap {

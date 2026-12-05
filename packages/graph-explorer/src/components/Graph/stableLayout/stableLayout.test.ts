@@ -193,6 +193,20 @@ describe("rememberPositionsAfterLayout", () => {
     );
   });
 
+  test("forgets nodes that are not on the canvas when the layout stops", () => {
+    const cy = twoNodes();
+    const positions: PositionMap = new Map([["hidden", { x: 500, y: 500 }]]);
+    const layout = presetLayout(cy, {
+      a: { x: 10, y: 20 },
+      b: { x: 30, y: 40 },
+    });
+
+    rememberPositionsAfterLayout(cy, layout, positions);
+    layout.run();
+
+    expect([...positions.keys()]).toStrictEqual(["a", "b"]);
+  });
+
   test("ignores a different layout stopping", () => {
     const cy = twoNodes();
     const positions: PositionMap = new Map();
@@ -529,6 +543,57 @@ describe("placeAfterChange", () => {
       pan: { x: -5000, y: -5000 },
     });
   });
+
+  test("puts nodes a re-run layout forgot beside their neighbors, apart, with no ring and no camera move", () => {
+    const cy = canvas(
+      [
+        { id: "a", at: { x: 2000, y: 2000 } },
+        { id: "b", at: { x: 3000, y: 3000 } },
+        { id: "c", at: { x: 1000, y: 3000 } },
+      ],
+      [
+        ["a", "b"],
+        ["a", "c"],
+      ],
+    );
+    const expandBehavior: ExpandBehavior = {
+      knownNodeIds: new Set(["a", "b", "c"]),
+      positions: snapshot(cy),
+      highlight: true,
+    };
+    cy.remove("#b, #c");
+    change(cy, { layout: "CONCENTRIC", expandBehavior });
+    relayoutAligned({
+      cy,
+      layout: "CONCENTRIC",
+      additionalLayoutsConfig: {},
+      positions: expandBehavior.positions,
+    });
+    cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
+
+    change(cy, {
+      layout: "CONCENTRIC",
+      nodes: [{ id: "b" }, { id: "c" }],
+      edges: [
+        ["a", "b"],
+        ["a", "c"],
+      ],
+      expandBehavior,
+    });
+
+    const a = positionOf(cy, "a");
+    const distances = ["b", "c"].map(id => {
+      const p = positionOf(cy, id);
+      return Math.hypot(p.x - a.x, p.y - a.y);
+    });
+    expect(distances.every(d => d < 300)).toBe(true);
+    expect(overlappingPairs(cy)).toStrictEqual([]);
+    expect(ringed(cy)).toStrictEqual([]);
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual({
+      zoom: 1,
+      pan: { x: -5000, y: -5000 },
+    });
+  });
 });
 
 describe("settleMotion", () => {
@@ -648,6 +713,21 @@ describe("relayoutAligned", () => {
     expect(endCentroid.x).toBeCloseTo(startCentroid.x, 6);
     expect(endCentroid.y).toBeCloseTo(startCentroid.y, 6);
     expect(positionOf(cy, "a").y).toBe(positionOf(cy, "b").y);
+    expect(positions).toStrictEqual(snapshot(cy));
+  });
+
+  test("forgets nodes that are not on the canvas", () => {
+    const cy = starDrawing();
+    const positions: PositionMap = new Map([["hidden", { x: 0, y: 0 }]]);
+
+    relayoutAligned({
+      cy,
+      layout: "CONCENTRIC",
+      additionalLayoutsConfig: {},
+      positions,
+    });
+
+    expect(positions.has("hidden")).toBe(false);
     expect(positions).toStrictEqual(snapshot(cy));
   });
 });
