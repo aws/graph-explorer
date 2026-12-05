@@ -20,29 +20,38 @@ function stateWithTwoVertices() {
   return { state, ids };
 }
 
+function memoryOf(ids: string[]) {
+  return {
+    knownNodeIds: new Set(ids),
+    positions: new Map(ids.map(id => [id, { x: 0, y: 0 }])),
+  };
+}
+
 describe("useForgetNodesOutsideSession", () => {
   test("forgets nodes that are not in the session", () => {
     const { state, ids } = stateWithTwoVertices();
-    const knownNodeIds = new Set<string>([...ids, "gone"]);
+    const { knownNodeIds, positions } = memoryOf([...ids, "gone"]);
 
     renderHookWithState(
-      () => useForgetNodesOutsideSession(knownNodeIds),
+      () => useForgetNodesOutsideSession(knownNodeIds, positions),
       state,
     );
 
-    expect(knownNodeIds).toStrictEqual(new Set(ids));
+    expect([...knownNodeIds]).toStrictEqual(ids);
+    expect([...positions.keys()]).toStrictEqual(ids);
   });
 
   test("forgets a node removed from the graph", () => {
     const { state, ids } = stateWithTwoVertices();
-    const knownNodeIds = new Set<string>(ids);
+    const { knownNodeIds, positions } = memoryOf(ids);
     renderHookWithState(
-      () => useForgetNodesOutsideSession(knownNodeIds),
+      () => useForgetNodesOutsideSession(knownNodeIds, positions),
       state,
     );
 
     act(() => getAppStore().set(nodesAtom, toNodeMap([state.vertices[0]])));
 
-    expect(knownNodeIds).toStrictEqual(new Set([ids[0]]));
+    expect([...knownNodeIds]).toStrictEqual([ids[0]]);
+    expect([...positions.keys()]).toStrictEqual([ids[0]]);
   });
 });

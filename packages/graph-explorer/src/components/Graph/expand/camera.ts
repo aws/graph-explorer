@@ -17,9 +17,6 @@ export const REVEAL_PADDING = 30;
 export const GLIDE_MS = 450;
 export const GLIDE_EASING = "ease-in-out-cubic";
 
-/** The latest layout run on each canvas, so only its reveal moves the camera. */
-const latestRuns = new WeakMap<CytoscapeType, cytoscape.Layouts>();
-
 export function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -32,47 +29,6 @@ export function canvasView(cy: CytoscapeType): CanvasView {
     pan: cy.pan(),
     minZoom: cy.minZoom(),
   };
-}
-
-/**
- * When `run` stops, moves the camera the least that shows the `ids` nodes, unless a later run started on this canvas
- * first. A run with no `ids` only cancels an earlier run's reveal.
- */
-export function revealAfterLayout(
-  cy: CytoscapeType,
-  run: cytoscape.Layouts,
-  ids: string[],
-) {
-  latestRuns.set(cy, run);
-  if (!ids.length) {
-    return;
-  }
-  run.one("layoutstop", () => {
-    if (latestRuns.get(cy) !== run || cy.destroyed()) {
-      return;
-    }
-    const idSet = new Set(ids);
-    const box = cy
-      .nodes()
-      .filter(node => idSet.has(node.id()))
-      .boundingBox({
-        includeLabels: true,
-        includeOverlays: false,
-        includeUnderlays: false,
-      });
-    const target = revealViewport(canvasView(cy), box);
-    if (!target) {
-      return;
-    }
-    if (prefersReducedMotion()) {
-      cy.viewport(target);
-    } else {
-      cy.animate(
-        { zoom: target.zoom, pan: target.pan },
-        { duration: GLIDE_MS, easing: GLIDE_EASING },
-      );
-    }
-  });
 }
 
 /**

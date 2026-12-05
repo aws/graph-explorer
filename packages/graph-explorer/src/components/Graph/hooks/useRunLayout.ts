@@ -4,10 +4,13 @@ import type { LayoutName } from "@/core/graphLayout";
 
 import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 
-import { revealAfterLayout } from "../expand/camera";
-import { type GraphChange, readGraphChange } from "../expand/graphChange";
-import { highlight } from "../expand/highlight";
 import { createLayout, type LayoutsConfig } from "../helpers/layout";
+import {
+  placeAfterChange,
+  rememberDraggedPositions,
+  runFullLayout,
+  stopFullLayout,
+} from "../stableLayout/stableLayout";
 
 interface UseUpdateLayout {
   cy?: CytoscapeType;
@@ -23,8 +26,8 @@ interface UseUpdateLayout {
 /**
  * Performs a layout on the graph when new nodes or edges are added or removed.
  *
- * Existing nodes are locked when the layout is run, and unlocked when the layout is complete. With `expandBehavior`, an
- * expand also rings the nodes it adds and links, and moves the camera only as far as it needs to show them.
+ * Existing nodes are locked when the layout is run, and unlocked when the layout is complete. With `expandBehavior`,
+ * added nodes are placed in place instead, and the Layout runs only for a first load or a layout change.
  */
 function useUpdateLayout({
   cy,
@@ -41,22 +44,37 @@ function useUpdateLayout({
   const previousLayoutRef = useRef(layout);
   const previousGraphStructureVersionRef = useRef(graphStructureVersion);
 
-  /** What an expand added, for a Graph with expand behavior, ringed when its highlight is on. */
-  const readExpand = useEffectEvent(
-    (cy: CytoscapeType): GraphChange | undefined => {
+  /**
+   * Places the change in place for a Graph with expand behavior, or runs the full Layout when there is nothing to
+   * place from or the Layout changed. Returns false without expand behavior.
+   */
+  const updateWithExpandBehavior = useEffectEvent(
+    (cy: CytoscapeType, layout: LayoutName): boolean => {
       if (!expandBehavior) {
-        return undefined;
+        return false;
       }
-      const change = readGraphChange({
-        cy,
-        previousNodeIds: previousNodesRef.current,
-        previousEdgeIds: previousEdgesRef.current,
-        isKnown: id => expandBehavior.knownNodeIds.has(id),
-      });
-      if (expandBehavior.highlight) {
-        highlight(cy, [...change.freshIds, ...change.linkedIds]);
+      const interrupted = stopFullLayout(cy);
+      const placed =
+        !interrupted &&
+        previousLayoutRef.current === layout &&
+        placeAfterChange({
+          cy,
+          layout,
+          previousNodeIds: previousNodesRef.current,
+          previousEdgeIds: previousEdgesRef.current,
+          additionalLayoutsConfig,
+          expandBehavior,
+        });
+      if (!placed) {
+        runFullLayout({
+          cy,
+          layout,
+          additionalLayoutsConfig,
+          animate: useAnimation,
+          positions: expandBehavior.positions,
+        });
       }
-      return change;
+      return true;
     },
   );
   const rememberShownNodes = useEffectEvent((cy: CytoscapeType) => {
@@ -71,61 +89,54 @@ function useUpdateLayout({
       return;
     }
 
-    // Only lock the previous nodes if the layout is the same, the graph has been updated, and there is at least one node.
-    const shouldLock =
-      previousLayoutRef.current === layout &&
-      previousGraphStructureVersionRef.current !== graphStructureVersion &&
-      previousNodesRef.current.size > 0;
+    if (updateWithExpandBehavior(cy, layout)) {
+      onLayoutUpdated?.(cy, layout);
+    } else {
+      // Only lock the previous nodes if the layout is the same, the graph has been updated, and there is at least one node.
+      const shouldLock =
+        previousLayoutRef.current === layout &&
+        previousGraphStructureVersionRef.current !== graphStructureVersion &&
+        previousNodesRef.current.size > 0;
 
-    // Reduce the number of iterations over the node collection
-    const nodesInGraph = cy.nodes();
-    const nodesToLock = shouldLock
-      ? nodesInGraph.filter(cyNode =>
-          previousNodesRef.current.has(cyNode.data().id),
-        )
-      : [];
+      // Reduce the number of iterations over the node collection
+      const nodesInGraph = cy.nodes();
+      const nodesToLock = shouldLock
+        ? nodesInGraph.filter(cyNode =>
+            previousNodesRef.current.has(cyNode.data().id),
+          )
+        : [];
 
-    const change = shouldLock ? readExpand(cy) : undefined;
-
-    if (shouldLock) {
-      // Lock all the previous nodes
-      cy.batch(() => {
-        nodesToLock.forEach(node => {
-          node.lock();
+      if (shouldLock) {
+        // Lock all the previous nodes
+        cy.batch(() => {
+          nodesToLock.forEach(node => {
+            node.lock();
+          });
         });
-      });
-    }
+      }
 
-    // Perform the layout for any new nodes
-    const run = createLayout(cy, layout, additionalLayoutsConfig, {
-      animate: useAnimation,
-      fit: !change,
-    });
-    // An expand moves the camera only as far as it needs, and only when it added a node the canvas has not shown.
-    revealAfterLayout(
-      cy,
-      run,
-      change?.freshIds.length
-        ? [...change.freshIds, ...(change.anchorId ? [change.anchorId] : [])]
-        : [],
-    );
-    run.run();
-    onLayoutUpdated?.(cy, layout);
+      // Perform the layout for any new nodes
+      createLayout(cy, layout, additionalLayoutsConfig, {
+        animate: useAnimation,
+        fit: true,
+      }).run();
+      onLayoutUpdated?.(cy, layout);
 
-    if (shouldLock) {
-      // Unlock all the previous nodes
-      cy.batch(() => {
-        nodesToLock.forEach(node => {
-          node.unlock();
+      if (shouldLock) {
+        // Unlock all the previous nodes
+        cy.batch(() => {
+          nodesToLock.forEach(node => {
+            node.unlock();
+          });
         });
-      });
+      }
     }
 
     rememberShownNodes(cy);
 
     // Update the refs for previous state so we can compare the next time the graph is updated
     previousLayoutRef.current = layout;
-    previousNodesRef.current = new Set(nodesInGraph.map(node => node.id()));
+    previousNodesRef.current = new Set(cy.nodes().map(node => node.id()));
     previousEdgesRef.current = new Set(cy.edges().map(edge => edge.id()));
     previousGraphStructureVersionRef.current = graphStructureVersion;
   }, [
@@ -137,6 +148,14 @@ function useUpdateLayout({
     graphStructureVersion,
     mounted,
   ]);
+
+  const positions = expandBehavior?.positions;
+  useEffect(() => {
+    if (!cy || !positions) {
+      return;
+    }
+    return rememberDraggedPositions(cy, positions);
+  }, [cy, positions]);
 }
 
 export default useUpdateLayout;

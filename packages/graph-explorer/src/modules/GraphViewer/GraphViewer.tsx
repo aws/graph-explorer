@@ -26,6 +26,7 @@ import {
   Graph,
   GraphOptionsButton,
   GraphProvider,
+  type PositionMap,
   RerunLayoutButton,
   type SelectedElements,
   SelectLayout,
@@ -65,6 +66,8 @@ import useNodeBadges from "./useNodeBadges";
 
 /** Nodes Graph View has shown, kept across remounts so a node a filter hid is still known when it comes back. */
 const graphViewKnownNodeIds = new Set<string>();
+/** Graph View's node positions, kept across remounts so a node that comes back returns to its spot. */
+const graphViewPositions: PositionMap = new Map();
 
 // Prevent open context menu on Windows
 function onContextMenu(e: MouseEvent<HTMLDivElement>) {
@@ -152,7 +155,7 @@ function GraphViewerContent({
 
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
   const [highlightOnExpand] = useHighlightOnExpand();
-  useForgetNodesOutsideSession(graphViewKnownNodeIds);
+  useForgetNodesOutsideSession(graphViewKnownNodeIds, graphViewPositions);
 
   const { vertices: nodes, edges } = useRenderedEntities();
 
@@ -212,6 +215,7 @@ function GraphViewerContent({
             layout={layout}
             expandBehavior={{
               knownNodeIds: graphViewKnownNodeIds,
+              positions: graphViewPositions,
               highlight: highlightOnExpand,
             }}
             className="col-start-1 row-start-1 min-h-0 min-w-0"
