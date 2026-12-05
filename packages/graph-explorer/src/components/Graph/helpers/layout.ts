@@ -5,22 +5,28 @@ import type { CytoscapeType } from "../Graph.model";
 
 import { availableLayoutsConfig } from "./layoutConfig";
 
+/** Layout options by Layout name, merged over the built-in options for that Layout. */
+export type LayoutsConfig = {
+  [layoutName: string]: Partial<cytoscape.LayoutOptions>;
+};
+
 type ExpandedCytoscapeLayoutOptions = {
   fixedNodeConstraint?: {
     nodeId: EntityRawId;
     position: { x: number; y: number };
   }[];
 };
-export const runLayout = (
+/** Builds the named Layout over the whole graph; the caller runs it. */
+export function createLayout(
   cyReference: CytoscapeType,
   layoutName: LayoutName,
   additionalLayoutsConfig: {
     [layoutName: string]: Partial<
       cytoscape.LayoutOptions & ExpandedCytoscapeLayoutOptions
     >;
-  } = {},
-  useAnimation = false,
-) => {
+  },
+  { animate, fit }: { animate: boolean; fit: boolean },
+) {
   const _layout = {
     ...availableLayoutsConfig[layoutName],
     ...additionalLayoutsConfig[layoutName],
@@ -28,7 +34,8 @@ export const runLayout = (
   if (_layout) {
     // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore: Animate is not a cytoscape.LayoutOption. Need to check
-    _layout.animate = useAnimation;
+    _layout.animate = animate;
+    _layout.fit = fit;
     if (layoutName === "F_COSE") {
       // using the fixedNodeConstraint of the newer version of cytoscape-fcose to achieve a better relayout when
       // there are locked nodes
@@ -38,15 +45,13 @@ export const runLayout = (
         position: node.position(),
       }));
     }
-    const layout = cyReference.layout(_layout as cytoscape.LayoutOptions);
-    layout.run();
-    return;
+    return cyReference.layout(_layout);
   }
 
   throw new Error(
     "Layout configuration not found, if you are using a custom layout make sure to pass down the" +
       " layout configuration through the additionalLayouts Prop ",
   );
-};
+}
 
 export const graphLayouts = Object.keys(availableLayoutsConfig);
