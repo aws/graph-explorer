@@ -25,16 +25,7 @@ export default defineConfig({
     printWidth: 80,
     arrowParens: "avoid",
     proseWrap: "never",
-    // Skills are vendored verbatim from upstream — format them and every sync
-    // diff fills with our own reformatting instead of real changes. Everything
-    // else under the agent directories is ours, and is formatted normally.
-    ignorePatterns: [
-      "pnpm-lock.yaml",
-      ".agents/skills/",
-      ".claude/skills/",
-      ".codex/skills/",
-      ".kiro/skills/",
-    ],
+    ignorePatterns: ["pnpm-lock.yaml"],
     sortImports: {
       groups: [
         "type-import",

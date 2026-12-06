@@ -52,7 +52,7 @@ The cases below are Important. The structure and style rules in `AGENTS.md` are 
 - Memoization or re-render advice. The React Compiler handles this unless it bails out on that component.
 - Security behavior the [Security model](#security-model) section assigns to the deployer. Accepted defaults aren't covered by this exclusion.
 - Missing ADRs, missing glossary entries, or missing tests for components that only render UI.
-- Files under `.agents/skills/`, `.claude/skills/`, and `.kiro/skills/`, plus `skills-lock.json` and `THIRD_PARTY_LICENSES.txt`.
+- `THIRD_PARTY_LICENSES.txt`.
 - In `pnpm-lock.yaml`, report only churn that's unrelated to the PR.
 
 ## Writing comments
