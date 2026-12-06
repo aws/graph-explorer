@@ -12,8 +12,6 @@ on:
       - "docs/**"
       - "packages/docs/src/content/**"
       - "**/*.md"
-      - ".agents/**"
-      - ".claude/**"
   schedule:
     # Every Monday at 9:00 UTC, so new CodeQL queries run against unchanged code
     - cron: "0 9 * * 1"

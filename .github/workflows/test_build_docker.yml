@@ -10,8 +10,6 @@ on:
       - "docs/**"
       - "packages/docs/**"
       - "**/*.md"
-      - ".agents/**"
-      - ".claude/**"
 
 permissions:
   contents: read
