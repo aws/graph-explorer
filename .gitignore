@@ -14,8 +14,9 @@
 # Local planning docs
 plans/
 
-# Claude Code worktrees
-.claude/worktrees/
+# Local agent folders, such as skills and settings
+/.agents/
+/.claude/
 
 # Scratch space for agent temporary files
 .scratch/
