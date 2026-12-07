@@ -345,7 +345,7 @@ function servingInvalidConnection(text: string, base: ServerStart = https) {
 }
 
 /**
- * Expects the refusal setup-ssl.sh prints when it can't generate certificates
+ * Expects the refusal the certificate step prints when it can't generate certificates
  * for lack of HOST and `missing` of the files in cert-info are absent. The
  * script wrote .env before it refused.
  */
@@ -827,7 +827,7 @@ export const deployments: Deployment[] = [
     secondStart: "restart",
     // The entrypoint reads PROXY_SERVER_HTTPS_CONNECTION by its first match,
     // not its last, so a restart's repeated "true" line doesn't re-trigger
-    // setup-ssl.sh. The container keeps serving TLS on the certificate
+    // the certificate step. The container keeps serving TLS on the certificate
     // generated at first start, though the entrypoint logs that SSL is
     // disabled.
     expected: [
@@ -904,7 +904,7 @@ export const deployments: Deployment[] = [
     name: "PROXY_SERVER_HTTPS_CONNECTION=true in a mounted .env",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
     // The mounted "true" and the appended "true" read back as "true\ntrue",
-    // which isn't the exact "true" that triggers setup-ssl.sh.
+    // which isn't the exact "true" that triggers the certificate step.
     expected: missingCertificates,
   },
   {
@@ -922,7 +922,7 @@ export const deployments: Deployment[] = [
   {
     name: "no HOST and no certificate files",
     host: false,
-    // setup-ssl.sh needs HOST to generate a certificate, and finds none to
+    // The certificate step needs HOST to generate a certificate, and finds none to
     // reuse, so the entrypoint refuses.
     expected: noCertificateFiles([
       "rootCA.key",
@@ -936,14 +936,14 @@ export const deployments: Deployment[] = [
     name: "no HOST with all five certificate files in cert-info",
     host: false,
     existingCertificates: "all",
-    // setup-ssl.sh reuses the files it finds.
+    // The certificate step reuses the files it finds.
     expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "no HOST with only server.key and server.crt in cert-info",
     host: false,
     existingCertificates: "server-only",
-    // setup-ssl.sh reuses only a complete set of files, so the entrypoint
+    // The certificate step reuses only a complete set of files, so the entrypoint
     // refuses.
     expected: noCertificateFiles(["rootCA.key", "rootCA.crt", "server.csr"]),
   },
@@ -1244,7 +1244,7 @@ export const deployments: Deployment[] = [
   {
     name: "an empty configuration folder in a new container with all five certificate files present",
     existingCertificates: "all",
-    // With HOST set, setup-ssl.sh generates a new certificate over the files
+    // With HOST set, the certificate step generates a new certificate over the files
     // in cert-info, whatever they hold.
     expected: standardTls,
   },
@@ -1330,7 +1330,7 @@ export const deployments: Deployment[] = [
       PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://db.example.com:8182",
     },
     // The server reads every setting from .env. HOST there doesn't reach
-    // setup-ssl.sh, which reuses the existing certificates.
+    // the certificate step, which reuses the existing certificates.
     expected: served(https, {
       envFile: {
         HOST: "graph.example.com",

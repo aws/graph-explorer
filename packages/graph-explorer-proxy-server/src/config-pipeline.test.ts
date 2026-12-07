@@ -48,7 +48,7 @@ const fakeOpenssl = [
   'echo "$*" >> "$(dirname "$0")/../openssl-calls"',
   "while [ $# -gt 0 ]; do",
   '  case "$1" in',
-  '    -out|-keyout) printf placeholder > "$2"; shift ;;',
+  '    -out|-keyout|-CAserial) printf placeholder > "$2"; shift ;;',
   "  esac",
   "  shift",
   "done",
@@ -161,11 +161,17 @@ describe("deployment scenarios: shell startup", () => {
 
   beforeEach(() => {
     ({ workDir, configDir, scriptPath } = createEntrypointWorkDir());
-    for (const script of ["process-environment.sh", "setup-ssl.sh"]) {
-      const target = path.join(workDir, script);
-      fs.copyFileSync(path.join(repoRoot, script), target);
-      fs.chmodSync(target, 0o755);
-    }
+    const processEnvironment = path.join(workDir, "process-environment.sh");
+    fs.copyFileSync(
+      path.join(repoRoot, "process-environment.sh"),
+      processEnvironment,
+    );
+    fs.chmodSync(processEnvironment, 0o755);
+    fs.writeFileSync(
+      path.join(workDir, "setup-certificates"),
+      `#!/bin/sh\nexec "${process.execPath}" "${path.join(proxyServerRoot, "src", "setup-certificates.ts")}"\n`,
+      { mode: 0o755 },
+    );
     certDir = path.join(workDir, "cert-info");
     resetCertificateFolder();
     binDir = path.join(workDir, "bin");

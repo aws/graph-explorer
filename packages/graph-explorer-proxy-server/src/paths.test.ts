@@ -2,7 +2,13 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, test, vi } from "vite-plus/test";
 
-import { clientRoot, isDirectory, proxyServerRoot } from "./paths.ts";
+import {
+  clientRoot,
+  isDirectory,
+  isMissingFileError,
+  isUnwritableError,
+  proxyServerRoot,
+} from "./paths.ts";
 
 test("clientRoot is points to graph-explorer", () => {
   expect(clientRoot).toMatch("/packages/graph-explorer");
@@ -31,5 +37,50 @@ describe("isDirectory", () => {
     });
     expect(() => isDirectory("/any/path")).toThrow("unexpected");
     vi.restoreAllMocks();
+  });
+});
+
+describe("isMissingFileError", () => {
+  test("is true for the error reading a path that doesn't exist", () => {
+    let error: unknown;
+    try {
+      fs.readFileSync("/does/not/exist");
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(isMissingFileError(error)).toBe(true);
+  });
+
+  test("is false for any other error", () => {
+    let error: unknown;
+    try {
+      fs.readFileSync(proxyServerRoot);
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(isMissingFileError(error)).toBe(false);
+    expect(isMissingFileError(new Error("ENOENT"))).toBe(false);
+    expect(isMissingFileError("ENOENT")).toBe(false);
+  });
+});
+
+describe("isUnwritableError", () => {
+  test.for(["EROFS", "EACCES", "EPERM"])(
+    "is true for a write refused with %s",
+    code => {
+      expect(isUnwritableError(Object.assign(new Error(code), { code }))).toBe(
+        true,
+      );
+    },
+  );
+
+  test("is false for any other error", () => {
+    expect(
+      isUnwritableError(Object.assign(new Error("ENOENT"), { code: "ENOENT" })),
+    ).toBe(false);
+    expect(isUnwritableError(new Error("EACCES"))).toBe(false);
+    expect(isUnwritableError("EACCES")).toBe(false);
   });
 });

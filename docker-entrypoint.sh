@@ -16,9 +16,10 @@ NEPTUNE_NOTEBOOK_VALUE=$(grep -e '^NEPTUNE_NOTEBOOK=' "$CONFIGURATION_FOLDER_PAT
 
 # Left reading the first match on purpose, unlike NEPTUNE_NOTEBOOK above. On a
 # restart this grep returns "true\ntrue", the "true" != "true\ntrue" check
-# below fails, and setup-ssl.sh is skipped, so the container keeps serving TLS
-# on the certificate generated at first start instead of regenerating one and
-# breaking trust for anyone who accepted the original root CA.
+# below fails, and the certificate step is skipped, so the container keeps
+# serving TLS on the certificate generated at first start instead of
+# regenerating one and breaking trust for anyone who accepted the original
+# root CA.
 PROXY_SERVER_HTTPS_CONNECTION_VALUE=$(grep -e '^PROXY_SERVER_HTTPS_CONNECTION=' "$CONFIGURATION_FOLDER_PATH/.env" | cut -d "=" -f 2 || true)
 
 # The notebook preset serves HTTP only, so certificates would go unused. With
@@ -30,7 +31,7 @@ if [ "$NEPTUNE_NOTEBOOK_VALUE" = "true" ]; then
 elif [ -n "$PROXY_SERVER_HTTPS_CONNECTION_VALUE" ] && [ "$PROXY_SERVER_HTTPS_CONNECTION_VALUE" = "true" ]; then
     CERT_DIR=/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
         HOST="$HOST" \
-        ./setup-ssl.sh
+        node /graph-explorer/packages/graph-explorer-proxy-server/src/setup-certificates.ts
 else
     echo "SSL disabled. Skipping self-signed certificate generation."
 fi

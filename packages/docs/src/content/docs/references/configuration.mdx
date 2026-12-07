@@ -19,6 +19,8 @@ The hostname you open Graph Explorer at, such as `localhost` or `graph.example.c
 
 **With HTTPS**, `HOST` names the self-signed certificate, as its Subject Alternative Name. In Docker, it also decides where the certificate comes from. When it is set, a new container generates a fresh self-signed certificate for that hostname, which invalidates any trust you granted to the previous one. When it is unset, the container reuses the certificate files already in `cert-info` and stops if any are missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
 
+When the container generates the certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+
 **Hostnames the server answers.** In some setups the server answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`, and refuses others with a 403 response. Find your setup:
 
 | Setup | Hostnames answered |

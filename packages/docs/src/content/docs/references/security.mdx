@@ -96,6 +96,8 @@ How Graph Explorer behaves on the wire, for anyone adding an access control laye
 
 Graph Explorer serves over HTTPS by default using a self-signed certificate. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set, the entrypoint script generates a fresh self-signed certificate when a new container starts. When `HOST` is not set, the entrypoint reuses the certificate files already in `cert-info` and stops the container if any are missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
 
+To generate the certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+
 ### Certificate files
 
 The proxy server reads certificates from the following location inside the container:
@@ -112,6 +114,8 @@ The proxy server reads certificates from the following location inside the conta
 ```
 
 If HTTPS is enabled and any of these files are missing, the server will exit with an error listing the missing files.
+
+The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. A template without that line is used as it is, and startup logs a warning that `HOST` wasn't added to it.
 
 ### Keeping the certificate across container replacements
 
