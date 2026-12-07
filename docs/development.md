@@ -95,6 +95,45 @@ At this point, Graph Explorer should be successfully running and it is asking yo
 
 On macOS, only root can listen on ports below 1024 on `127.0.0.1`, so the proxy server stops at startup on the default port `80` with a permission error. Add `PROXY_SERVER_PORT=9250` to `packages/graph-explorer/.env.local`, which the dev server reads too. See [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_port).
 
+## Run several worktrees at once
+
+`pnpm dev` uses the same ports in every checkout, so two Git worktrees can't run it at the same time. [Portless](https://github.com/vercel-labs/portless) is an optional tool that gives each worktree its own ports and a stable, named `.localhost` URL. The repo carries its settings in `portless.json`, and you install and manage Portless yourself. `pnpm dev` works as before.
+
+### Set up Portless
+
+Install Portless 0.19.0 or later globally, then start its proxy as the [Portless docs](https://github.com/vercel-labs/portless) describe.
+
+```bash
+pnpm add -g portless
+```
+
+Keep the proxy and the `portless` command on the same version. An older proxy that is still running can stop picking up new routes, so the URL returns a 404. `portless --version` prints the command's version. After you install or upgrade Portless, restart the proxy with `portless proxy stop` and then `portless proxy start`, with the options it runs with now. If you installed the proxy as a startup service with `portless service install`, run `portless service install` again instead, with the options it runs with now, since the service keeps starting the version it was installed from.
+
+Keep the proxy reachable from this machine only. URLs that end in `.local` mean other machines on your network can reach it, which is outside [Supported Hosting](https://aws.github.io/graph-explorer/references/security/#supported-hosting). If you see them, restart the proxy without `--lan` or `--ip`: stop it with `portless proxy stop`, then start it again with `PORTLESS_LAN=0 portless proxy start` and its other options. If it runs as a startup service, run `PORTLESS_LAN=0 portless service install` again with its other options, without `--lan` or `--ip`, instead. Portless uses whatever proxy it finds running, so on a machine where other people have accounts, use `pnpm dev` instead.
+
+### Run it
+
+From the repo root, run:
+
+```bash
+portless
+```
+
+It reads `portless.json` and starts the Vite dev server and the proxy server. Open the URL it prints. The URL's shape depends on your proxy's settings. On an HTTPS proxy on port 443, the URLs are:
+
+- From the main checkout: `https://graph-explorer.localhost`
+- From a linked worktree: `https://<label>.graph-explorer.localhost`, where `<label>` is the last `/` segment of the worktree's branch name
+
+A linked worktree on `main` or on a detached `HEAD` gets no label, so its URL is the main checkout's. Branches that end in the same `/` segment, such as `feature/export` and `fix/export`, get the same label. A branch named `api` gets the URL of the main checkout's proxy server. In each case, the second `portless` stops with an error that the name is already registered. Its `--force` hint doesn't work from the repo root. Set a label by hand to run it anyway, with `PORTLESS_PREFIX=<label> portless`.
+
+The proxy server gets its own URL, with `api.graph-explorer` in place of `graph-explorer`, and the Vite dev server forwards API requests to it through `PORTLESS_URL_API_GRAPH_EXPLORER`, which Portless sets.
+
+The browser keeps saved connections per origin, so each Portless URL has its own connection list, separate from the one at `http://localhost:5173`. On first use, it loads the default connection configured for that worktree, if there is one.
+
+Press Ctrl+C to stop the dev servers. The Portless proxy keeps running, and it's yours to manage.
+
+The docs site doesn't start under Portless. Portless starts every workspace package that has a `dev` script, and has no setting to leave one out, so `portless.json` points `packages/docs` at a script name it doesn't have. Run `pnpm docs:dev` for the docs site.
+
 ## Build for production
 
 ```bash
