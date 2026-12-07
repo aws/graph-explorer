@@ -11,10 +11,10 @@
   },
   "dependencies": {
     "@aws-crypto/sha256-js": "^5.2.0",
-    "@aws-sdk/credential-providers": "^3.1178.0",
+    "@aws-sdk/credential-providers": "^3.1184.0",
     "@graph-explorer/shared": "workspace:*",
     "@smithy/protocol-http": "^5.6.2",
-    "@smithy/signature-v4": "^5.7.4",
+    "@smithy/signature-v4": "^5.7.6",
     "body-parser": "^2.4.0",
     "compression": "^1.8.2",
     "cors": "^2.8.6",
