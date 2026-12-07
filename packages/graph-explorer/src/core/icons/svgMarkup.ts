@@ -15,9 +15,9 @@ export function sanitizeSvg(svg: string): string | null {
     USE_PROFILES: { svg: true, svgFilters: true },
     RETURN_DOM_FRAGMENT: true,
   });
-  const root = fragment.firstElementChild;
+  const root = fragment?.firstElementChild;
   if (
-    fragment.childElementCount !== 1 ||
+    fragment?.childElementCount !== 1 ||
     root?.localName !== "svg" ||
     root.namespaceURI !== SVG_NAMESPACE
   ) {
