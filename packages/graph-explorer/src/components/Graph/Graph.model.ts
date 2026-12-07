@@ -184,7 +184,6 @@ export type RenderedEdgeStyle = {
   sourceArrowShape: cytoscape.Css.ArrowShape;
   targetArrowColor: string;
   targetArrowShape: cytoscape.Css.ArrowShape;
-  taxiDirection?: string;
   text: TextStyle;
   transitionDuration?: string;
   transitionProperty?: string;
