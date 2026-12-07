@@ -4,7 +4,7 @@ In this repo the costliest mistakes are breaking data that users have already sa
 
 ## What Important means here
 
-The cases below are Important. The structure and style rules in `AGENTS.md` are Nit at most, even though it calls structural quality a hard requirement.
+The cases below are Important.
 
 - **Saved or exported data breaks.** If a change touches a persisted atom, an export file format (connections, styling, graph), the default connection payload, or an environment variable, the new build must still read old values. Files this build writes must stay readable by older releases. Flag a shape change that lacks the backward-compatibility tests `docs/agents/testing.md` requires. Also flag any edit to a `__fixtures__` golden file or a backward-compatibility test that makes the test pass instead of fixing the code.
 - **Queries the database can't run, or runs badly.**
@@ -14,13 +14,17 @@ The cases below are Important. The structure and style rules in `AGENTS.md` are 
   - A change to one connector, or to shared query code, that changes behavior in the other query languages without saying why.
 - **Runtime APIs newer than the browser floor in `packages/graph-explorer/.browserslistrc`,** such as `Error.isError` or Iterator helpers. The type check and oxlint catch most of these. Check by hand for what they miss, listed in `docs/agents/browser-floor.md`: DOM instance members, and built-in features that `lib` allows but the floor doesn't.
 - **Production code that imports a `devDependency`.**
-- **Work that grows with graph or schema size:** one query or subscription per item, quadratic loops, or copying passes over large collections.
-- **Tests that can't fail.** Name a plausible regression of the behavior the test's name promises, and prove the verdict with a mutation: inject that regression and run the test. A test that stays green is the finding, and the fix is to tighten it until the mutation turns it red. Recommend deletion only when no regression of that behavior could reach the test. Flag these:
+- **Work that grows with graph or schema size:** one query or subscription per item, quadratic loops, copying passes over large collections, or allocations per element on a hot path: one that runs per frame, on each drag or zoom update, or on every render, layout, or graph update.
+- **Tests that can't fail.** A plausible regression of the behavior the test's name promises leaves the test green. The fix is to tighten it until that regression turns it red. Recommend deletion only when no regression of that behavior could reach the test. Flag these:
   - Assertions on plumbing the test set up itself.
   - Tests that lock in a bug.
   - Tests deleted without a stated reason.
-- **Untested behavior.** The diff adds or changes a behavior, and you can name a plausible regression of it that leaves every test green. Prove it with a mutation: inject that regression and run the whole suite, or name the tests that would have to catch it and show by reading that none does, marked read, not run. Missing tests for components that only render UI stay under [Do not report](#do-not-report).
-- **Untrusted input read without a Zod parse,** or a Zod `.catch()` that quietly turns bad input into a different valid value.
+- **Untested behavior.** The diff adds or changes a behavior, and a plausible regression of it leaves every test green. Missing tests for components that only render UI stay under [Do not report](#do-not-report).
+- **Input parsed by hand or not at all.** Untrusted input read without a Zod parse, a Zod `.catch()` that quietly turns bad input into a different valid value, or hand-written parsing or validation of structured input where a Zod schema or a platform API such as `JSON.parse`, `URL`, or `Intl` would do.
+- **Code that duplicates what the repo already provides.** A new schema, helper, constant, or user-facing message that an existing one already covers.
+- **State or types that can drift.** State that allows a combination the code treats as impossible, such as two booleans where one union would do, or a hand-written union, list, or map that mirrors another type with nothing tying them, where a derived type or `satisfies` would.
+- **Dead code.** Code the diff adds or leaves unreachable, such as an unused export, prop, or parameter, or a branch no caller reaches.
+- **A break of a written rule.** A rule in `AGENTS.md`, or in the `docs/agents/*.md` doc for each area the diff touches, counts when you can point to the break, such as a name or test name that misstates or hides what the code does, a comment that restates its code, a wrapper that adds nothing a caller needs, or a file pushed past 1,000 lines with no stated justification. Judgment rules, such as "prefer deep modules" and "code judo", are Nit, and so is a preference no written rule backs. On a contributor's PR, one whose `authorAssociation` is `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, or `NONE`, skip the Git rules and the PR title rules: PRs are squash merged, so its commit messages, branch names, and how its commits are split never reach `main`, and a maintainer can fix the title when merging.
 - **Docs that contradict the code or each other, or that mislead,** after this change. Agent docs under `docs/agents/` and upgrade notes in the PR body count. A documented route, header, environment variable default, or limit that no longer matches the source is Important. So is a step, or a missing step, that makes a reader who follows the doc as written fail.
 - **What users see breaks.** A broken image, asset, or link on a shipped surface such as the app or a published doc, a raw error or stack trace where a designed message exists, or a WCAG 2.2 AA failure.
 - **Hosting examples outside the supported model.** The model is defined in `packages/docs/src/content/docs/references/security.mdx#supported-hosting`. Flag a doc, sample, or script that serves plain HTTP other machines can reach, such as `PROXY_SERVER_HTTPS_CONNECTION=false` with the port published on every interface and no reverse proxy that terminates TLS in front of it. Also flag an example that other machines can reach and that says nothing about the access control limiting who reaches it.
@@ -38,7 +42,18 @@ The cases below are Important. The structure and style rules in `AGENTS.md` are 
 
 ## Verification bar
 
-- Every Important finding names the file:line, the input that triggers it, and a real caller that reaches it. If you can't trace all three, post it as a Nit or drop it. A broken guarantee names the doc statement it breaks in place of the input, an untested behavior names the mutation and either the test run that stayed green or the tests read, marked read, not run, a doc that misleads names the statement or step and what the reader gets wrong or what fails when they follow it, and a break users see names the page or screen where it shows.
+- Every Important finding names its evidence. Without it, post the finding as a Nit or drop it.
+  - By default: the file:line, the input that triggers it, and a real caller that reaches it.
+  - A test that can't fail, or an untested behavior: the regression, injected as a mutation, and the test or suite run that stayed green. For an untested behavior you may instead name the tests that would have to catch it and show by reading that none does, marked read, not run.
+  - A test that locks in a bug: the assertion, and the behavior it should expect, in place of the mutation.
+  - A deleted test: the test by name, and that the PR gives no reason for removing it, in place of the mutation.
+  - A broken guarantee: the doc statement it breaks, in place of the input.
+  - A duplicate or hand-written parsing: the existing schema, helper, constant, or message by file:line, or the platform API by name, and the behavior it already covers, in place of the input and caller. Name any validation the call site still needs.
+  - State or types that can drift: the impossible combination, or the type the copy mirrors, in place of the input and caller.
+  - Dead code: the code, and the proof it's unused, in place of the input and caller: a reference search that finds no caller for an export or branch, or a read of the function or component body that never uses a parameter or prop.
+  - A break of a written rule: the rule and the break, in place of the input and caller, such as what a name misstates or hides, the comment and the code it restates, the wrapper and what it adds, or the file's line count and the missing justification. For a Git or PR title rule, the commit SHA, branch name, or PR title stands in for the file:line.
+  - A doc that misleads: the statement or step, and what the reader gets wrong or what fails when they follow it.
+  - A break users see: the page or screen where it shows.
 - Say when a claim comes from reading the code rather than from a test or a run.
 - Treat claims about third-party tools, package versions, or browser behavior as unverified unless you checked their source or docs. Say which it is.
 - Before flagging a design choice, check `docs/adr/`. Don't flag a choice an ADR already made.
@@ -47,10 +62,9 @@ The cases below are Important. The structure and style rules in `AGENTS.md` are 
 
 - Anything CI enforces: `vp lint` (oxlint, including the React Compiler rules), `vp fmt` (oxfmt), the type check in `vp check`, lockfile checks, Trivy and dependency advisories.
 - Pre-existing issues, unless this PR makes them newly reachable.
-- The Git rules in `AGENTS.md`. PRs are squash merged, so commit messages, branch names, and how the commits are split never reach `main`.
 - `Changelog.md`. It's updated at release time.
 - Memoization or re-render advice. The React Compiler handles this unless it bails out on that component.
-- Security behavior the [Security model](#security-model) section assigns to the deployer. Accepted defaults aren't covered by this exclusion.
+- Security behavior the [Security model](#security-model) section assigns to the deployer.
 - Missing ADRs, missing glossary entries, or missing tests for components that only render UI.
 - `THIRD_PARTY_LICENSES.txt`.
 - In `pnpm-lock.yaml`, report only churn that's unrelated to the PR.
