@@ -10,6 +10,7 @@ import {
 } from "@/core";
 
 import { nextZoomLevel, type ZoomDirection } from "./helpers/nextZoomLevel";
+import { reportLayoutRejection } from "./layout/notifyLayoutError";
 
 const ANIMATION_DURATION = 150;
 const ANIMATION_EASING = "ease-in-out-cubic";
@@ -148,8 +149,17 @@ export function useGraphGlobalActions() {
     });
   };
 
-  const onRunLayout = () => {
-    graphRef.current?.runLayout();
+  const onRunLayout = async () => {
+    try {
+      await graphRef.current?.runLayout();
+    } catch (error) {
+      // The graph has already reported a failed layout.
+      reportLayoutRejection(error, () => {});
+    }
+  };
+
+  const onCancelLayout = () => {
+    graphRef.current?.cancelLayout();
   };
 
   const onCenterEntireGraph = () => {
@@ -229,6 +239,7 @@ export function useGraphGlobalActions() {
     onFitEdgeToCanvas,
     onFitAllToCanvas,
     onRunLayout,
+    onCancelLayout,
     onCenterGraph,
     onCenterVertex,
     onCenterEdge,

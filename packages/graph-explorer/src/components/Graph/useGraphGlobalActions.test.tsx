@@ -17,7 +17,11 @@ function setup(startZoom: number) {
     () => ({ graphRef: useGraphRef(), actions: useGraphGlobalActions() }),
     { wrapper: GraphProvider },
   );
-  result.current.graphRef.current = { cytoscape: cy, runLayout() {} };
+  result.current.graphRef.current = {
+    cytoscape: cy,
+    runLayout: () => Promise.resolve(),
+    cancelLayout: () => {},
+  };
   cy.zoom(startZoom);
 
   return { actions: result.current.actions, animate };

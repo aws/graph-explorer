@@ -36,6 +36,21 @@ export default defineConfig(({ mode }) => {
     build: {
       target: browserslistBuildTarget(),
     },
+    // The layout worker loads its layout engines with a dynamic import, which
+    // needs ES module workers.
+    worker: {
+      format: "es",
+    },
+    // The dev server finds the layout engines only when the worker first
+    // loads, then reloads the page to optimize them, so name them up front.
+    optimizeDeps: {
+      include: [
+        "cytoscape-dagre",
+        "cytoscape-d3-force",
+        "cytoscape-fcose",
+        "cytoscape-klay",
+      ],
+    },
     plugins: lazyPlugins(() => [
       // Tailwind's own Lightning CSS pass has fixed browser targets. Vite's CSS
       // minify compiles for build.cssTarget, which follows .browserslistrc.
