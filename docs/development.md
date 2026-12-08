@@ -237,6 +237,8 @@ PROXY_SERVER_PORT=8082
 
 See the [Configuration Reference](https://aws.github.io/graph-explorer/references/configuration/) for all available environment variables including application settings and default connection options.
 
+A run from source (`pnpm dev`, `pnpm start`) reads its settings in the same [order as the image](https://aws.github.io/graph-explorer/references/configuration/#precedence), with a `config.json` at the repository root, and serves the Default Connection from it and the environment. It differs only in its defaults: HTTPS is off, and the server listens on `127.0.0.1`. With HTTPS on, it reuses or generates the self-signed certificate in `packages/graph-explorer-proxy-server/cert-info` as the image does, which needs `HOST` set in the environment until the files exist. Git ignores the generated files and a root `config.json`. `NEPTUNE_NOTEBOOK` in `.env` no longer takes effect.
+
 ## Development-only environment variables
 
 These variables only affect the local development server (`pnpm dev`) and have no effect on production builds or Docker.

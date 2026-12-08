@@ -17,9 +17,9 @@ These variables control server behavior, networking, and security.
 
 The hostname you open Graph Explorer at, such as `localhost` or `graph.example.com`, without a port. The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does.
 
-**With HTTPS**, `HOST` names the self-signed certificate, as its Subject Alternative Name. In Docker, it also decides where the certificate comes from. When it is set and `cert-info` holds a certificate Graph Explorer generated, the container reuses it if all five certificate files exist, it was generated for that hostname, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate for the hostname, which invalidates any trust you granted to the previous one. [Your own certificate files](../security/#using-your-own-certificates) are served as they are, and `HOST` isn't used for them. When it is unset, the container reuses the certificate files already in `cert-info` and stops if any are missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
+**With HTTPS**, `HOST` names the self-signed certificate, as its Subject Alternative Name. It also decides where the certificate comes from. When it is set and `cert-info` holds a certificate Graph Explorer generated, the server reuses it if all five certificate files exist, it was generated for that hostname, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate for the hostname, which invalidates any trust you granted to the previous one. [Your own certificate files](../security/#using-your-own-certificates) are served as they are, and `HOST` isn't used for them. When it is unset, the server reuses the certificate files already in `cert-info` and stops if any are missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
 
-When the container sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
 **Hostnames the server answers.** In some setups the server answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`, and refuses others with a 403 response. Find your setup:
 
@@ -36,7 +36,7 @@ The check runs when the server serves plain HTTP on a loopback listen address, e
 
 Example: `localhost`
 
-- Required in Docker with HTTPS on, unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume
+- Required with HTTPS on, unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume
 - Default: none. The startup URL uses `localhost`.
 
 ### `PROXY_SERVER_PORT`
@@ -100,6 +100,8 @@ The port to use for the HTTP server. Ignored when `PROXY_SERVER_PORT` is set. Th
 Serves the proxy server over HTTPS when true, using the certificate files described in [HTTPS Connections](../security/#https-connections).
 
 Set it to `false` only behind a reverse proxy that terminates TLS, or to try Graph Explorer on your own machine. Plain HTTP that other machines can reach isn't supported, including machines on an internal network or a VPN. See [Serving HTTP Behind a Reverse Proxy](../security/#serving-http-behind-a-reverse-proxy).
+
+A value in `.env` takes effect, and `.env.local`, `config.json`, and the environment override it. See [Precedence](#precedence).
 
 - Optional
 - Default `false` in code, `true` in the Docker image
@@ -171,14 +173,35 @@ Sets the minimum severity the proxy server logs. Values from highest to lowest a
 
 Override path for the folder containing `.env` and `defaultConnection.json`. When set, replaces the default path entirely.
 
-At startup, the container reads `.env` and any `defaultConnection.json` from this folder and writes nothing to it, so the folder can be mounted read-only. `config.json` lives outside the folder, at `/graph-explorer/config.json` (see [JSON Configuration Approach](#json-configuration-approach)), and can be mounted read-only too.
+At startup, the server reads `.env` and any `defaultConnection.json` from this folder and writes nothing to it, so the folder can be mounted read-only. `config.json` lives outside the folder, at `/graph-explorer/config.json` in the image, or at the repository root when running from source (see [JSON Configuration Approach](#json-configuration-approach)), and can be mounted read-only too.
 
 - Optional
 - Default: `<client root>` (`packages/graph-explorer`)
 
+## Precedence
+
+The server reads each setting from the first of these that sets it, one setting at a time:
+
+1. The environment, such as `-e` flags.
+2. `.env.local` in the configuration folder.
+3. `config.json`.
+4. `.env` in the configuration folder.
+5. The Docker image's defaults: HTTPS on. The image also sets `PROXY_SERVER_LISTEN_ADDRESS=::` in its environment, so that setting logs as `(environment)` and wins over `.env` and `.env.local`.
+6. The setting's default.
+
+- `config.json` holds only the Default Connection settings, `PROXY_SERVER_HTTPS_CONNECTION`, and `GRAPH_EXP_HTTPS_CONNECTION`, so other settings such as `PROXY_SERVER_PORT` and `LOG_STYLE` come from the environment, `.env.local`, or `.env`.
+- `GRAPH_EXP_HTTPS_CONNECTION` is accepted in `config.json` but has no effect.
+- The Default Connection settings come only from the environment and `config.json`.
+- An empty value for a setting `config.json` can hold, such as `GRAPH_CONNECTION_URL=`, counts as unset in the environment, `.env.local`, and `.env`.
+- For the environment, `.env.local`, and `.env`, only the value that takes effect is checked, so a value lower in the order that its setting can't take changes nothing. `config.json` is checked as a whole, so a bad value in it stops startup even when the environment overrides it.
+- The lines Graph Explorer 3.3 and earlier appended to `.env` at each start are ignored, and startup logs which lines, such as `Ignored lines 4-9 and 12-17 of .env`, so you can delete them.
+- At startup, the server logs each setting with where its value came from, such as `PROXY_SERVER_HTTPS_CONNECTION=true (image default)`.
+- When the environment sets a setting `config.json` also sets, to a different value, startup logs a warning that names the setting and not the values, and says whether to remove it from the environment to use the `config.json` value or from `config.json` to keep the environment's. Earlier versions used the `config.json` value, except for `PROXY_SERVER_HTTPS_CONNECTION`: they served with the environment's value but set up the certificate from the `config.json` value.
+- `HOST` names the self-signed certificate only when the environment sets it, so a `HOST` in `.env` never replaces certificate files kept in a volume.
+
 ## Default Connection
 
-To provide a default connection such that initial loads of Graph Explorer always result with the same starting connection, modify the `docker run ...` command to either take in a JSON configuration or runtime environment variables. If you provide both a JSON configuration and environmental variables, the JSON will be prioritized.
+To provide a default connection such that initial loads of Graph Explorer always result with the same starting connection, modify the `docker run ...` command to either take in a JSON configuration or runtime environment variables. Environment variables override `config.json` one setting at a time, and `config.json` fills any setting the environment leaves unset. See [Precedence](#precedence).
 
 The server builds the default connection when it starts and serves it at `/defaultConnection`. When no connection is configured, it serves a `defaultConnection.json` from the [configuration folder](#configuration_folder_path) if one is there, so you can mount your own.
 
@@ -238,7 +261,7 @@ Each setting takes one type of value:
 - `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`: a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes. For example, 240000 is 4 minutes.
 - `GRAPH_EXP_NODE_EXPANSION_LIMIT`: a whole number greater than 0, without quotes.
 
-The Docker image doesn't yet apply `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` to the Default Connection, whether you set them in `config.json` or with `-e`. It checks their values in `config.json`.
+Graph Explorer doesn't yet apply `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` to the Default Connection, whether you set them in `config.json` or with `-e`. It checks their values in `config.json`.
 
 A key that isn't a `config.json` setting, a value of the wrong type, or a value outside what a setting takes stops startup, with an error that lists every problem in the file. Set other settings with `-e` flags or in `.env`.
 

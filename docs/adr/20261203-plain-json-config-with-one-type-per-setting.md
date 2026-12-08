@@ -1,6 +1,6 @@
 # ADR — Plain JSON config.json with one type per setting
 
-- **Status:** Accepted
+- **Status:** Accepted, the text hand-off in its last consequence replaced by [One settings model for every run](./20261207-one-settings-model-for-every-run.md)
 - **Date:** 2026-12-03
 
 ## Context
