@@ -1,4 +1,4 @@
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import {
   EmptyIdentifierError,
@@ -41,7 +41,33 @@ const defaultDisplayError: DisplayError = {
  * temporary resolver failure. They share one message because both point at the
  * hostname.
  */
-const UNREACHABLE_HOST_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
+const UNREACHABLE_HOST_CODES: ReadonlySet<unknown> = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+]);
+
+/** The errno-style codes an error body, or the error it wraps, carries. */
+type ErrorCodes = { code: string | undefined; causeCode: string | undefined };
+
+const CodeSchema = z.object({ code: z.string() });
+const CauseCodeSchema = z.object({ cause: CodeSchema });
+
+/**
+ * Reads `code` and `cause.code` from an error body of any shape. Each is read
+ * on its own, so a malformed `cause` still leaves `code` readable.
+ */
+function errorCodesOf(data: unknown): ErrorCodes {
+  const code = CodeSchema.safeParse(data);
+  const cause = CauseCodeSchema.safeParse(data);
+  return {
+    code: code.success ? code.data.code : undefined,
+    causeCode: cause.success ? cause.data.cause.code : undefined,
+  };
+}
+
+function hasCode({ code, causeCode }: ErrorCodes, expected: string): boolean {
+  return code === expected || causeCode === expected;
+}
 
 /**
  * Whether the database rejected the query as malformed. Gremlin Server reports
@@ -49,11 +75,11 @@ const UNREACHABLE_HOST_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
  */
 function isMalformedQuery(
   error: unknown,
-  data: { code?: unknown; cause?: { code?: unknown } },
+  data: unknown,
+  codes: ErrorCodes,
 ): boolean {
   return (
-    data.code === "MalformedQueryException" ||
-    data.cause?.code === "MalformedQueryException" ||
+    hasCode(codes, "MalformedQueryException") ||
     (error instanceof NetworkError &&
       (extractErrorMessage(data)?.includes("Query parsing failed") ?? false))
   );
@@ -67,30 +93,31 @@ function isMalformedQuery(
  * @returns A `DisplayError` that contains a title and message.
  */
 export function createDisplayError(error: any): DisplayError {
-  const data =
+  const data: unknown =
     error instanceof NetworkError
       ? error.data
       : typeof error === "object"
         ? error
         : null;
   if (data != null) {
+    const codes = errorCodesOf(data);
     // Bad connection configuration
-    if (data.code === "ECONNREFUSED" || data.cause?.code === "ECONNREFUSED") {
+    if (hasCode(codes, "ECONNREFUSED")) {
       return {
         title: "Connection refused",
         message:
           "The database host answered but refused the connection. Check that the port in the connection is correct and the database is running.",
       };
     }
-    if (data.code === "ECONNRESET" || data.cause?.code === "ECONNRESET") {
+    if (hasCode(codes, "ECONNRESET")) {
       return {
         title: "Connection reset",
         message: "Please check your connection and try again.",
       };
     }
     if (
-      UNREACHABLE_HOST_CODES.has(data.code) ||
-      UNREACHABLE_HOST_CODES.has(data.cause?.code)
+      UNREACHABLE_HOST_CODES.has(codes.code) ||
+      UNREACHABLE_HOST_CODES.has(codes.causeCode)
     ) {
       return {
         title: "Database unreachable",
@@ -100,20 +127,17 @@ export function createDisplayError(error: any): DisplayError {
     }
     // The hostname is the one thing already proven correct, so this cannot
     // reuse the message above.
-    if (data.code === "ETIMEDOUT" || data.cause?.code === "ETIMEDOUT") {
+    if (hasCode(codes, "ETIMEDOUT")) {
       return {
         title: "Database connection timed out",
         message:
           "The database hostname resolved, but nothing answered at that address. Check that a security group or firewall permits the Graph Explorer server, and that the port in the connection is correct.",
       };
     }
-    if (
-      data.code === "ERR_INVALID_URL" ||
-      data.cause?.code === "ERR_INVALID_URL"
-    ) {
+    if (hasCode(codes, "ERR_INVALID_URL")) {
       return invalidUrlDisplayError;
     }
-    if (isMalformedQuery(error, data)) {
+    if (isMalformedQuery(error, data, codes)) {
       return {
         title: "Malformed Query",
         // The database's message names the line and position that failed.

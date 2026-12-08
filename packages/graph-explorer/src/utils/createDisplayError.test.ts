@@ -391,6 +391,24 @@ describe("createDisplayError", () => {
     });
   });
 
+  it("Should handle an invalid URL code", () => {
+    const result = createDisplayError({ code: "ERR_INVALID_URL" });
+    expect(result).toStrictEqual({
+      title: "Invalid URL",
+      message: "Please check the database URL in the connection and try again.",
+    });
+  });
+
+  it("Should handle an invalid URL code as inner error", () => {
+    const error = new NetworkError("Some error message string", 500, {
+      cause: { code: "ERR_INVALID_URL" },
+    });
+    expect(createDisplayError(error)).toStrictEqual({
+      title: "Invalid URL",
+      message: "Please check the database URL in the connection and try again.",
+    });
+  });
+
   it("Should handle a direct connection whose database URL is not absolute", () => {
     const result = createDisplayError(
       new InvalidDatabaseUrlError("localhost:8182"),
@@ -492,6 +510,36 @@ describe("createDisplayError", () => {
     expect(result).toStrictEqual({
       title: "Network Response 500",
       message: "Some error",
+    });
+  });
+
+  it("Should read no code from a plain-text network error body", () => {
+    const result = createDisplayError(
+      new NetworkError("Network error", 500, "ECONNREFUSED"),
+    );
+    expect(result).toStrictEqual({
+      title: "Network Response 500",
+      message: "ECONNREFUSED",
+    });
+  });
+
+  it("Should read the code when the cause is not an object", () => {
+    const result = createDisplayError({
+      code: "ECONNREFUSED",
+      cause: "not an object",
+    });
+    expect(result).toStrictEqual({
+      title: "Connection refused",
+      message:
+        "The database host answered but refused the connection. Check that the port in the connection is correct and the database is running.",
+    });
+  });
+
+  it("Should read no inner code when the cause is not an object", () => {
+    const result = createDisplayError({ cause: "ECONNREFUSED" });
+    expect(result).toStrictEqual({
+      title: "Something went wrong",
+      message: "An error occurred. Please try again.",
     });
   });
 
