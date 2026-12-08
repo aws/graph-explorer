@@ -1,5 +1,6 @@
 import type { QueryEngine } from "@shared/types";
 
+import { MAX_FETCH_TIMEOUT_MS } from "@shared/constants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomCallback } from "jotai/utils";
 import { ChevronRightIcon } from "lucide-react";
@@ -279,6 +280,7 @@ const CreateConnection = ({
                   value={form.fetchTimeoutMs}
                   onChange={setNumberField("fetchTimeoutMs")}
                   min={1}
+                  max={MAX_FETCH_TIMEOUT_MS}
                   errorMessage={errors?.fetchTimeoutMs}
                   validationState={errors?.fetchTimeoutMs ? "invalid" : "valid"}
                 />

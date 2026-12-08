@@ -1,3 +1,4 @@
+import { MAX_FETCH_TIMEOUT_MS } from "@shared/constants";
 import {
   type ConnectionConfig,
   type NeptuneServiceType,
@@ -157,12 +158,12 @@ export function validateConnectionForm(
   if (!values.directConnection && values.awsAuthEnabled && !values.awsRegion) {
     errors.awsRegion = "Region is required";
   }
-  const fetchTimeoutError = validateOverride(
+  const timeoutError = fetchTimeoutError(
     values.fetchTimeoutEnabled,
     values.fetchTimeoutMs,
   );
-  if (fetchTimeoutError) {
-    errors.fetchTimeoutMs = fetchTimeoutError;
+  if (timeoutError) {
+    errors.fetchTimeoutMs = timeoutError;
   }
   const nodeExpansionLimitError = validateOverride(
     values.nodeExpansionLimitEnabled,
@@ -210,6 +211,21 @@ function validateOverride(
   value: number | undefined,
 ): string | undefined {
   return enabled ? positiveWholeNumberError(value) : undefined;
+}
+
+function fetchTimeoutError(
+  enabled: boolean,
+  value: number | undefined,
+): string | undefined {
+  if (!enabled) {
+    return undefined;
+  }
+  return (
+    positiveWholeNumberError(value) ??
+    (value !== undefined && value > MAX_FETCH_TIMEOUT_MS
+      ? `Enter ${MAX_FETCH_TIMEOUT_MS} (24 hours) or less`
+      : undefined)
+  );
 }
 
 /**
