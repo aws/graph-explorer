@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import * as fileSaver from "file-saver";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
@@ -241,7 +242,9 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(await exportConnectionFileText(connection)));
 
     expect(Object.keys(parsed)).toStrictEqual([
       "id",

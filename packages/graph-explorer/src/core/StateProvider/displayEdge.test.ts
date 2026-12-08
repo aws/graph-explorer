@@ -207,34 +207,32 @@ describe("useDisplayEdgeFromEdge", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     edge.attributes = {
       ...edge.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(edge, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(edge.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   it("should format date values in attribute", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     edge.attributes = {
       ...edge.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(edge, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(edge.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   // Helpers
