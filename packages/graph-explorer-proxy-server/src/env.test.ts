@@ -84,7 +84,7 @@ describe("settings from the environment", () => {
       });
 
       expect(output).toContain(
-        `✖ ${conflictMessage}\n  → at PROXY_SERVER_HTTPS_CONNECTION`,
+        `✖ ${conflictMessage}\n  → at PROXY_SERVER_HTTPS_CONNECTION (environment)`,
       );
     });
 

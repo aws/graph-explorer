@@ -120,7 +120,7 @@ const TextSettingsSchema = z
   .partial();
 
 export const serverSettingKeys = ServerSettingsSchema.keyof().options;
-const connectionSettingKeys = ConnectionSettingsSchema.keyof().options;
+export const connectionSettingKeys = ConnectionSettingsSchema.keyof().options;
 export const settingKeys = [...serverSettingKeys, ...connectionSettingKeys];
 type ServerSettingKey = (typeof serverSettingKeys)[number];
 type ConnectionSettingKey = (typeof connectionSettingKeys)[number];
@@ -207,6 +207,10 @@ export function decodeTextSettings(
   return { held: heldKeys, values, issues: result.error.issues };
 }
 
+/** The docs section that explains which source wins for each setting. */
+export const precedenceLink =
+  "https://aws.github.io/graph-explorer/references/configuration/#precedence";
+
 const notebookHttpsConflictMessage =
   "NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. " +
   "The Neptune Notebook preset serves Graph Explorer over HTTP and does " +
@@ -215,34 +219,20 @@ const notebookHttpsConflictMessage =
   "false, or remove it, where it is set to true: an -e flag, .env.local, " +
   "or config.json. An -e flag overrides the other two. To run with TLS, " +
   "set NEPTUNE_NOTEBOOK to false, or remove it, where it is set to true: " +
-  "an -e flag or config.json. An -e flag overrides config.json. See " +
-  "https://aws.github.io/graph-explorer/references/configuration/#precedence";
+  `an -e flag or config.json. An -e flag overrides config.json. See ${precedenceLink}`;
 
 /**
  * The problem of the settings the server would run with, when the preset
  * meets HTTPS.
  */
-export function notebookConflictIssues(
+export function notebookConflictMessage(
   env: EnvironmentValues,
-): z.core.$ZodIssue[] {
+): string | undefined {
   // The notebook preset serves over HTTP and never generates certificates,
   // so this pair can never start. Failing the parse names the real cause
   // before the server can blame the missing certificates. Refusing rather
   // than forcing HTTP off keeps an explicit TLS request from being dropped.
-  if (!(env.NEPTUNE_NOTEBOOK && env.PROXY_SERVER_HTTPS_CONNECTION)) {
-    return [];
-  }
-  return [
-    {
-      code: "custom",
-      path: ["PROXY_SERVER_HTTPS_CONNECTION"],
-      message: notebookHttpsConflictMessage,
-      input: true,
-    },
-  ];
-}
-
-/** The text logged when the environment fails to parse. */
-export function formatEnvironmentError(error: z.ZodError) {
-  return `Failed to parse environment values\n${z.prettifyError(error)}`;
+  return env.NEPTUNE_NOTEBOOK && env.PROXY_SERVER_HTTPS_CONNECTION
+    ? notebookHttpsConflictMessage
+    : undefined;
 }

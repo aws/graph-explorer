@@ -47,10 +47,15 @@ const { env } = startup;
 dotenv.populate(process.env, startup.envFileValues);
 
 const logger = createLogger(env);
-for (const line of startup.info) {
+if (startup.ignoredLinesNotice) {
+  logger.info(startup.ignoredLinesNotice);
+}
+for (const line of startup.settingLines) {
   logger.info(line);
 }
-logger.info("Parsed environment values: %o", env);
+for (const line of startup.overrideWarnings) {
+  logger.warn(line);
+}
 
 if (startup.httpsNotice) {
   logger.info(startup.httpsNotice);

@@ -1,18 +1,18 @@
 import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
-import { z } from "zod";
 
 import { type ConfigJsonSettings, readConfigJson } from "./config-json.ts";
 import { renderDefaultConnection } from "./default-connection.ts";
 import { stripLegacyStartupBlocks } from "./env-file.ts";
 import {
+  connectionSettingKeys,
   type DecodedSettings,
   decodeTextSettings,
   type EnvironmentValues,
-  formatEnvironmentError,
   imageDefaultValues,
-  notebookConflictIssues,
+  notebookConflictMessage,
+  precedenceLink,
   serverSettingKeys,
   type SettingKey,
   settingDefaults,
@@ -47,8 +47,15 @@ export type StartupConfig = {
   certificateHost: string | undefined;
   /** The line the start logs when it skips the certificate. */
   httpsNotice: string | undefined;
-  /** Lines the start logs before the settings, such as how many `.env` lines it ignored. */
-  info: string[];
+  /** The line the start logs when it ignored lines of `.env`, before the settings. */
+  ignoredLinesNotice: string | undefined;
+  /** One line per setting the environment sets to a different value than `config.json`. */
+  overrideWarnings: string[];
+  /**
+   * One line per setting that has a value, naming where it came from, such as
+   * `PROXY_SERVER_HTTPS_CONNECTION=true (image default)`.
+   */
+  settingLines: string[];
 };
 
 type StartupInputs = {
@@ -69,7 +76,16 @@ type SettingSource =
   | "image default"
   | "default";
 
+/** A value its setting can't take, and where the value came from. */
+type SettingProblem = {
+  key: SettingKey;
+  message: string;
+  source: SettingSource;
+};
+
 type Tier = DecodedSettings & { source: SettingSource };
+
+const lineList = new Intl.ListFormat("en", { type: "conjunction" });
 
 const presetNotice =
   "Neptune Notebook preset enabled. Skipping self-signed certificate generation.";
@@ -126,28 +142,127 @@ function copySetting<K extends SettingKey>(
 }
 
 /**
- * Takes each setting from the first tier that holds it, with the problems of
+ * Takes each of `keys` from the first tier that holds it, with the problems of
  * that tier's value only.
  */
-function mergeTiers(tiers: Tier[]): {
+function mergeTiers(
+  tiers: Tier[],
+  keys: readonly SettingKey[],
+): {
   values: Partial<Settings>;
-  issues: z.core.$ZodIssue[];
+  problems: SettingProblem[];
+  sources: { key: SettingKey; source: SettingSource }[];
 } {
   const values: Partial<Settings> = {};
-  const issues: z.core.$ZodIssue[] = [];
-  for (const key of settingKeys) {
+  const problems: SettingProblem[] = [];
+  const sources: { key: SettingKey; source: SettingSource }[] = [];
+  for (const key of keys) {
     const winner = tiers.find(tier => tier.held.includes(key));
     if (winner === undefined) {
       continue;
     }
+    sources.push({ key, source: winner.source });
     const keyIssues = winner.issues.filter(issue => issue.path[0] === key);
     if (keyIssues.length > 0) {
-      issues.push(...keyIssues);
+      problems.push(
+        ...keyIssues.map(issue => ({
+          key,
+          message: issue.message,
+          source: winner.source,
+        })),
+      );
       continue;
     }
     copySetting(key, winner.values, values);
   }
-  return { values, issues };
+  return { values, problems, sources };
+}
+
+/** The text logged when the environment fails to parse. */
+function formatEnvironmentError(problems: SettingProblem[]) {
+  const lines = problems.map(
+    ({ key, message, source }) => `✖ ${message}\n  → at ${key} (${source})`,
+  );
+  return `Failed to parse environment values\n${lines.join("\n")}`;
+}
+
+/** Stops startup with `problems` when there are any. */
+function stopOn(problems: SettingProblem[]) {
+  if (problems.length > 0) {
+    throw new StartupError(formatEnvironmentError(problems));
+  }
+}
+
+/** Where `key`'s value came from. Every key a merge holds has a source. */
+function sourceOf(
+  key: SettingKey,
+  sources: { key: SettingKey; source: SettingSource }[],
+): SettingSource {
+  const entry = sources.find(candidate => candidate.key === key);
+  if (entry === undefined) {
+    throw new Error(`${key} has no source.`);
+  }
+  return entry.source;
+}
+
+function describeSources(merged: {
+  values: Partial<Settings>;
+  sources: { key: SettingKey; source: SettingSource }[];
+}): string[] {
+  return merged.sources.flatMap(({ key, source }) => {
+    const value = merged.values[key];
+    return value === undefined
+      ? []
+      : [`${key}=${displaySetting(value)} (${source})`];
+  });
+}
+
+const defaultedKeys = settingKeys.filter(key => key in settingDefaults);
+
+/** Throws when a setting with a default has no value, which the default tier rules out. */
+function assertHasDefaults(
+  values: Partial<Settings>,
+): asserts values is EnvironmentValues {
+  for (const key of defaultedKeys) {
+    if (values[key] === undefined) {
+      throw new Error(`${key} has no value, not even its default.`);
+    }
+  }
+}
+
+function displaySetting(value: Settings[SettingKey]): string {
+  if (value instanceof Set) {
+    return [...value].join(",");
+  }
+  if (Array.isArray(value)) {
+    return value.join(",");
+  }
+  return String(value);
+}
+
+/** One warning per setting the environment sets to a different value than `config.json`, without either value. */
+function overrideWarningsFor(
+  environment: DecodedSettings,
+  configValues: Partial<Settings>,
+): string[] {
+  return settingKeys.flatMap(key => {
+    const fromEnvironment = environment.values[key];
+    const fromConfig = configValues[key];
+    if (
+      fromEnvironment === undefined ||
+      fromConfig === undefined ||
+      displaySetting(fromEnvironment) === displaySetting(fromConfig)
+    ) {
+      return [];
+    }
+    const before =
+      key === "PROXY_SERVER_HTTPS_CONNECTION"
+        ? "Earlier versions served with the environment's value but set up the certificate from config.json's."
+        : "Earlier versions used config.json's value.";
+    return [
+      `${key} from the environment overrides config.json's value. ${before} Remove ${key} from the environment to use config.json's value, or from config.json to keep this one; see ${precedenceLink}`,
+    ];
+  });
 }
 
 /**
@@ -175,18 +290,20 @@ export function resolveStartupConfig({
   const dotEnvValues = dotenv.parse(ownDotEnv.text);
   const dotEnvLocalValues = dotenv.parse(dotEnvLocal ?? "");
   const configValues = settingsFromConfigJson(configJson);
-  const notebook =
-    (environment.held.includes("NEPTUNE_NOTEBOOK")
-      ? environment.values.NEPTUNE_NOTEBOOK
-      : configValues.NEPTUNE_NOTEBOOK) === true;
-
-  const tiers: Tier[] = [
+  const aboveThePreset: Tier[] = [
     { source: "environment", ...environment },
     {
       source: ".env.local",
       ...decodeTextSettings(dotEnvLocalValues, fileKeys),
     },
     typedTier("config.json", configValues),
+  ];
+  const notebook =
+    mergeTiers(aboveThePreset, ["NEPTUNE_NOTEBOOK"]).values.NEPTUNE_NOTEBOOK ===
+    true;
+
+  const tiers: Tier[] = [
+    ...aboveThePreset,
     ...(notebook
       ? [typedTier("Neptune Notebook preset", presetValues(environment))]
       : []),
@@ -194,29 +311,24 @@ export function resolveStartupConfig({
     ...(imageDefaults ? [typedTier("image default", imageDefaultValues)] : []),
     typedTier("default", settingDefaults),
   ];
-  const merged = mergeTiers(tiers);
+  // Apart, so the connection settings stay out of env.
+  const server = mergeTiers(tiers, serverSettingKeys);
+  const connection = mergeTiers(tiers, connectionSettingKeys);
 
-  // Only the server settings, so the connection settings stay out of env.
-  const serverValues: Partial<Settings> = {};
-  for (const key of serverSettingKeys) {
-    if (merged.values[key] !== undefined) {
-      copySetting(key, merged.values, serverValues);
-    }
-  }
-  const env: EnvironmentValues = { ...settingDefaults, ...serverValues };
-
-  const issues =
-    merged.issues.length > 0 ? merged.issues : notebookConflictIssues(env);
-  if (issues.length > 0) {
-    throw new StartupError(formatEnvironmentError(new z.ZodError(issues)));
+  stopOn([...server.problems, ...connection.problems]);
+  assertHasDefaults(server.values);
+  const env = server.values;
+  const conflict = notebookConflictMessage(env);
+  if (conflict !== undefined) {
+    const key = "PROXY_SERVER_HTTPS_CONNECTION";
+    stopOn([{ key, message: conflict, source: sourceOf(key, server.sources) }]);
   }
 
   return {
     env,
     envFileValues: { ...dotEnvValues, ...dotEnvLocalValues },
-    defaultConnectionJson: renderDefaultConnection(merged.values),
-    setUpCertificates:
-      !env.NEPTUNE_NOTEBOOK && env.PROXY_SERVER_HTTPS_CONNECTION,
+    defaultConnectionJson: renderDefaultConnection(connection.values),
+    setUpCertificates: env.PROXY_SERVER_HTTPS_CONNECTION,
     // The environment only, so a HOST in .env never replaces certificates
     // kept in a volume.
     certificateHost: environment.values.HOST || undefined,
@@ -225,12 +337,12 @@ export function resolveStartupConfig({
       : env.PROXY_SERVER_HTTPS_CONNECTION
         ? undefined
         : httpsOffNotice,
-    info:
-      ownDotEnv.ignoredLineCount === 0
-        ? []
-        : [
-            `Ignored ${ownDotEnv.ignoredLineCount} lines of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.`,
-          ],
+    overrideWarnings: overrideWarningsFor(environment, configValues),
+    ignoredLinesNotice:
+      ownDotEnv.ignoredLines.length === 0
+        ? undefined
+        : `Ignored lines ${lineList.format(ownDotEnv.ignoredLines.map(({ first, last }) => `${first}-${last}`))} of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.`,
+    settingLines: [...describeSources(server), ...describeSources(connection)],
   };
 }
 

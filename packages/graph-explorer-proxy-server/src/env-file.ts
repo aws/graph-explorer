@@ -19,20 +19,26 @@ const legacyStartupBlock = new RegExp(
   "g",
 );
 
+/** The lines `first` through `last` of a file, counted from 1. */
+export type LineRange = { first: number; last: number };
+
 /**
  * Blanks the blocks of lines that earlier versions appended to `.env` at
- * every start, wherever they sit, and counts the lines ignored. Each block
- * becomes as many blank lines, so the lines that remain keep their numbers
- * in the file. Only whole blocks qualify, so a line the operator wrote
- * stays, even when it sets the same key. Line breaks come back as `\n`,
- * since dotenv reads CRLF and bare CR as line breaks too.
+ * every start, wherever they sit, and reports the lines ignored, with
+ * neighboring blocks as one range. Each block becomes as many blank lines,
+ * so the lines that remain keep their numbers in the file. Only whole blocks
+ * qualify, so a line the operator wrote stays, even when it sets the same
+ * key. Line breaks come back as `\n`, since dotenv reads CRLF and bare CR as
+ * line breaks too.
  */
 export function stripLegacyStartupBlocks(text: string): {
   text: string;
-  ignoredLineCount: number;
+  ignoredLines: LineRange[];
 } {
-  let ignoredLineCount = 0;
+  const ignoredLines: LineRange[] = [];
   const normalized = text.replace(/\r\n?/g, "\n");
+  let countedOffset = 0;
+  let countedLine = 1;
   const blanked = normalized.replace(
     legacyStartupBlock,
     (
@@ -40,6 +46,7 @@ export function stripLegacyStartupBlocks(text: string): {
       notebook: string,
       port: string | undefined,
       logStyle: string | undefined,
+      offset: number,
     ) => {
       // The preset is the only reason for a port or log line, and it applies
       // only to an exact "true".
@@ -49,9 +56,21 @@ export function stripLegacyStartupBlocks(text: string): {
       }
 
       const newlines = block.split("\n").length - 1;
-      ignoredLineCount += block.endsWith("\n") ? newlines : newlines + 1;
+      const first =
+        countedLine +
+        normalized.slice(countedOffset, offset).split("\n").length -
+        1;
+      countedOffset = offset;
+      countedLine = first;
+      const last = first + (block.endsWith("\n") ? newlines : newlines + 1) - 1;
+      const previous = ignoredLines.at(-1);
+      if (previous?.last === first - 1) {
+        previous.last = last;
+      } else {
+        ignoredLines.push({ first, last });
+      }
       return "\n".repeat(newlines);
     },
   );
-  return { text: blanked, ignoredLineCount };
+  return { text: blanked, ignoredLines };
 }

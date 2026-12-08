@@ -6,6 +6,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { certificateDir } from "./paths.ts";
+import { legacyStartupBlock } from "./testing.ts";
 
 const serverPath = path.resolve(import.meta.dirname, "node-server.ts");
 
@@ -138,6 +139,65 @@ describe("node-server.ts", () => {
       );
 
       expect(output).toMatch(/Proxy server listening on 127\.0\.0\.1:\d+/);
+    } finally {
+      child.kill();
+    }
+  }, 20_000);
+
+  it("logs each setting with where it came from", async () => {
+    const child = spawn(process.execPath, [serverPath], {
+      cwd: path.dirname(serverPath),
+      env: {
+        PATH: process.env.PATH,
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTP_PORT: "0",
+        PROXY_SERVER_HTTPS_CONNECTION: "false",
+      },
+    });
+    try {
+      const output = await waitForOutput(
+        child,
+        /Proxy server listening on 127\.0\.0\.1:\d+/,
+        15_000,
+      );
+
+      expect(output).toContain(
+        "PROXY_SERVER_HTTPS_CONNECTION=false (environment)",
+      );
+      expect(output).toContain("LOG_LEVEL=info (default)");
+    } finally {
+      child.kill();
+    }
+  }, 20_000);
+
+  it("logs the lines of .env that earlier versions appended", async () => {
+    fs.writeFileSync(
+      path.join(configDir, ".env"),
+      legacyStartupBlock({
+        neptuneNotebook: "false",
+        https: "true",
+        graphExpHttps: "true",
+      }),
+    );
+    const child = spawn(process.execPath, [serverPath], {
+      cwd: path.dirname(serverPath),
+      env: {
+        PATH: process.env.PATH,
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTP_PORT: "0",
+        PROXY_SERVER_HTTPS_CONNECTION: "false",
+      },
+    });
+    try {
+      const output = await waitForOutput(
+        child,
+        /Proxy server listening on 127\.0\.0\.1:\d+/,
+        15_000,
+      );
+
+      expect(output).toContain(
+        "Ignored lines 1-6 of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.",
+      );
     } finally {
       child.kill();
     }

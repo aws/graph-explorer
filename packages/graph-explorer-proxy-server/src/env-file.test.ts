@@ -40,14 +40,14 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
   it("strips one block", () => {
     expect(stripLegacyStartupBlocks(standardBlock)).toStrictEqual({
       text: blankLines(standardBlockLines),
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 1, last: 6 }],
     });
   });
 
   it("strips three repeated blocks", () => {
     expect(stripLegacyStartupBlocks(standardBlock.repeat(3))).toStrictEqual({
       text: blankLines(3 * standardBlockLines),
-      ignoredLineCount: 3 * standardBlockLines,
+      ignoredLines: [{ first: 1, last: 18 }],
     });
   });
 
@@ -56,7 +56,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`LOG_LEVEL=debug\n${standardBlock.repeat(2)}`),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug\n${blankLines(2 * standardBlockLines)}`,
-      ignoredLineCount: 2 * standardBlockLines,
+      ignoredLines: [{ first: 2, last: 13 }],
     });
   });
 
@@ -78,11 +78,11 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
         graphExpHttps: "false",
       });
 
-      const ignoredLineCount =
+      const lineCount =
         standardBlockLines + (port ? 2 : 0) + (logStyle ? 2 : 0);
       expect(stripLegacyStartupBlocks(block)).toStrictEqual({
-        text: blankLines(ignoredLineCount),
-        ignoredLineCount,
+        text: blankLines(lineCount),
+        ignoredLines: [{ first: 1, last: lineCount }],
       });
     },
   );
@@ -104,7 +104,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 
@@ -116,7 +116,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       ),
     ).toStrictEqual({
       text: `PROXY_SERVER_HTTPS_CONNECTION=false\n${blankLines(standardBlockLines)}`,
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 2, last: 7 }],
     });
   });
 
@@ -127,7 +127,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`LOG_LEVEL=debug${standardBlock.repeat(2)}`),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug${blankLines(2 * standardBlockLines)}`,
-      ignoredLineCount: 2 * standardBlockLines - 1,
+      ignoredLines: [{ first: 2, last: 12 }],
     });
   });
 
@@ -141,7 +141,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 
@@ -150,14 +150,14 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`${standardBlock}LOG_LEVEL=debug\n`),
     ).toStrictEqual({
       text: `${blankLines(standardBlockLines)}LOG_LEVEL=debug\n`,
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 1, last: 6 }],
     });
   });
 
   it("strips a block followed by a blank line", () => {
     expect(stripLegacyStartupBlocks(`${standardBlock}\n`)).toStrictEqual({
       text: blankLines(standardBlockLines + 1),
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 1, last: 6 }],
     });
   });
 
@@ -168,14 +168,17 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       ),
     ).toStrictEqual({
       text: `${blankLines(standardBlockLines)}PROXY_SERVER_HTTPS_CONNECTION=false\n${blankLines(standardBlockLines)}`,
-      ignoredLineCount: 2 * standardBlockLines,
+      ignoredLines: [
+        { first: 1, last: 6 },
+        { first: 8, last: 13 },
+      ],
     });
   });
 
   it("keeps the operator's lines apart when a block sits between lines without a newline", () => {
     expect(stripLegacyStartupBlocks(`A=1${standardBlock}B=2\n`)).toStrictEqual({
       text: `A=1${blankLines(standardBlockLines)}B=2\n`,
-      ignoredLineCount: standardBlockLines - 1,
+      ignoredLines: [{ first: 2, last: 6 }],
     });
   });
 
@@ -185,21 +188,21 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 
   it("strips a block with every blank line removed", () => {
     expect(stripLegacyStartupBlocks(tidiedBlock)).toStrictEqual({
       text: blankLines(tidiedBlockLines),
-      ignoredLineCount: tidiedBlockLines,
+      ignoredLines: [{ first: 1, last: 3 }],
     });
   });
 
   it("strips three tidied blocks in a row", () => {
     expect(stripLegacyStartupBlocks(tidiedBlock.repeat(3))).toStrictEqual({
       text: blankLines(3 * tidiedBlockLines),
-      ignoredLineCount: 3 * tidiedBlockLines,
+      ignoredLines: [{ first: 1, last: 9 }],
     });
   });
 
@@ -210,7 +213,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       ),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug\n${blankLines(2 * standardBlockLines + tidiedBlockLines)}`,
-      ignoredLineCount: 2 * standardBlockLines + tidiedBlockLines,
+      ignoredLines: [{ first: 2, last: 16 }],
     });
   });
 
@@ -227,7 +230,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(block)).toStrictEqual({
       text: blankLines(5),
-      ignoredLineCount: 5,
+      ignoredLines: [{ first: 1, last: 5 }],
     });
   });
 
@@ -236,7 +239,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(standardBlock.replaceAll("\n\n", "\n \t\n")),
     ).toStrictEqual({
       text: blankLines(standardBlockLines),
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 1, last: 6 }],
     });
   });
 
@@ -247,7 +250,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`A=1\n\n\n${tidiedBlock}\n\nB=2\n`),
     ).toStrictEqual({
       text: `A=1\n${blankLines(2 + tidiedBlockLines + 2)}B=2\n`,
-      ignoredLineCount: tidiedBlockLines + 1,
+      ignoredLines: [{ first: 3, last: 6 }],
     });
   });
 
@@ -256,7 +259,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`LOG_LEVEL=debug\n${tidiedBlock.trimEnd()}`),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug\n${blankLines(tidiedBlockLines - 1)}`,
-      ignoredLineCount: tidiedBlockLines,
+      ignoredLines: [{ first: 2, last: 4 }],
     });
   });
 
@@ -266,7 +269,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 
@@ -275,7 +278,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 
@@ -291,7 +294,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`${handEdited}${standardBlock}`),
     ).toStrictEqual({
       text: `${handEdited}${blankLines(standardBlockLines)}`,
-      ignoredLineCount: standardBlockLines,
+      ignoredLines: [{ first: 9, last: 14 }],
     });
   });
 
@@ -312,7 +315,10 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(
         "NEPTUNE_NOTEBOOK=false\n\n\n\nPROXY_SERVER_HTTPS_CONNECTION=true\nGRAPH_EXP_HTTPS_CONNECTION=true\n",
       ),
-    ).toStrictEqual({ text: blankLines(6), ignoredLineCount: 6 });
+    ).toStrictEqual({
+      text: blankLines(6),
+      ignoredLines: [{ first: 1, last: 6 }],
+    });
   });
 
   it("takes a whitespace-only line as the blank line before a block", () => {
@@ -320,7 +326,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       stripLegacyStartupBlocks(`LOG_LEVEL=debug\n  \t\n${tidiedBlock}`),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug\n${blankLines(tidiedBlockLines + 1)}`,
-      ignoredLineCount: tidiedBlockLines + 1,
+      ignoredLines: [{ first: 2, last: 5 }],
     });
   });
 
@@ -337,7 +343,7 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
       ),
     ).toStrictEqual({
       text: `LOG_LEVEL=debug\n${blankLines(standardBlockLines + tidiedBlockLines)}`,
-      ignoredLineCount: standardBlockLines + tidiedBlockLines,
+      ignoredLines: [{ first: 2, last: 10 }],
     });
   });
 
@@ -346,11 +352,11 @@ describe("backward compatibility: lines earlier versions appended to .env", () =
 
     expect(stripLegacyStartupBlocks(text)).toStrictEqual({
       text,
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
     expect(stripLegacyStartupBlocks("")).toStrictEqual({
       text: "",
-      ignoredLineCount: 0,
+      ignoredLines: [],
     });
   });
 });

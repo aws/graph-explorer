@@ -40,6 +40,9 @@ function resolve({
 
 const db = "https://db:8182";
 
+const logLevelMessage =
+  'Invalid option: expected one of "fatal"|"error"|"warn"|"info"|"debug"|"trace"|"silent"';
+
 const httpsOffNotice =
   "SSL disabled. Skipping self-signed certificate generation.";
 const presetNotice =
@@ -176,6 +179,69 @@ describe("resolveStartupConfig", () => {
     expect(startup.defaultConnectionJson).toBeUndefined();
   });
 
+  describe("override warnings", () => {
+    const precedenceLink =
+      "https://aws.github.io/graph-explorer/references/configuration/#precedence";
+
+    it("names a setting the environment sets to a different value than config.json, without either value", () => {
+      const startup = resolve({
+        processEnv: { GRAPH_CONNECTION_URL: "https://user:secret@env-db:8182" },
+        configJson: { GRAPH_CONNECTION_URL: "https://config-db:8182" },
+      });
+
+      expect(startup.overrideWarnings).toStrictEqual([
+        `GRAPH_CONNECTION_URL from the environment overrides config.json's value. Earlier versions used config.json's value. Remove GRAPH_CONNECTION_URL from the environment to use config.json's value, or from config.json to keep this one; see ${precedenceLink}`,
+      ]);
+    });
+
+    it("says the certificate followed config.json for the HTTPS setting", () => {
+      const startup = resolve({
+        processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+      });
+
+      expect(startup.overrideWarnings).toStrictEqual([
+        `PROXY_SERVER_HTTPS_CONNECTION from the environment overrides config.json's value. Earlier versions served with the environment's value but set up the certificate from config.json's. Remove PROXY_SERVER_HTTPS_CONNECTION from the environment to use config.json's value, or from config.json to keep this one; see ${precedenceLink}`,
+      ]);
+    });
+
+    it("compares decoded values, so equal values in different text say nothing", () => {
+      const startup = resolve({
+        processEnv: {
+          PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
+          USING_PROXY_SERVER: "True",
+          IAM: "true",
+        },
+        configJson: {
+          PROXY_SERVER_HTTPS_CONNECTION: true,
+          USING_PROXY_SERVER: true,
+          IAM: true,
+        },
+      });
+
+      expect(startup.overrideWarnings).toStrictEqual([]);
+    });
+
+    it("says nothing about a setting only one source sets", () => {
+      const startup = resolve({
+        processEnv: { GRAPH_TYPE: "sparql" },
+        configJson: { GRAPH_CONNECTION_URL: db },
+      });
+
+      expect(startup.overrideWarnings).toStrictEqual([]);
+    });
+
+    it("says nothing when .env.local or .env differs from config.json", () => {
+      const startup = resolve({
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+      });
+
+      expect(startup.overrideWarnings).toStrictEqual([]);
+    });
+  });
+
   it("counts an empty value of a setting config.json can hold as unset", () => {
     const startup = resolve({
       imageDefaults: false,
@@ -202,20 +268,40 @@ describe("resolveStartupConfig", () => {
     ).toBe("debug");
   });
 
-  it("stops startup listing every value that can't be read, at its key", () => {
-    const error = catchError(() =>
+  it("stops startup listing every value that can't be read, at its key and source", () => {
+    expect(() =>
       resolve({
         processEnv: { LOG_LEVEL: "verbose", PROXY_SERVER_PORT: "abc" },
       }),
-    );
-
-    expect(error).toBeInstanceOf(StartupError);
-    expect(error.message).toMatch(
-      /^Failed to parse environment values\n[\s\S]*→ at PROXY_SERVER_PORT[\s\S]*→ at LOG_LEVEL/,
+    ).toThrow(
+      new StartupError(
+        `Failed to parse environment values\n✖ Must be a port number from 1 to 65535\n  → at PROXY_SERVER_PORT (environment)\n✖ ${logLevelMessage}\n  → at LOG_LEVEL (environment)`,
+      ),
     );
   });
 
-  it("ignores the lines earlier versions appended to .env and says how many", () => {
+  it("names the file a value that can't be read is in", () => {
+    expect(() => resolve({ dotEnv: "LOG_LEVEL=verbose\n" })).toThrow(
+      new StartupError(
+        `Failed to parse environment values\n✖ ${logLevelMessage}\n  → at LOG_LEVEL (.env)`,
+      ),
+    );
+  });
+
+  it("names where the HTTPS value that meets the preset came from", () => {
+    expect(() =>
+      resolve({
+        processEnv: { NEPTUNE_NOTEBOOK: "true" },
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+      }),
+    ).toThrow(
+      new StartupError(
+        `Failed to parse environment values\n✖ ${conflictMessage}\n  → at PROXY_SERVER_HTTPS_CONNECTION (.env.local)`,
+      ),
+    );
+  });
+
+  it("ignores the lines earlier versions appended to .env and says which lines", () => {
     const startup = resolve({
       dotEnv:
         "PROXY_SERVER_HTTPS_CONNECTION=false\n" +
@@ -227,13 +313,31 @@ describe("resolveStartupConfig", () => {
     });
 
     expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
-    expect(startup.info).toStrictEqual([
-      "Ignored 6 lines of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.",
-    ]);
+    expect(startup.ignoredLinesNotice).toBe(
+      "Ignored lines 2-7 of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.",
+    );
+  });
+
+  it("lists each stretch of ignored lines", () => {
+    const block = legacyStartupBlock({
+      neptuneNotebook: "false",
+      https: "true",
+      graphExpHttps: "true",
+    });
+
+    expect(
+      resolve({
+        dotEnv: `LOG_LEVEL=debug\n${block}LOG_STYLE=default\n${block}`,
+      }).ignoredLinesNotice,
+    ).toBe(
+      "Ignored lines 2-7 and 9-14 of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.",
+    );
   });
 
   it("says nothing about .env without appended lines", () => {
-    expect(resolve({ dotEnv: "LOG_LEVEL=debug\n" }).info).toStrictEqual([]);
+    expect(
+      resolve({ dotEnv: "LOG_LEVEL=debug\n" }).ignoredLinesNotice,
+    ).toBeUndefined();
   });
 
   it("holds the settings .env files give libraries, .env.local over .env, without the appended lines", () => {
@@ -252,6 +356,49 @@ describe("resolveStartupConfig", () => {
       AWS_REGION: "us-west-2",
       LOG_STYLE: "cloudwatch",
     });
+  });
+
+  it("names where each setting came from", () => {
+    expect(
+      resolve({
+        processEnv: { HOST: "localhost" },
+        dotEnv: "LOG_LEVEL=debug\n",
+        dotEnvLocal: "LOG_STYLE=cloudwatch\n",
+        configJson: { GRAPH_CONNECTION_URL: db },
+      }).settingLines,
+    ).toStrictEqual([
+      "HOST=localhost (environment)",
+      "PROXY_SERVER_LISTEN_ADDRESS=127.0.0.1 (default)",
+      "NEPTUNE_NOTEBOOK=false (default)",
+      "PROXY_SERVER_HTTPS_CONNECTION=true (image default)",
+      "LOG_LEVEL=debug (.env)",
+      "LOG_STYLE=cloudwatch (.env.local)",
+      `GRAPH_CONNECTION_URL=${db} (config.json)`,
+    ]);
+  });
+
+  it("names the preset", () => {
+    const { settingLines } = resolve({
+      processEnv: { NEPTUNE_NOTEBOOK: "true" },
+    });
+
+    expect(settingLines).toContain("NEPTUNE_NOTEBOOK=true (environment)");
+    expect(settingLines).toContain(
+      "PROXY_SERVER_PORT=9250 (Neptune Notebook preset)",
+    );
+  });
+
+  it("lists origins with commas", () => {
+    expect(
+      resolve({
+        processEnv: {
+          PROXY_SERVER_ALLOWED_DB_ORIGINS:
+            "https://a.example:8182, https://b.example:8182",
+        },
+      }).settingLines,
+    ).toContain(
+      "PROXY_SERVER_ALLOWED_DB_ORIGINS=https://a.example:8182,https://b.example:8182 (environment)",
+    );
   });
 
   describe("under the preset", () => {
