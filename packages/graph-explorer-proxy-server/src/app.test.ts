@@ -1,3 +1,5 @@
+import type * as NodeFetch from "node-fetch";
+
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -23,6 +25,9 @@ import { createTestEnvironment } from "./testing.ts";
 // node-fetch is globally mocked in test-setup.ts
 const { default: fetch } = await import("node-fetch");
 const mockFetch = vi.mocked(fetch);
+// test-setup.ts mocks node-fetch's exports, so take the real Response class.
+const { Response: NodeFetchResponse } =
+  await vi.importActual<typeof NodeFetch>("node-fetch");
 
 const testVersion = "1.2.3";
 
@@ -64,24 +69,18 @@ const forwardingRoutes = [
   { method: "get", route: "/rdf/statistics/summary", body: undefined },
 ] as const;
 
-/** Creates a minimal node-fetch Response-like object that fetchData can pipe. */
+/** Creates a node-fetch Response whose body streams `body`, as fetchData pipes it. */
 function createMockFetchResponse(
   body: string,
   status = 200,
   headers: Record<string, string> = {},
 ) {
-  const readable = Readable.from([body]);
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: new Map(Object.entries(headers)),
-    body: readable,
-  };
+  return new NodeFetchResponse(Readable.from([body]), { status, headers });
 }
 
 function mockFetchOnce(body = "ok", status = 200, headers = {}) {
   mockFetch.mockResolvedValueOnce(
-    createMockFetchResponse(body, status, headers) as any,
+    createMockFetchResponse(body, status, headers),
   );
 }
 
@@ -1434,16 +1433,16 @@ describe("createApp", () => {
   describe("query cancellation", () => {
     /** Upstream response whose body keeps streaming and never ends. */
     function mockUnendingUpstream() {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Map([["content-type", "application/json"]]),
-        body: new Readable({
-          read() {
-            this.push("partial");
-          },
-        }),
-      } as any);
+      mockFetch.mockResolvedValueOnce(
+        new NodeFetchResponse(
+          new Readable({
+            read() {
+              this.push("partial");
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
 
     const queryBodies = {

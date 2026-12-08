@@ -164,6 +164,13 @@ function onClientDisconnect(res: Response, onDisconnect: () => void) {
   });
 }
 
+/** The fields of an outbound database request that the proxy sets. */
+type DbRequestOptions = {
+  method: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
 interface CreateAppOptions {
   configPath: string;
   staticFilesVirtualPath: string;
@@ -257,7 +264,7 @@ export function createApp({
   // fields are returned; the fields fed to the signer are signing inputs only.
   async function buildFetchOptions(
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -277,7 +284,7 @@ export function createApp({
           // drop all but the last, diverging from the signed request).
           query: Object.fromEntries(url.searchParams),
           headers: { ...options.headers, host: url.host },
-          body: options.body ?? undefined,
+          body: options.body,
         }),
         { signingRegion: region, signingService: serviceType },
       );
@@ -285,7 +292,7 @@ export function createApp({
     }
     return {
       method: options.method,
-      body: options.body ?? undefined,
+      body: options.body,
       headers,
       compress: false,
       redirect: "error",
@@ -296,7 +303,7 @@ export function createApp({
   // Function to retry fetch requests with exponential backoff.
   const retryFetch = async (
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -356,7 +363,7 @@ export function createApp({
     res: Response,
     next: NextFunction,
     url: string,
-    options: RequestInit,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -455,7 +462,7 @@ export function createApp({
     }
 
     const rawUrl = resolveEndpointUrl(graphDbConnectionUrl, "sparql").href;
-    let body = `query=${encodeURIComponent(queryString)}`;
+    let body = `query=${encodeURIComponent(String(queryString))}`;
     if (queryId) {
       body += `&queryId=${encodeURIComponent(queryId)}`;
     }
@@ -597,7 +604,7 @@ export function createApp({
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
       },
-      body: `query=${encodeURIComponent(queryString)}`,
+      body: `query=${encodeURIComponent(String(queryString))}`,
     };
 
     await fetchData(
