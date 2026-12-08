@@ -65,10 +65,11 @@ jobs:
 
       # One run per way the image starts the server: plain HTTP on 80,
       # notebook mode on 9250, and HTTPS on 443, where HOST makes the image
-      # generate a self-signed certificate. The ports are published on
-      # 127.0.0.1, so the runner's other interfaces can't reach them. Each run
-      # also names the log line about certificate generation that must appear,
-      # or an empty name when none may.
+      # generate a self-signed certificate, plus plain HTTP with HTTPS turned
+      # off by a mounted .env, which earlier versions ignored. The ports are
+      # published on 127.0.0.1, so the runner's other interfaces can't reach
+      # them. Each run also names the log line about certificate generation
+      # that must appear, or an empty name when none may.
       - name: Verify server starts and responds
         run: |
           check() {
@@ -119,9 +120,11 @@ jobs:
             docker rm -f "$name" >/dev/null
             return 1
           }
+          printf 'PROXY_SERVER_HTTPS_CONNECTION=false\n' > "$RUNNER_TEMP/https-off.env"
           check http 8080 80 http "SSL disabled. Skipping self-signed certificate generation." -e PROXY_SERVER_HTTPS_CONNECTION=false
           check notebook 9250 9250 http "Neptune Notebook preset enabled. Skipping self-signed certificate generation." -e NEPTUNE_NOTEBOOK=true
           check https 8443 443 https "" -e HOST=localhost
+          check env-https-off 8090 80 http "SSL disabled. Skipping self-signed certificate generation." -v "$RUNNER_TEMP/https-off.env:/graph-explorer/packages/graph-explorer/.env:ro"
 
       # Starting node directly skips the image's entrypoint and --image-defaults,
       # so this proves the image's PROXY_SERVER_LISTEN_ADDRESS reaches every way
