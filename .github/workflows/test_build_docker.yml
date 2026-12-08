@@ -63,8 +63,8 @@ jobs:
             (command -v dnf && echo "FAIL: dnf found" && exit 1) || echo "✓ dnf absent"
           '
 
-      # One run per way the entrypoint starts the server: plain HTTP on 80,
-      # notebook mode on 9250, and HTTPS on 443, where HOST makes the entrypoint
+      # One run per way the image starts the server: plain HTTP on 80,
+      # notebook mode on 9250, and HTTPS on 443, where HOST makes the image
       # generate a self-signed certificate. The ports are published on
       # 127.0.0.1, so the runner's other interfaces can't reach them. Each run
       # also names the log line about certificate generation that must appear,
@@ -123,8 +123,9 @@ jobs:
           check notebook 9250 9250 http "Neptune Notebook preset enabled. Skipping self-signed certificate generation." -e NEPTUNE_NOTEBOOK=true
           check https 8443 443 https "" -e HOST=localhost
 
-      # Starting node directly skips docker-entrypoint.sh, so this proves the
-      # image's PROXY_SERVER_LISTEN_ADDRESS reaches every way the server starts.
+      # Starting node directly skips the image's entrypoint and --image-defaults,
+      # so this proves the image's PROXY_SERVER_LISTEN_ADDRESS reaches every way
+      # the server starts.
       - name: Verify the server listens on every interface without the entrypoint
         run: |
           docker run -d --name no-entrypoint -p 127.0.0.1:8081:80 --entrypoint node -w /graph-explorer/packages/graph-explorer-proxy-server test-image src/node-server.ts
@@ -161,8 +162,8 @@ jobs:
           }
           EOF
 
-      # A restart keeps the container's files, so it reuses the certificate it
-      # generated, and anyone who trusted that certificate keeps trusting it.
+      # A restart reuses the certificate in cert-info while it names HOST and
+      # hasn't expired, so anyone who trusted that certificate keeps trusting it.
       - name: Verify a restart keeps the certificate
         run: |
           . "$RUNNER_TEMP/wait-for-status.sh"
@@ -180,6 +181,58 @@ jobs:
           fi
           echo "✓ the restart kept the certificate"
           docker rm -f restart >/dev/null
+
+      # A new container that mounts the cert-info volume of an earlier one
+      # reuses its certificate while it names HOST and hasn't expired, so
+      # replacing the container keeps the certificate anyone trusted.
+      - name: Verify a new container keeps the certificate in a cert-info volume
+        run: |
+          . "$RUNNER_TEMP/wait-for-status.sh"
+          cert_dir=/graph-explorer/packages/graph-explorer-proxy-server/cert-info
+          docker volume create cert-volume >/dev/null
+          docker run -d --name volume-first -p 127.0.0.1:8448:443 -v "cert-volume:$cert_dir" -e HOST=localhost test-image
+          wait_for_status volume-first https://127.0.0.1:8448 || exit 1
+          before=$(docker exec volume-first sha256sum "$cert_dir/rootCA.crt")
+          docker rm -f volume-first >/dev/null
+          docker run -d --name volume-second -p 127.0.0.1:8448:443 -v "cert-volume:$cert_dir" -e HOST=localhost test-image
+          wait_for_status volume-second https://127.0.0.1:8448 || exit 1
+          after=$(docker exec volume-second sha256sum "$cert_dir/rootCA.crt")
+          if [ "$before" != "$after" ]; then
+            echo "FAIL: the new container generated a new certificate"
+            docker rm -f volume-second >/dev/null
+            exit 1
+          fi
+          if ! docker logs volume-second 2>&1 | grep -q "Re-using existing cert"; then
+            echo "FAIL: the new container did not log reusing the certificate"
+            docker logs volume-second
+            docker rm -f volume-second >/dev/null
+            exit 1
+          fi
+          echo "✓ the new container kept the certificate in the volume"
+          docker rm -f volume-second >/dev/null
+          docker volume rm cert-volume >/dev/null
+
+      # With a read-only root filesystem and no /tmp, only the mounted cert-info
+      # can be written, and a restart still reuses the certificate in it.
+      - name: Verify a restart with a read-only root keeps the certificate
+        run: |
+          . "$RUNNER_TEMP/wait-for-status.sh"
+          cert_dir=/graph-explorer/packages/graph-explorer-proxy-server/cert-info
+          docker volume create read-only-certs >/dev/null
+          docker run -d --name read-only-root --read-only -p 127.0.0.1:8449:443 -v "read-only-certs:$cert_dir" -e HOST=localhost test-image
+          wait_for_status read-only-root https://127.0.0.1:8449 || exit 1
+          before=$(docker exec read-only-root sha256sum "$cert_dir/rootCA.crt")
+          docker restart read-only-root >/dev/null
+          wait_for_status read-only-root https://127.0.0.1:8449 || exit 1
+          after=$(docker exec read-only-root sha256sum "$cert_dir/rootCA.crt")
+          if [ "$before" != "$after" ]; then
+            echo "FAIL: the restart with a read-only root generated a new certificate"
+            docker rm -f read-only-root >/dev/null
+            exit 1
+          fi
+          echo "✓ the restart with a read-only root kept the certificate"
+          docker rm -f read-only-root >/dev/null
+          docker volume rm read-only-certs >/dev/null
 
       # node is PID 1, so docker stop's SIGTERM reaches the server instead of
       # waiting out the timeout.
@@ -206,7 +259,8 @@ jobs:
           docker rm -f stop >/dev/null
 
       # Earlier versions appended a block of lines to .env at every start. A
-      # folder that three starts left behind still starts.
+      # folder that three starts left behind still starts, and the file is left
+      # as it was.
       - name: Verify an .env with lines appended by earlier versions starts
         run: |
           . "$RUNNER_TEMP/wait-for-status.sh"
@@ -215,7 +269,58 @@ jobs:
           for i in 1 2 3; do
             printf '\nNEPTUNE_NOTEBOOK=false\n\nPROXY_SERVER_HTTPS_CONNECTION=false\n\nGRAPH_EXP_HTTPS_CONNECTION=true\n' >> old-env/.env
           done
+          cp old-env/.env old-env.before
           docker run -d --name old-env -p 127.0.0.1:8083:80 -v "$PWD/old-env:/config" -e CONFIGURATION_FOLDER_PATH=/config -e PROXY_SERVER_HTTPS_CONNECTION=false test-image
           wait_for_status old-env http://127.0.0.1:8083 || exit 1
-          echo "✓ an .env with appended lines served HTTP"
+          if ! cmp old-env/.env old-env.before; then
+            echo "FAIL: the server changed .env"
+            docker rm -f old-env >/dev/null
+            exit 1
+          fi
+          echo "✓ an .env with appended lines served HTTP and was left as it was"
           docker rm -f old-env >/dev/null
+
+      # The configuration folder is mounted read-only, as an orchestrator may
+      # mount a ConfigMap. The server reads it and writes nothing, and serves
+      # the Default Connection from memory.
+      - name: Verify a read-only configuration folder starts
+        run: |
+          . "$RUNNER_TEMP/wait-for-status.sh"
+          mkdir read-only
+          printf 'LOG_LEVEL=info\n' > read-only/.env
+          docker run -d --name read-only -p 127.0.0.1:8082:80 -v "$PWD/read-only:/config:ro" -e CONFIGURATION_FOLDER_PATH=/config -e PROXY_SERVER_HTTPS_CONNECTION=false -e GRAPH_CONNECTION_URL=https://example.com:8182 test-image
+          wait_for_status read-only http://127.0.0.1:8082 || exit 1
+          if ! curl -sf http://127.0.0.1:8082/defaultConnection | grep -q "https://example.com:8182"; then
+            echo "FAIL: the server did not serve the Default Connection"
+            docker logs read-only
+            docker rm -f read-only >/dev/null
+            exit 1
+          fi
+          echo "✓ a read-only configuration folder started and served the Default Connection"
+          docker rm -f read-only >/dev/null
+
+      # A config.json that isn't plain JSON stops startup with exit code 1 and
+      # one message that says what to fix, without a stack trace.
+      - name: Verify a config.json with a comment stops startup cleanly
+        run: |
+          printf '{\n  // the cluster\n  "IAM": true\n}\n' > commented-config.json
+          docker run -d --name commented-config -v "$PWD/commented-config.json:/graph-explorer/config.json:ro" test-image
+          status=$(timeout 30 docker wait commented-config) || { echo "FAIL: the container did not exit within 30 seconds"; docker logs commented-config; docker rm -f commented-config >/dev/null; exit 1; }
+          logs=$(docker logs commented-config 2>&1)
+          docker rm -f commented-config >/dev/null
+          if [ "$status" != 1 ]; then
+            echo "FAIL: the container exited with $status, not 1"
+            echo "$logs"
+            exit 1
+          fi
+          if ! grep -qF "config.json must be plain JSON, without comments or trailing commas." <<< "$logs"; then
+            echo "FAIL: the container did not log the plain JSON message"
+            echo "$logs"
+            exit 1
+          fi
+          if grep -q '^    at ' <<< "$logs"; then
+            echo "FAIL: the container logged a stack trace"
+            echo "$logs"
+            exit 1
+          fi
+          echo "✓ a config.json with a comment stopped startup with exit code 1 and the plain JSON message"

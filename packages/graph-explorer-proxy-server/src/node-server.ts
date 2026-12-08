@@ -1,12 +1,17 @@
 import dotenv from "dotenv";
-import path from "path";
 
 import packageJson from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
-import { parseEnvironmentValues } from "./env.ts";
+import {
+  CertificateError,
+  generateCertificates,
+  prepareCertificates,
+  readCertificateSummary,
+} from "./certificates.ts";
+import { ConfigJsonError } from "./config-json.ts";
 import { handleError } from "./error-handler.ts";
 import { createLogger } from "./logging.ts";
-import { clientRoot, isDirectory } from "./paths.ts";
+import { certificateDir, clientRoot, configJsonPath } from "./paths.ts";
 import {
   logStartupWarnings,
   resolveServerConfig,
@@ -14,24 +19,57 @@ import {
 } from "./server-config.ts";
 import { attachGracefulShutdown, startListening } from "./server-lifecycle.ts";
 import { createServer } from "./server.ts";
+import { loadStartup, StartupError } from "./startup-config.ts";
 
-// Load .env files into process.env before parsing
+// The Docker image starts the server with --image-defaults: its defaults, and
+// the setup its startup scripts did, such as reading config.json and
+// generating the self-signed certificate.
+const imageDefaults = process.argv.includes("--image-defaults");
+
 const configPath = process.env.CONFIGURATION_FOLDER_PATH ?? clientRoot;
-if (!isDirectory(configPath)) {
-  const source = process.env.CONFIGURATION_FOLDER_PATH
-    ? `CONFIGURATION_FOLDER_PATH="${configPath}"`
-    : `default config path "${configPath}"`;
-  console.error(`Configuration folder does not exist: ${source}`);
-  process.exit(1);
+let loaded;
+try {
+  loaded = loadStartup({
+    processEnv: process.env,
+    configPath,
+    configJsonPath,
+    imageDefaults,
+  });
+} catch (error) {
+  if (error instanceof StartupError || error instanceof ConfigJsonError) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  throw error;
 }
-dotenv.config({
-  path: [path.join(configPath, ".env.local"), path.join(configPath, ".env")],
-});
+const { env, startup } = loaded;
 
-const env = parseEnvironmentValues(process.env);
+// Libraries such as the AWS SDK read process.env, which a .env file has always been able to set.
+dotenv.populate(process.env, startup.envFileValues);
 
 const logger = createLogger(env);
 logger.info("Parsed environment values: %o", env);
+
+if (startup.httpsNotice) {
+  logger.info(startup.httpsNotice);
+}
+if (startup.setUpCertificates) {
+  try {
+    prepareCertificates({
+      certDir: certificateDir,
+      host: startup.certificateHost,
+      generate: generateCertificates,
+      readCertificate: readCertificateSummary,
+      logger,
+    });
+  } catch (error) {
+    if (error instanceof CertificateError) {
+      logger.fatal(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
 
 let serverConfig;
 try {
@@ -60,7 +98,7 @@ const {
 
 const app = createApp({
   configPath,
-  defaultConnectionJson: undefined,
+  defaultConnectionJson: startup.defaultConnectionJson,
   staticFilesVirtualPath,
   staticFilesPath,
   version: packageJson.version,

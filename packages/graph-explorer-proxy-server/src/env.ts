@@ -138,16 +138,3 @@ export type EnvironmentValues = z.infer<typeof EnvironmentValuesSchema>;
 export function formatEnvironmentError(error: z.ZodError) {
   return `Failed to parse environment values\n${z.prettifyError(error)}`;
 }
-
-/** Parses and validates environment values, exiting the process on failure. */
-export function parseEnvironmentValues(
-  env: Record<string, string | undefined>,
-): EnvironmentValues {
-  const result = EnvironmentValuesSchema.safeParse(env);
-  if (result.success) {
-    return result.data;
-  }
-  console.error("Failed to parse environment values");
-  console.error(z.prettifyError(result.error));
-  return process.exit(1);
-}
