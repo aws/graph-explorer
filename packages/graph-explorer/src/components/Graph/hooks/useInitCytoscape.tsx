@@ -10,7 +10,7 @@ import type { Config, CytoscapeType } from "../Graph.model";
 export interface UseInitCytoscapeProps extends Required<
   Pick<GraphProps, keyof Omit<Config, "minZoom" | "maxZoom" | "pan">>
 > {
-  wrapper?: HTMLElement;
+  wrapper: HTMLElement | null;
   minZoom?: number;
   maxZoom?: number;
   pan?: { x: number; y: number };

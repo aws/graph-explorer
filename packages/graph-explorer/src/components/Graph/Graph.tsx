@@ -7,7 +7,6 @@ import klay from "cytoscape-klay";
 import {
   type ComponentPropsWithoutRef,
   memo,
-  useCallback,
   useImperativeHandle,
   useState,
 } from "react";
@@ -201,11 +200,7 @@ export const Graph = ({
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
   // https://reactjs.org/docs/hooks-faq.html#how-can-i-measure-a-dom-node
-  const [wrapper, setWrapper] = useState();
-  const wrapperRefCb = useCallback(
-    (domElement: any) => setWrapper(domElement),
-    [],
-  );
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   // init cytoscape instance and attach some events listeners
   const cy = useInitCytoscape({
     wrapper,
@@ -343,7 +338,7 @@ export const Graph = ({
   return (
     <div
       className={cn("relative size-full overflow-hidden", className)}
-      ref={wrapperRefCb}
+      ref={setWrapper}
       inert={isEmpty}
       {...props}
     />

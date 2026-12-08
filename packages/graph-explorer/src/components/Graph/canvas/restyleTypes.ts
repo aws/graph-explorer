@@ -14,8 +14,13 @@ export function restyleTypes(
   { vertexTypes, edgeTypes }: StaleTypes,
 ): void {
   cy.elements()
-    .filter(element =>
-      (element.isNode() ? vertexTypes : edgeTypes).has(element.data("type")),
-    )
+    .filter(element => {
+      if (element.isNode()) {
+        const vertexType: VertexType = element.data("type");
+        return vertexTypes.has(vertexType);
+      }
+      const edgeType: EdgeType = element.data("type");
+      return edgeTypes.has(edgeType);
+    })
     .updateStyle();
 }

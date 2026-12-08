@@ -9,7 +9,6 @@ import {
   type IdType,
   type Renderer,
   type Row,
-  type TableInstance,
   type TableOptions,
   type TableState,
   useBlockLayout,
@@ -28,6 +27,7 @@ import {
   type UseSortByColumnOptions,
   useTable,
 } from "react-table";
+import { z } from "zod";
 
 import { useDeepMemo } from "@/hooks";
 
@@ -257,7 +257,7 @@ export interface TabularOptions<T extends object> {
   /**
    * Record with initial selected rows ids.
    * Changes in this record will not trigger any table update. For externally management of
-   * rows selection, you should use 'selectedRowIds', 'toggleRowSelected', and 'toggleAllRowsSelected'.
+   * rows selection, you should use 'selectedRowIds' and 'toggleRowSelected'.
    */
   initialSelectedRowIds?: UseRowSelectState<T>["selectedRowIds"];
 
@@ -270,14 +270,6 @@ export interface TabularOptions<T extends object> {
    * Handler to update selectedRowIds.
    */
   toggleRowSelected?: UseRowSelectInstanceProps<T>["toggleRowSelected"];
-
-  /**
-   * Handler to selected or deselect all rows ids.
-   */
-  toggleAllRowsSelected?: (
-    value: boolean,
-    affectedRowsIds: IdType<T>[],
-  ) => void;
 
   onRowMouseOut?(event: MouseEvent<HTMLDivElement>, row: Row<T>): void;
 
@@ -294,6 +286,12 @@ export interface TabularOptions<T extends object> {
   initialHiddenColumns?: TableState<T>["hiddenColumns"];
 }
 
+/** The fields react-table's `toggleRowSelected` action carries. */
+const ToggleRowSelectedActionSchema = z.object({
+  id: z.string(),
+  value: z.boolean().optional(),
+});
+
 export const useTabular = <T extends object>(options: TabularOptions<T>) => {
   const {
     data,
@@ -306,7 +304,6 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
     initialSelectedRowIds,
     selectedRowIds,
     toggleRowSelected,
-    toggleAllRowsSelected,
     initialColumnOrder,
     initialHiddenColumns,
     ...restOptions
@@ -341,20 +338,16 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
     newState: TableState<T>,
     action: ActionType,
     previousState: TableState<T>,
-    instance?: TableInstance<T>,
   ) => {
     // Table is considered managed externally if 'selectedRowIds' is defined.
     // Otherwise, it manages its own internal state.
     if (action.type === "toggleRowSelected" && selectedRowIds) {
-      toggleRowSelected?.(action.id, action.value);
+      const { id, value } = ToggleRowSelectedActionSchema.parse(action);
+      toggleRowSelected?.(id, value);
       return previousState;
     }
 
     if (action.type === "toggleAllRowsSelected" && selectedRowIds) {
-      toggleAllRowsSelected?.(
-        action.value,
-        instance?.rows.map(row => row.id) || [],
-      );
       return previousState;
     }
 

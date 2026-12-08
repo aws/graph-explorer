@@ -53,9 +53,7 @@ function useUpdateLayout({
     // Reduce the number of iterations over the node collection
     const nodesInGraph = cy.nodes();
     const nodesToLock = shouldLock
-      ? nodesInGraph.filter(cyNode =>
-          previousNodesRef.current.has(cyNode.data().id),
-        )
+      ? nodesInGraph.filter(cyNode => previousNodesRef.current.has(cyNode.id()))
       : [];
 
     if (shouldLock) {
