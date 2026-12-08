@@ -4,6 +4,7 @@
 **/.idea/
 **/dist/
 **/.env.local
+/config.json
 
 # IntelliJ IDEA module files
 *.iml
@@ -27,3 +28,11 @@ plans/
 # Local dev default-connection fixture, generated per-environment at runtime
 **/defaultConnection.json
 .vitest/
+
+# Self-signed certificate files a run with HTTPS generates. csr.conf and
+# cert.conf are tracked templates.
+packages/graph-explorer-proxy-server/cert-info/*.key
+packages/graph-explorer-proxy-server/cert-info/*.crt
+packages/graph-explorer-proxy-server/cert-info/*.csr
+packages/graph-explorer-proxy-server/cert-info/*.srl
+packages/graph-explorer-proxy-server/cert-info/.generating-*

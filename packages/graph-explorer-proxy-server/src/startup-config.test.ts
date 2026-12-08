@@ -9,7 +9,7 @@ import {
   resolveStartupConfig,
   StartupError,
 } from "./startup-config.ts";
-import { legacyStartupBlock } from "./testing.ts";
+import { catchError, legacyStartupBlock } from "./testing.ts";
 import { conflictMessage } from "./testing/deployment-scenarios.ts";
 
 type Inputs = {
@@ -40,14 +40,110 @@ function resolve({
 
 const db = "https://db:8182";
 
-describe("resolveStartupConfig with imageDefaults", () => {
-  it("defaults PROXY_SERVER_HTTPS_CONNECTION to true and sets up the certificate", () => {
+const httpsOffNotice =
+  "SSL disabled. Skipping self-signed certificate generation.";
+const presetNotice =
+  "Neptune Notebook preset enabled. Skipping self-signed certificate generation.";
+
+describe("resolveStartupConfig", () => {
+  it("defaults PROXY_SERVER_HTTPS_CONNECTION to true with imageDefaults and sets up the certificate", () => {
     const startup = resolve({ processEnv: { HOST: "localhost" } });
 
-    expect(startup.serverEnv.PROXY_SERVER_HTTPS_CONNECTION).toBe("true");
+    expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
     expect(startup.setUpCertificates).toBe(true);
     expect(startup.certificateHost).toBe("localhost");
   });
+
+  it("defaults PROXY_SERVER_HTTPS_CONNECTION to false without imageDefaults", () => {
+    const startup = resolve({ imageDefaults: false });
+
+    expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+    expect(startup.setUpCertificates).toBe(false);
+    expect(startup.httpsNotice).toBe(httpsOffNotice);
+  });
+
+  // Each row's value is the opposite of every tier below the one it comes from.
+  it.for<[string, Inputs, boolean]>([
+    [
+      "the environment over false",
+      {
+        processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+      },
+      false,
+    ],
+    [
+      ".env.local over false",
+      {
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+      },
+      false,
+    ],
+    [
+      "config.json over false",
+      {
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+      },
+      false,
+    ],
+    [
+      ".env over false",
+      { dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=false\n" },
+      false,
+    ],
+    ["the image default over true", {}, true],
+    [
+      "the environment over true",
+      {
+        processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        imageDefaults: false,
+      },
+      true,
+    ],
+    [
+      ".env.local over true",
+      {
+        dotEnvLocal: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        imageDefaults: false,
+      },
+      true,
+    ],
+    [
+      "config.json over true",
+      {
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+        dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+        imageDefaults: false,
+      },
+      true,
+    ],
+    [
+      ".env over true",
+      { dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=true\n", imageDefaults: false },
+      true,
+    ],
+  ])(
+    "takes PROXY_SERVER_HTTPS_CONNECTION from %s",
+    ([_source, inputs, expected]) => {
+      const startup = resolve({
+        ...inputs,
+        processEnv: { HOST: "localhost", ...inputs.processEnv },
+      });
+
+      expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(expected);
+      expect(startup.setUpCertificates).toBe(expected);
+    },
+  );
 
   it("takes PROXY_SERVER_LISTEN_ADDRESS from the environment over .env and .env.local", () => {
     const startup = resolve({
@@ -56,239 +152,180 @@ describe("resolveStartupConfig with imageDefaults", () => {
       dotEnvLocal: "PROXY_SERVER_LISTEN_ADDRESS=192.0.2.10\n",
     });
 
-    expect(startup.serverEnv.PROXY_SERVER_LISTEN_ADDRESS).toBe("::");
+    expect(startup.env.PROXY_SERVER_LISTEN_ADDRESS).toBe("::");
   });
 
-  it("serves the environment's connection settings without a config.json", () => {
-    expect(
-      resolve({ processEnv: { GRAPH_CONNECTION_URL: db, IAM: "true" } })
-        .defaultConnectionJson,
-    ).toContain('"GRAPH_EXP_IAM":true,');
-  });
-
-  it("lets config.json replace every key it can hold, even one it leaves out", () => {
-    const startup = resolve({
-      processEnv: {
-        GRAPH_CONNECTION_URL: db,
-        NEPTUNE_NOTEBOOK: "true",
-        PROXY_SERVER_HTTPS_CONNECTION: "false",
+  it("takes a Default Connection setting from the environment over config.json, and one config.json sets that the environment leaves out", () => {
+    const json = resolve({
+      processEnv: { GRAPH_CONNECTION_URL: db },
+      configJson: {
+        GRAPH_CONNECTION_URL: "https://other:8182",
+        GRAPH_TYPE: "sparql",
       },
-      configJson: { GRAPH_TYPE: "gremlin" },
+    }).defaultConnectionJson;
+
+    expect(json).toContain(db);
+    expect(json).toContain('"GRAPH_EXP_GRAPH_TYPE":"sparql"');
+  });
+
+  it("never takes NEPTUNE_NOTEBOOK or a Default Connection setting from .env or .env.local", () => {
+    const text = `NEPTUNE_NOTEBOOK=true\nGRAPH_CONNECTION_URL=${db}\n`;
+    const startup = resolve({ dotEnv: text, dotEnvLocal: text });
+
+    expect(startup.env.NEPTUNE_NOTEBOOK).toBe(false);
+    expect(startup.defaultConnectionJson).toBeUndefined();
+  });
+
+  it("counts an empty value of a setting config.json can hold as unset", () => {
+    const startup = resolve({
+      imageDefaults: false,
+      processEnv: {
+        PROXY_SERVER_HTTPS_CONNECTION: "",
+        GRAPH_CONNECTION_URL: "",
+      },
+      configJson: {
+        PROXY_SERVER_HTTPS_CONNECTION: true,
+        GRAPH_CONNECTION_URL: db,
+      },
     });
 
-    expect(startup.defaultConnectionJson).toBeUndefined();
-    expect(startup.serverEnv.NEPTUNE_NOTEBOOK).toBe("false");
-    expect(startup.setUpCertificates).toBe(true);
+    expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
+    expect(startup.defaultConnectionJson).toContain(db);
   });
 
-  it("passes the environment to the server over config.json", () => {
+  it("reads only the value that takes effect", () => {
     expect(
       resolve({
-        processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
-        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
-      }).serverEnv.PROXY_SERVER_HTTPS_CONNECTION,
-    ).toBe("false");
+        processEnv: { LOG_LEVEL: "debug" },
+        dotEnv: "LOG_LEVEL=verbose\n",
+      }).env.LOG_LEVEL,
+    ).toBe("debug");
   });
 
-  it("gives the server NEPTUNE_NOTEBOOK from the block, over a line in .env", () => {
-    expect(
-      resolve({ dotEnv: "NEPTUNE_NOTEBOOK=true\n" }).serverEnv.NEPTUNE_NOTEBOOK,
-    ).toBe("false");
+  it("stops startup listing every value that can't be read, at its key", () => {
+    const error = catchError(() =>
+      resolve({
+        processEnv: { LOG_LEVEL: "verbose", PROXY_SERVER_PORT: "abc" },
+      }),
+    );
+
+    expect(error).toBeInstanceOf(StartupError);
+    expect(error.message).toMatch(
+      /^Failed to parse environment values\n[\s\S]*→ at PROXY_SERVER_PORT[\s\S]*→ at LOG_LEVEL/,
+    );
   });
 
-  it("applies the preset's port and log style from the block over .env, and yields to .env.local", () => {
-    const { serverEnv } = resolve({
-      processEnv: { NEPTUNE_NOTEBOOK: "true" },
-      dotEnv: "PROXY_SERVER_PORT=8081\nLOG_STYLE=default\n",
-      dotEnvLocal: "LOG_STYLE=default\n",
+  it("ignores the lines earlier versions appended to .env and says how many", () => {
+    const startup = resolve({
+      dotEnv:
+        "PROXY_SERVER_HTTPS_CONNECTION=false\n" +
+        legacyStartupBlock({
+          neptuneNotebook: "false",
+          https: "true",
+          graphExpHttps: "true",
+        }),
     });
 
-    expect(serverEnv).toMatchObject({
-      NEPTUNE_NOTEBOOK: "true",
-      PROXY_SERVER_PORT: "9250",
-      LOG_STYLE: "default",
-      PROXY_SERVER_HTTPS_CONNECTION: "false",
-    });
+    expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+    expect(startup.info).toStrictEqual([
+      "Ignored 6 lines of .env, which earlier versions of Graph Explorer appended at each start. Startup now reads those settings directly, so you can delete the lines.",
+    ]);
   });
 
-  it("holds the settings dotenv loaded into process.env: mounted lines, then the block over them, then .env.local over both", () => {
+  it("says nothing about .env without appended lines", () => {
+    expect(resolve({ dotEnv: "LOG_LEVEL=debug\n" }).info).toStrictEqual([]);
+  });
+
+  it("holds the settings .env files give libraries, .env.local over .env, without the appended lines", () => {
     const { envFileValues } = resolve({
       dotEnv:
-        "AWS_REGION=us-west-2\nLOG_STYLE=default\nNEPTUNE_NOTEBOOK=true\nPROXY_SERVER_PORT=8081\n",
-      dotEnvLocal: "LOG_STYLE=cloudwatch\nLOG_LEVEL=debug\n",
+        "AWS_REGION=us-west-2\nLOG_STYLE=default\n" +
+        legacyStartupBlock({
+          neptuneNotebook: "false",
+          https: "true",
+          graphExpHttps: "true",
+        }),
+      dotEnvLocal: "LOG_STYLE=cloudwatch\n",
     });
 
     expect(envFileValues).toStrictEqual({
       AWS_REGION: "us-west-2",
       LOG_STYLE: "cloudwatch",
-      LOG_LEVEL: "debug",
-      PROXY_SERVER_PORT: "8081",
-      NEPTUNE_NOTEBOOK: "false",
-      PROXY_SERVER_HTTPS_CONNECTION: "true",
-      GRAPH_EXP_HTTPS_CONNECTION: "true",
     });
   });
 
   describe("under the preset", () => {
-    it("leaves the preset's port out when the environment sets PROXY_SERVER_HTTP_PORT", () => {
-      const { serverEnv, envFileValues } = resolve({
+    it("serves HTTP on 9250 with cloudwatch logs and no certificate", () => {
+      const startup = resolve({ processEnv: { NEPTUNE_NOTEBOOK: "true" } });
+
+      expect(startup.env).toMatchObject({
+        NEPTUNE_NOTEBOOK: true,
+        PROXY_SERVER_HTTPS_CONNECTION: false,
+        PROXY_SERVER_PORT: 9250,
+        LOG_STYLE: "cloudwatch",
+      });
+      expect(startup.setUpCertificates).toBe(false);
+      expect(startup.httpsNotice).toBe(presetNotice);
+    });
+
+    it("yields to .env.local and wins over .env", () => {
+      const { env } = resolve({
+        processEnv: { NEPTUNE_NOTEBOOK: "true" },
+        dotEnvLocal: "LOG_STYLE=default\n",
+        dotEnv: "PROXY_SERVER_PORT=8081\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
+      });
+
+      expect(env.LOG_STYLE).toBe("default");
+      expect(env.PROXY_SERVER_PORT).toBe(9250);
+      expect(env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+    });
+
+    it("leaves its port out when the environment sets PROXY_SERVER_HTTP_PORT", () => {
+      const { env } = resolve({
         processEnv: {
           NEPTUNE_NOTEBOOK: "true",
           PROXY_SERVER_HTTP_PORT: "8080",
         },
       });
 
-      expect(envFileValues).not.toHaveProperty("PROXY_SERVER_PORT");
-      expect(serverEnv).not.toHaveProperty("PROXY_SERVER_PORT");
-      expect(serverEnv.PROXY_SERVER_HTTP_PORT).toBe("8080");
+      expect(env).not.toHaveProperty("PROXY_SERVER_PORT");
+      expect(env.PROXY_SERVER_HTTP_PORT).toBe(8080);
     });
 
-    it("writes the preset's port when the environment's PROXY_SERVER_PORT is empty", () => {
-      expect(
+    it("keeps config.json's HTTPS true, which stops startup", () => {
+      const error = catchError(() =>
         resolve({
-          processEnv: { NEPTUNE_NOTEBOOK: "true", PROXY_SERVER_PORT: "" },
-        }).envFileValues.PROXY_SERVER_PORT,
-      ).toBe("9250");
-    });
-
-    it.for([
-      ["yes", "false"],
-      ["null", "false"],
-      ["0", "false"],
-      ["TRUE", "TRUE"],
-    ])(
-      "holds an HTTPS of %s from the environment as %s in the .env settings",
-      ([value, written]) => {
-        expect(
-          resolve({
-            processEnv: {
-              NEPTUNE_NOTEBOOK: "true",
-              PROXY_SERVER_HTTPS_CONNECTION: value,
-            },
-          }).envFileValues.PROXY_SERVER_HTTPS_CONNECTION,
-        ).toBe(written);
-      },
-    );
-  });
-
-  it.for<[string, Inputs]>([
-    [
-      "-e",
-      {
-        processEnv: {
-          NEPTUNE_NOTEBOOK: "true",
-          GRAPH_EXP_HTTPS_CONNECTION: "true",
-        },
-      },
-    ],
-    [
-      "config.json",
-      {
-        configJson: {
-          NEPTUNE_NOTEBOOK: true,
-          GRAPH_EXP_HTTPS_CONNECTION: true,
-        },
-      },
-    ],
-  ])(
-    "holds the preset's GRAPH_EXP_HTTPS_CONNECTION=false in the .env settings over a true from %s",
-    ([_source, inputs]) => {
-      expect(resolve(inputs).envFileValues.GRAPH_EXP_HTTPS_CONNECTION).toBe(
-        "false",
+          processEnv: { NEPTUNE_NOTEBOOK: "true" },
+          configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+        }),
       );
-    },
-  );
 
-  describe("certificate setup", () => {
-    it("happens for one exact true line", () => {
-      expect(
-        resolve({ processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" } })
-          .setUpCertificates,
-      ).toBe(true);
+      expect(error).toBeInstanceOf(StartupError);
+      expect(error.message).toContain(conflictMessage);
     });
 
-    it("doesn't happen for a value that only reads as true", () => {
-      expect(
-        resolve({ processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "TRUE" } })
-          .setUpCertificates,
-      ).toBe(false);
-    });
-
-    it("doesn't happen when .env holds its own HTTPS line", () => {
-      expect(
-        resolve({ dotEnv: "PROXY_SERVER_HTTPS_CONNECTION=true\n" })
-          .setUpCertificates,
-      ).toBe(false);
-    });
-
-    it("doesn't happen when .env holds a block from an earlier start", () => {
-      expect(
-        resolve({
-          dotEnv: legacyStartupBlock({
-            neptuneNotebook: "false",
-            https: "true",
-            graphExpHttps: "true",
-          }),
-        }).setUpCertificates,
-      ).toBe(false);
-    });
-
-    it("doesn't happen under the preset", () => {
-      expect(
-        resolve({
-          processEnv: {
-            NEPTUNE_NOTEBOOK: "true",
-            PROXY_SERVER_HTTPS_CONNECTION: "true",
-          },
-        }).setUpCertificates,
-      ).toBe(false);
-    });
-
-    it("comes from config.json's HTTPS setting, not the environment's", () => {
-      expect(
-        resolve({
-          processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-          configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
-        }).setUpCertificates,
-      ).toBe(false);
-    });
-  });
-
-  describe("HTTPS notice", () => {
-    it("is unset when the certificate is set up", () => {
-      expect(resolve().httpsNotice).toBeUndefined();
-    });
-
-    it("says SSL is disabled when HTTPS is off", () => {
-      expect(
-        resolve({ processEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" } })
-          .httpsNotice,
-      ).toBe("SSL disabled. Skipping self-signed certificate generation.");
-    });
-
-    it("names the preset under the preset", () => {
-      expect(
-        resolve({ processEnv: { NEPTUNE_NOTEBOOK: "true" } }).httpsNotice,
-      ).toBe(
-        "Neptune Notebook preset enabled. Skipping self-signed certificate generation.",
-      );
-    });
-  });
-
-  describe("NEPTUNE_NOTEBOOK in any letter case", () => {
-    it("applies the preset from config.json", () => {
+    it("applies from config.json in any letter case", () => {
       const startup = resolve({ configJson: { NEPTUNE_NOTEBOOK: "True" } });
 
-      expect(startup.serverEnv.NEPTUNE_NOTEBOOK).toBe("true");
-      expect(startup.serverEnv.PROXY_SERVER_PORT).toBe("9250");
+      expect(startup.env.NEPTUNE_NOTEBOOK).toBe(true);
+      expect(startup.env.PROXY_SERVER_PORT).toBe(9250);
       expect(startup.setUpCertificates).toBe(false);
     });
 
-    it("doesn't apply the preset from the environment, which takes only an exact true", () => {
+    it("applies from the environment only for an exact true", () => {
       const startup = resolve({ processEnv: { NEPTUNE_NOTEBOOK: "True" } });
 
-      expect(startup.serverEnv.NEPTUNE_NOTEBOOK).toBe("True");
+      expect(startup.env.NEPTUNE_NOTEBOOK).toBe(false);
       expect(startup.setUpCertificates).toBe(true);
+    });
+
+    it("yields to -e NEPTUNE_NOTEBOOK=false over config.json's true", () => {
+      expect(
+        resolve({
+          processEnv: { NEPTUNE_NOTEBOOK: "false" },
+          configJson: { NEPTUNE_NOTEBOOK: true },
+        }).env.NEPTUNE_NOTEBOOK,
+      ).toBe(false);
     });
   });
 
@@ -305,42 +342,37 @@ describe("resolveStartupConfig with imageDefaults", () => {
       );
     });
   });
-});
 
-describe("resolveStartupConfig from source", () => {
-  it("reads the environment, then .env.local, then .env", () => {
-    const { serverEnv, envFileValues } = resolve({
-      imageDefaults: false,
-      processEnv: { LOG_LEVEL: "debug" },
-      dotEnv: "LOG_LEVEL=info\nLOG_STYLE=cloudwatch\nPROXY_SERVER_PORT=8081\n",
-      dotEnvLocal: "LOG_STYLE=default\nLOG_LEVEL=warn\n",
+  describe("from source", () => {
+    it("reads config.json and serves its Default Connection", () => {
+      expect(
+        resolve({
+          imageDefaults: false,
+          configJson: { GRAPH_CONNECTION_URL: db },
+        }).defaultConnectionJson,
+      ).toContain(db);
     });
 
-    expect(serverEnv).toStrictEqual({
-      LOG_LEVEL: "debug",
-      LOG_STYLE: "default",
-      PROXY_SERVER_PORT: "8081",
-    });
-    expect(envFileValues).toStrictEqual({
-      LOG_LEVEL: "warn",
-      LOG_STYLE: "default",
-      PROXY_SERVER_PORT: "8081",
-    });
-  });
-
-  it("serves no Default Connection, sets up no certificate, and appends nothing", () => {
-    expect(
-      resolve({
+    it("sets up the certificate when HTTPS is on", () => {
+      const startup = resolve({
         imageDefaults: false,
-        processEnv: { GRAPH_CONNECTION_URL: db, HOST: "localhost" },
-      }),
-    ).toStrictEqual({
-      serverEnv: { GRAPH_CONNECTION_URL: db, HOST: "localhost" },
-      envFileValues: {},
-      defaultConnectionJson: undefined,
-      setUpCertificates: false,
-      certificateHost: undefined,
-      httpsNotice: undefined,
+        processEnv: {
+          PROXY_SERVER_HTTPS_CONNECTION: "true",
+          HOST: "localhost",
+        },
+      });
+
+      expect(startup.setUpCertificates).toBe(true);
+      expect(startup.certificateHost).toBe("localhost");
+    });
+
+    it("applies the preset", () => {
+      expect(
+        resolve({
+          imageDefaults: false,
+          processEnv: { NEPTUNE_NOTEBOOK: "true" },
+        }).env.PROXY_SERVER_PORT,
+      ).toBe(9250);
     });
   });
 });
@@ -409,19 +441,19 @@ describe("loadStartup", () => {
 }`,
     );
 
-    const { env, startup } = load();
+    const startup = load();
 
-    expect(env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+    expect(startup.env.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
     expect(startup.defaultConnectionJson).toContain(db);
   });
 
-  it("never reads config.json from source", () => {
-    fs.writeFileSync(configJsonPath, '{"NEPTUNE_NOTEBOOK": true');
+  it("reads config.json without imageDefaults", () => {
+    fs.writeFileSync(
+      configJsonPath,
+      `{"PROXY_SERVER_HTTPS_CONNECTION": false, "GRAPH_CONNECTION_URL": "${db}"}`,
+    );
 
-    const { env, startup } = load({}, false);
-
-    expect(env.NEPTUNE_NOTEBOOK).toBe(false);
-    expect(startup.defaultConnectionJson).toBeUndefined();
+    expect(load({}, false).defaultConnectionJson).toContain(db);
   });
 
   it("ignores a config.json that is a directory, as Docker creates at a missing bind source", () => {
@@ -458,7 +490,7 @@ describe("loadStartup", () => {
       settings: Record<string, unknown>,
     ): unknown {
       fs.writeFileSync(configJsonPath, JSON.stringify(settings));
-      const json = load().startup.defaultConnectionJson;
+      const json = load().defaultConnectionJson;
       return json === undefined ? undefined : JSON.parse(json);
     }
 
@@ -522,7 +554,7 @@ describe("loadStartup", () => {
     expect(() =>
       load({ NEPTUNE_NOTEBOOK: "true", PROXY_SERVER_HTTPS_CONNECTION: "true" }),
     ).toThrow(conflictMessage);
-    expect(() => load({ PROXY_SERVER_HTTPS_CONNECTION: "" })).toThrow(
+    expect(() => load({ PROXY_SERVER_HTTPS_CONNECTION: "yes" })).toThrow(
       "Failed to parse environment values",
     );
   });

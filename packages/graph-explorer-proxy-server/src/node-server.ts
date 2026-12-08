@@ -21,15 +21,14 @@ import { attachGracefulShutdown, startListening } from "./server-lifecycle.ts";
 import { createServer } from "./server.ts";
 import { loadStartup, StartupError } from "./startup-config.ts";
 
-// The Docker image starts the server with --image-defaults: its defaults, and
-// the setup its startup scripts did, such as reading config.json and
-// generating the self-signed certificate.
+// The Docker image starts the server with --image-defaults, which adds the
+// image's defaults below .env, such as HTTPS on.
 const imageDefaults = process.argv.includes("--image-defaults");
 
 const configPath = process.env.CONFIGURATION_FOLDER_PATH ?? clientRoot;
-let loaded;
+let startup;
 try {
-  loaded = loadStartup({
+  startup = loadStartup({
     processEnv: process.env,
     configPath,
     configJsonPath,
@@ -42,12 +41,15 @@ try {
   }
   throw error;
 }
-const { env, startup } = loaded;
+const { env } = startup;
 
 // Libraries such as the AWS SDK read process.env, which a .env file has always been able to set.
 dotenv.populate(process.env, startup.envFileValues);
 
 const logger = createLogger(env);
+for (const line of startup.info) {
+  logger.info(line);
+}
 logger.info("Parsed environment values: %o", env);
 
 if (startup.httpsNotice) {

@@ -81,6 +81,67 @@ describe("generateCertificates", () => {
     );
   });
 
+  describe.skipIf(process.platform === "win32")("file modes", () => {
+    const ownerOnlyFiles = ["rootCA.key", "server.key"];
+    let shimDir: string;
+
+    function modeOf(file: string) {
+      return fs.statSync(path.join(certDir, file)).mode & 0o777;
+    }
+
+    /** Puts an `openssl` ahead of the real one that leaves each `.key` it wrote at 0644. */
+    function useOpensslWithMode644() {
+      const realOpenssl = execFileSync("sh", ["-c", "command -v openssl"], {
+        encoding: "utf-8",
+      }).trim();
+      shimDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-openssl-shim-"));
+      const shim = path.join(shimDir, "openssl");
+      fs.writeFileSync(
+        shim,
+        [
+          "#!/bin/sh",
+          `"${realOpenssl}" "$@" || exit $?`,
+          'for arg; do case "$arg" in *.key) [ -e "$arg" ] && chmod 644 "$arg";; esac; done',
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      vi.stubEnv("PATH", `${shimDir}${path.delimiter}${process.env.PATH}`);
+    }
+
+    beforeEach(() => {
+      useOpensslWithMode644();
+    });
+
+    afterEach(() => {
+      fs.rmSync(shimDir, { recursive: true, force: true });
+    });
+
+    it("installs rootCA.key and server.key with mode 0600", () => {
+      generateCertificates(certDir, "localhost");
+
+      expect(ownerOnlyFiles.map(modeOf)).toStrictEqual([0o600, 0o600]);
+    });
+
+    it("keeps mode 0600 when it writes over mounted files", () => {
+      generateCertificates(certDir, "localhost");
+      for (const file of ownerOnlyFiles) {
+        fs.chmodSync(path.join(certDir, file), 0o644);
+      }
+      const rename = fs.renameSync;
+      vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+        if (path.dirname(to.toString()) === certDir) {
+          throw Object.assign(new Error("resource busy"), { code: "EBUSY" });
+        }
+        rename(from, to);
+      });
+
+      generateCertificates(certDir, "localhost");
+
+      expect(ownerOnlyFiles.map(modeOf)).toStrictEqual([0o600, 0o600]);
+    });
+  });
+
   it("leaves the templates as they were", () => {
     const before = readTemplates(certDir);
 

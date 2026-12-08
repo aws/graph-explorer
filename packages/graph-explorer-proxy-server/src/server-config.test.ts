@@ -2,13 +2,15 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { type EnvironmentValues, EnvironmentValuesSchema } from "./env.ts";
+import type { EnvironmentValues } from "./env.ts";
+
 import { clientRoot, proxyServerRoot } from "./paths.ts";
 import {
   buildBaseUrl,
   logStartupWarnings,
   resolveServerConfig,
 } from "./server-config.ts";
+import { resolveStartupConfig } from "./startup-config.ts";
 import { createTestEnvironment } from "./testing.ts";
 
 const expectedKeyPath = path.join(proxyServerRoot, "cert-info/server.key");
@@ -194,7 +196,13 @@ describe("resolveServerConfig", () => {
     function startWith(env: Record<string, string>) {
       vi.spyOn(fs, "existsSync").mockReturnValue(true);
       const { port, startupWarnings, baseUrl } = resolveServerConfig(
-        EnvironmentValuesSchema.parse({ HOST: "my-host", ...env }),
+        resolveStartupConfig({
+          processEnv: { HOST: "my-host", ...env },
+          dotEnv: undefined,
+          dotEnvLocal: undefined,
+          configJson: undefined,
+          imageDefaults: false,
+        }).env,
       );
       return { port, startupWarnings, baseUrl };
     }

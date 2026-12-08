@@ -122,7 +122,7 @@ function unclearProvenance(certDir: string, host: string) {
 
 function missingFiles(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nHOST must be set in the environment to create the certificate: use -e HOST=<hostname> with Docker, or HOST=<hostname> pnpm dev from source. A HOST in .env or .env.local doesn't name the certificate.`,
   );
 }
 
@@ -590,7 +590,7 @@ describe("prepareCertificates", () => {
   it("treats an empty host as no host", () => {
     expect(() => prepare("")).toThrow(
       new CertificateError(
-        `Missing certificate files in ${certDir}: rootCA.key rootCA.crt server.key server.csr server.crt\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+        `Missing certificate files in ${certDir}: rootCA.key rootCA.crt server.key server.csr server.crt\nHOST must be set in the environment to create the certificate: use -e HOST=<hostname> with Docker, or HOST=<hostname> pnpm dev from source. A HOST in .env or .env.local doesn't name the certificate.`,
       ),
     );
     expect(generate).not.toHaveBeenCalled();

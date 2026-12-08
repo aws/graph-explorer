@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ScriptSettings } from "./startup-config.ts";
+import type { ConnectionSettings } from "./env.ts";
 
 import { renderDefaultConnection } from "./default-connection.ts";
 
 type Row = {
   name: string;
-  settings: ScriptSettings;
+  settings: ConnectionSettings;
   /** The Default Connection the text parses to, or `undefined` when no connection is configured. */
   expected: Record<string, unknown> | undefined;
 };
@@ -89,7 +89,7 @@ const rowGroups: Record<string, Row[]> = {
       {
         name: "resolves to GRAPH_CONNECTION_URL when USING_PROXY_SERVER=true",
         settings: {
-          USING_PROXY_SERVER: "true",
+          USING_PROXY_SERVER: true,
           GRAPH_CONNECTION_URL: "https://proxied:8182",
           PUBLIC_OR_PROXY_ENDPOINT: "https://ignored:9250",
         },
@@ -107,7 +107,7 @@ const rowGroups: Record<string, Row[]> = {
         settings: {
           PUBLIC_OR_PROXY_ENDPOINT: "https://notebook.sagemaker.aws/proxy/9250",
           GRAPH_CONNECTION_URL: "https://neptune-cluster:8182",
-          USING_PROXY_SERVER: "true",
+          USING_PROXY_SERVER: true,
           IAM: "true",
           AWS_REGION: "us-west-2",
           SERVICE_TYPE: "neptune-db",
@@ -123,7 +123,7 @@ const rowGroups: Record<string, Row[]> = {
       {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when USING_PROXY_SERVER=false and GRAPH_CONNECTION_URL is unset",
         settings: {
-          USING_PROXY_SERVER: "false",
+          USING_PROXY_SERVER: false,
           PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
         },
         expected: {
@@ -133,7 +133,7 @@ const rowGroups: Record<string, Row[]> = {
       },
       {
         name: "resolves to a direct GRAPH_CONNECTION_URL when USING_PROXY_SERVER=false and PUBLIC_OR_PROXY_ENDPOINT is unset",
-        settings: { USING_PROXY_SERVER: "false", GRAPH_CONNECTION_URL: db },
+        settings: { USING_PROXY_SERVER: false, GRAPH_CONNECTION_URL: db },
         expected: {
           GRAPH_EXP_CONNECTION_URL: db,
           GRAPH_EXP_USING_PROXY_SERVER: false,
@@ -142,7 +142,7 @@ const rowGroups: Record<string, Row[]> = {
       {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when USING_PROXY_SERVER=false and both URLs are set",
         settings: {
-          USING_PROXY_SERVER: "false",
+          USING_PROXY_SERVER: false,
           PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
           GRAPH_CONNECTION_URL: db,
           IAM: "true",
@@ -157,7 +157,7 @@ const rowGroups: Record<string, Row[]> = {
       {
         name: "keeps the openCypher query language on a direct neptune-graph connection",
         settings: {
-          USING_PROXY_SERVER: "false",
+          USING_PROXY_SERVER: false,
           PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
           SERVICE_TYPE: "neptune-graph",
         },
@@ -202,55 +202,11 @@ const rowGroups: Record<string, Row[]> = {
       {
         name: "creates no Default Connection when USING_PROXY_SERVER=true and GRAPH_CONNECTION_URL is unset",
         settings: {
-          USING_PROXY_SERVER: "true",
+          USING_PROXY_SERVER: true,
           PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
         },
         expected: undefined,
       },
-      {
-        // Mixed case "True" must still be recognized as the proxy case. A
-        // case-sensitive check would miss it, fall through to
-        // PUBLIC_OR_PROXY_ENDPOINT, and wrongly produce a connection instead of
-        // none.
-        name: "resolves USING_PROXY_SERVER case-insensitively",
-        settings: {
-          USING_PROXY_SERVER: "True",
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
-        },
-        expected: undefined,
-      },
-      {
-        name: "resolves a mixed-case USING_PROXY_SERVER=True to a proxied GRAPH_CONNECTION_URL",
-        settings: {
-          USING_PROXY_SERVER: "True",
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
-          GRAPH_CONNECTION_URL: db,
-        },
-        expected: {
-          GRAPH_EXP_CONNECTION_URL: db,
-          GRAPH_EXP_SERVICE_TYPE: "neptune-db",
-          GRAPH_EXP_IAM: false,
-          GRAPH_EXP_AWS_REGION: "",
-          GRAPH_EXP_USING_PROXY_SERVER: true,
-        },
-      },
-      // Only a case-insensitive "true" means proxied. Any other value is set, so
-      // it doesn't fall back to inferring from the URLs, and resolves as direct.
-      ...["yes", "1", "on", "null"].map((value): Row => ({
-        name: `resolves USING_PROXY_SERVER=${value} to a direct PUBLIC_OR_PROXY_ENDPOINT`,
-        settings: {
-          USING_PROXY_SERVER: value,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
-          GRAPH_CONNECTION_URL: db,
-          IAM: "true",
-          AWS_REGION: "us-east-1",
-          SERVICE_TYPE: "neptune-db",
-        },
-        expected: {
-          GRAPH_EXP_CONNECTION_URL: "https://public:9250",
-          GRAPH_EXP_USING_PROXY_SERVER: false,
-        },
-      })),
       {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT, without IAM, for config.json's boolean USING_PROXY_SERVER false",
         settings: {
@@ -350,7 +306,7 @@ const rowGroups: Record<string, Row[]> = {
 };
 
 /** The rendered Default Connection, parsed. */
-function renderParsed(settings: ScriptSettings): unknown {
+function renderParsed(settings: ConnectionSettings): unknown {
   const text = renderDefaultConnection(settings);
   return text === undefined ? undefined : JSON.parse(text);
 }
@@ -402,7 +358,7 @@ describe("renderDefaultConnection", () => {
   it("never includes the legacy variable names", () => {
     expect(
       renderParsed({
-        USING_PROXY_SERVER: "true",
+        USING_PROXY_SERVER: true,
         GRAPH_CONNECTION_URL: "https://proxied:8182",
         PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
       }),

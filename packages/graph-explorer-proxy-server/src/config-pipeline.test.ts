@@ -253,7 +253,7 @@ describe("deployment scenarios: TypeScript startup", () => {
   }: Deployment): Promise<StartupOutcome> {
     let certificatesGenerated = false;
     try {
-      const { env, startup } = loadStartup({
+      const startup = loadStartup({
         processEnv: {
           ...(host === false ? {} : { HOST: "localhost" }),
           ...dockerEnv,
@@ -275,7 +275,7 @@ describe("deployment scenarios: TypeScript startup", () => {
         });
       }
 
-      const server = serverOutcome(env, certDir);
+      const server = serverOutcome(startup.env, certDir);
       if ("failed" in server) {
         return { serverFailed: server.failed, certificatesGenerated };
       }

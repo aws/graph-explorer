@@ -25,6 +25,7 @@ const certificateFiles = [
 ];
 // rootCA.crt moves before server.key and server.crt last, so a set a stopped process left half moved shows as a root that didn't sign server.crt, which startup won't reuse.
 const generatedFiles = ["rootCA.srl", ...certificateFiles];
+const ownerOnlyFiles = ["rootCA.key", "server.key"];
 
 const alternativeNameLines = /^DNS\.1 = .*$/gm;
 const hostCharacters = /^[A-Za-z0-9._:*-]+$/;
@@ -110,6 +111,11 @@ export function generateCertificates(certDir: string, host: string): void {
       "-extfile",
       certConfig,
     ]);
+    // openssl builds differ in the mode they give a new file. A rename carries
+    // the mode, and so does the copy over a mounted file.
+    for (const file of ownerOnlyFiles) {
+      fs.chmodSync(inWorkDir(file), 0o600);
+    }
     for (const file of generatedFiles) {
       checkReplaceable(path.join(certDir, file), host);
     }
@@ -373,7 +379,7 @@ function checkCertificate(
 
 function missingFilesError(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nHOST must be set in the environment to create the certificate: use -e HOST=<hostname> with Docker, or HOST=<hostname> pnpm dev from source. A HOST in .env or .env.local doesn't name the certificate.`,
   );
 }
 
