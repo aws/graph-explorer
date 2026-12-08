@@ -28,6 +28,18 @@ export function createTestEnvironment(
   };
 }
 
+/** The error `run` throws. */
+export function catchError(run: () => unknown) {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof Error) {
+      return error;
+    }
+  }
+  throw new Error("Expected an error to be thrown");
+}
+
 /**
  * Builds an Express {@link Request} carrying the fields the logging and error
  * handling middleware read. Each request gets its own silent logger, so a test
