@@ -26,10 +26,10 @@ const EnvironmentFieldsSchema = z.object({
         "Must be an IP address such as 127.0.0.1 or ::. An empty value and a hostname are not accepted. Remove the variable to use the default.",
     })
     .default("127.0.0.1"),
-  // Mirrors process-environment.sh, which applies the notebook preset only on
-  // an exact `= "true"` match. Reading it any looser would refuse a server the
-  // shell set up for HTTPS, and a parse error would stop a container that
-  // starts today.
+  // Reads the value the startup configuration passes on: `true` from
+  // config.json in any letter case, or an exact `true` from the environment, as
+  // the shell scripts read it. Reading the environment any looser would refuse
+  // a server that has always run with HTTPS.
   NEPTUNE_NOTEBOOK: z
     .string()
     .optional()
@@ -97,6 +97,18 @@ const EnvironmentFieldsSchema = z.object({
     ),
 });
 
+/**
+ * The HTTPS value the Docker image starts with when neither `config.json` nor
+ * the environment sets one. The settings block the image's startup copies
+ * from 3.3 writes it after a mounted `.env`, so it wins over a
+ * `PROXY_SERVER_HTTPS_CONNECTION` line there, as on 3.3.
+ */
+export const imageDefaultValues = {
+  PROXY_SERVER_HTTPS_CONNECTION: "true",
+} as const satisfies Partial<
+  Record<keyof z.input<typeof EnvironmentFieldsSchema>, string>
+>;
+
 /** Schema for the environment values we expect along with their defaults. */
 export const EnvironmentValuesSchema = EnvironmentFieldsSchema.superRefine(
   (env, context) => {
@@ -121,6 +133,11 @@ export const EnvironmentValuesSchema = EnvironmentFieldsSchema.superRefine(
 );
 
 export type EnvironmentValues = z.infer<typeof EnvironmentValuesSchema>;
+
+/** The text logged when the environment fails to parse. */
+export function formatEnvironmentError(error: z.ZodError) {
+  return `Failed to parse environment values\n${z.prettifyError(error)}`;
+}
 
 /** Parses and validates environment values, exiting the process on failure. */
 export function parseEnvironmentValues(
