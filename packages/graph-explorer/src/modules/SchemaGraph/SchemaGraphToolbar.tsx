@@ -10,6 +10,7 @@ import {
 } from "@/components";
 import {
   DownloadScreenshotButton,
+  GraphOptionsButton,
   RerunLayoutButton,
   SelectLayout,
   ZoomInButton,
@@ -33,6 +34,7 @@ export function SchemaGraphToolbar() {
         />
         <RerunLayoutButton />
         <ZoomToFitButton />
+        <GraphOptionsButton />
 
         <div className="flex-1" />
 

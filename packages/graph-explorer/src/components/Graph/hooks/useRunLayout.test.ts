@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+import cytoscape from "cytoscape";
+import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
+
+import { renderHookWithState } from "@/utils/testing";
+
+import type { ExpandBehavior } from "../Graph.model";
+
+import useUpdateLayout from "./useRunLayout";
+
+type Point = { x: number; y: number };
+
+function reduceMotion(reduce: boolean) {
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    matches: reduce,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
+function edge(source: string, target: string) {
+  return {
+    group: "edges" as const,
+    data: { id: `${source}->${target}`, source, target },
+  };
+}
+
+function node(id: string, at: Point = { x: 0, y: 0 }) {
+  return { group: "nodes" as const, data: { id }, position: at };
+}
+
+/** A headless canvas of 40 by 40 nodes on an 800 by 600 screen, with reduced motion. */
+function canvas(nodeIds: string[], edges: [string, string][]) {
+  reduceMotion(true);
+  const cy = cytoscape({
+    headless: true,
+    styleEnabled: true,
+    layout: { name: "preset", fit: false },
+    style: [{ selector: "node", style: { width: 40, height: 40 } }],
+    elements: [
+      ...nodeIds.map((id, i) => node(id, { x: i * 100, y: 0 })),
+      ...edges.map(([s, t]) => edge(s, t)),
+    ],
+  });
+  onTestFinished(() => cy.destroy());
+  vi.spyOn(cy, "width").mockReturnValue(800);
+  vi.spyOn(cy, "height").mockReturnValue(600);
+  return cy;
+}
+
+/** Runs the layout hook on `cy`; `update` reruns it the way a graph change does. */
+function renderLayout(cy: cytoscape.Core, expandBehavior?: ExpandBehavior) {
+  let version = 1;
+  const { rerender } = renderHookWithState(() =>
+    useUpdateLayout({
+      cy,
+      layout: "CONCENTRIC",
+      useAnimation: false,
+      additionalLayoutsConfig: {},
+      graphStructureVersion: version,
+      mounted: true,
+      expandBehavior,
+    }),
+  );
+  return {
+    update() {
+      version += 1;
+      rerender();
+    },
+  };
+}
+
+function ringed(cy: cytoscape.Core) {
+  return cy
+    .nodes()
+    .filter(n => Number(n.style("underlay-opacity")) === 0.5)
+    .map(n => n.id())
+    .toSorted();
+}
+
+function expandBehavior(highlight = true): ExpandBehavior {
+  return { knownNodeIds: new Set(), highlight };
+}
+
+/** Adds `f1` and `f2` to the expanded node `a`, and links `f1` to `b`. */
+function expandA(cy: cytoscape.Core) {
+  cy.add([
+    node("f1"),
+    node("f2"),
+    edge("a", "f1"),
+    edge("a", "f2"),
+    edge("b", "f1"),
+  ]);
+}
+
+describe("useUpdateLayout", () => {
+  test("rings the nodes an expand adds and the old nodes that gained an edge, but not the expanded node", () => {
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const { update } = renderLayout(cy, expandBehavior());
+
+    expandA(cy);
+    update();
+
+    expect(ringed(cy)).toStrictEqual(["b", "f1", "f2"]);
+  });
+
+  test("rings nothing when a filter shows known nodes again", () => {
+    const cy = canvas(
+      ["a", "b", "c"],
+      [
+        ["a", "b"],
+        ["a", "c"],
+      ],
+    );
+    const { update } = renderLayout(cy, expandBehavior());
+
+    cy.getElementById("c").remove();
+    update();
+    cy.add([node("c"), edge("a", "c")]);
+    update();
+
+    expect(ringed(cy)).toStrictEqual([]);
+  });
+
+  test("rings nothing when highlight is off", () => {
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const { update } = renderLayout(cy, expandBehavior(false));
+
+    expandA(cy);
+    update();
+
+    expect(ringed(cy)).toStrictEqual([]);
+  });
+
+  test("remembers every node it has shown", () => {
+    const cy = canvas(["a", "b", "c"], [["a", "b"]]);
+    const behavior = expandBehavior();
+
+    renderLayout(cy, behavior);
+
+    expect(behavior.knownNodeIds).toStrictEqual(new Set(["a", "b", "c"]));
+  });
+});
