@@ -155,6 +155,12 @@ pnpm start
 
 On macOS, set [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_port) to `1024` or higher in `packages/graph-explorer/.env.local`, as for `pnpm dev`.
 
+## Serve HTTPS from source
+
+Serving HTTPS from source works with `pnpm start`. `pnpm dev` forwards API requests to the proxy server over HTTP, so keep HTTPS off for `pnpm dev`. Generating the certificate needs the `openssl` CLI on your `PATH`, which `openssl version` checks.
+
+With [`PROXY_SERVER_HTTPS_CONNECTION`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_https_connection) set to `true` in `packages/graph-explorer/.env.local`, the proxy server sets up a self-signed certificate in `packages/graph-explorer-proxy-server/cert-info` when it starts, as the Docker image does. Set `HOST` in the environment to name it, such as `HOST=localhost pnpm start`. A `HOST` in `.env` or `.env.local` doesn't name the certificate. Later starts reuse it while it names `HOST` and hasn't expired, as described in [HTTPS Connections](https://aws.github.io/graph-explorer/references/security/#https-connections), and your own `server.key` and `server.crt` in `cert-info` are served as they are. Git ignores the generated files. On macOS, also set [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_port) to `1024` or higher.
+
 ## Build and run with Docker
 
 You can also build and run Graph Explorer as a Docker image from source.
@@ -256,7 +262,7 @@ Example: `5174`
 ## Using self-signed certificates with Docker
 
 - Self-signed certificates will use the hostname provided in the `docker run` command, so unless you have specific requirements, there are no extra steps here besides providing the hostname.
-- To serve certificate files you made or changed, mount them into `cert-info` as described in [Using your own certificates](https://aws.github.io/graph-explorer/references/security/#using-your-own-certificates). The entrypoint script needs no changes.
+- To serve certificate files you made or changed, mount them into `cert-info` as described in [Using your own certificates](https://aws.github.io/graph-explorer/references/security/#using-your-own-certificates). Startup needs no changes.
 - If you only serve one of either the proxy server or Graph Explorer UI over an HTTPS connection and wish to download from the browser, you should navigate to the one served over HTTPS to download the certificate.
 - The other certificate files can also be found at /packages/graph-explorer-proxy-server/cert-info/ on the Docker container that is created.
 

@@ -102,7 +102,7 @@ A test that deliberately abandons a request should await the cancellation before
 
 ## Proxy server: running the Docker entrypoint
 
-`createEntrypointWorkDir()` and `runEntrypoint()` in `packages/graph-explorer-proxy-server/src/testing.ts` run the real `docker-entrypoint.sh` in a temp directory. They stub the certificate step as `./setup-certificates`, which records that it ran and fails without `HOST`, they point the certificate folder at `./cert-info`, and they replace the node start line with a node process that writes its environment to a file. `readServerEnvironment()` returns that environment, including the variables the entrypoint sets on the start line. `readServerParentPid()` returns that process's parent id, which equals the test's own `process.pid` when the entrypoint execs the server. `process-environment.sh` is a no-op stub unless the test copies the real script in.
+`createEntrypointWorkDir()` and `runEntrypoint()` in `packages/graph-explorer-proxy-server/src/testing.ts` run the real `docker-entrypoint.sh` in a temp directory. They replace the node start line with a node process that writes its environment to a file. `readServerEnvironment()` returns that environment, including the variables the entrypoint sets on the start line. `readServerParentPid()` returns that process's parent id, which equals the test's own `process.pid` when the entrypoint execs the server. `process-environment.sh` is a no-op stub unless the test copies the real script in.
 
 `docker-entrypoint.test.ts` covers the entrypoint on its own.
 
@@ -112,7 +112,7 @@ The table lives in `packages/graph-explorer-proxy-server/src/testing/deployment-
 
 - `started`: a server that started, with every defined field of the parsed environment, the listener's protocol and port, what `GET /defaultConnection` returned, the warnings it logged, and the line it logged when it skipped certificate generation.
 - `refused`: the entrypoint exits with 1 before it starts the server, and prints exactly this text to stderr.
-- `serverFailed`: the entrypoint starts the server, which stops on this logged parse failure, server configuration error, or startup error such as a `config.json` it can't use.
+- `serverFailed`: the entrypoint starts the server, which stops on this logged parse failure, certificate error, server configuration error, or startup error such as a `config.json` it can't use.
 
 A row with a second start expects a pair.
 
@@ -121,7 +121,7 @@ A row with a second start expects a pair.
 - A row without a `.env` models an empty mounted configuration folder. The image's default configuration folder ships `packages/graph-explorer/.env`, which sets a feedback URL, so a row that models the default folder has to say so with `existingEnvFile`.
 - A row's inputs never change once it is added. Its `expected` changes only in the change that changes that behavior, which rewrites the comment to name what changed. So the table's diff shows exactly what a change moved.
 
-`config-pipeline.test.ts` runs every row through the real `docker-entrypoint.sh`, `process-environment.sh`, and `setup-certificates.ts`, with a fake `openssl` that records its calls and writes placeholder files, and copies a certificate generated once with real openssl for `localhost` into `cert-info` for a row's `existingCertificates`, then through the server's own `config.json` read and Default Connection merge (`loadDefaultConnection`), dotenv precedence, the Zod schema, `resolveServerConfig`, and `createApp`, which serves the merged connection. A read-only row that refuses to write leaves the folder as mounted, so its `.env` is the one it mounted.
+`config-pipeline.test.ts` runs every row through the real `docker-entrypoint.sh` and `process-environment.sh`, then through the server's own `config.json` read and Default Connection merge (`loadDefaultConnection`), dotenv precedence, the Zod schema, the server's certificate step `setUpCertificates()` with `HOST` from the server's environment and the certificate folder at `./cert-info`, `resolveServerConfig`, and `createApp`, which serves the merged connection. A fake `openssl` records its calls and copies in the files of a certificate generated once with real openssl for `localhost`, so a later start can reuse what an earlier one generated. A row's `existingCertificates` copies that certificate into `cert-info` before the first start. A read-only row that refuses to write leaves the folder as mounted, so its `.env` is the one it mounted.
 
 ## Backward compatibility for persisted data
 

@@ -35,7 +35,7 @@ export type ServerStart = LeftBehind & {
   /** Every warning the start logged, in order. */
   warnings: string[];
   /**
-   * The line the start logged when it skipped certificate generation for the
+   * The line the server logged when it skipped the certificate step for the
    * notebook preset or because HTTPS is off.
    */
   httpsNotice: string | undefined;
@@ -49,8 +49,9 @@ export type Refusal = LeftBehind & { refused: string };
 
 /**
  * The entrypoint starts the server, which stops on `serverFailed`: the parse
- * failure it logged, the server configuration error it threw, or the startup
- * error it printed, such as for a `config.json` it can't use.
+ * failure it logged, the certificate error it stopped on, the server
+ * configuration error it threw, or the startup error it printed, such as for a
+ * `config.json` it can't use.
  */
 export type ServerFailure = LeftBehind & { serverFailed: string };
 
@@ -121,7 +122,8 @@ export function parseFailureAt(
       message === undefined ? `→ at ${key}` : `✖ ${message}\n  → at ${key}`,
     ),
     envFile: left.envFile,
-    certificatesGenerated: left.certificatesGenerated,
+    // The server parses its environment before its certificate step.
+    certificatesGenerated: false,
   };
 }
 
@@ -141,7 +143,8 @@ export function configJsonRefusal(
       ),
     ),
     envFile: left.envFile,
-    certificatesGenerated: left.certificatesGenerated,
+    // The server reads config.json before its certificate step.
+    certificatesGenerated: false,
   };
 }
 
@@ -152,7 +155,8 @@ export function configJsonNotJson(left: LeftBehind): ServerFailure {
       /^Graph Explorer can't start, because \S*config\.json isn't valid JSON: [\s\S]+\. config\.json must be plain JSON, without comments or trailing commas\.$/,
     ),
     envFile: left.envFile,
-    certificatesGenerated: left.certificatesGenerated,
+    // The server reads config.json before its certificate step.
+    certificatesGenerated: false,
   };
 }
 
@@ -166,7 +170,8 @@ export function settingRefusal(
       "Graph Explorer can't start, because it can't use these settings:\n" +
       lines.join("\n"),
     envFile: left.envFile,
-    certificatesGenerated: left.certificatesGenerated,
+    // The server reads config.json before its certificate step.
+    certificatesGenerated: false,
   };
 }
 
@@ -262,18 +267,6 @@ export const notebook: ServerStart = {
   defaultConnection: { status: 404 },
   warnings: [],
   httpsNotice: presetNotice,
-};
-
-/**
- * Expects the server to stop on the missing certificate files. They are
- * missing because this start didn't generate them.
- */
-export const missingCertificates: ServerFailure = {
-  serverFailed: expect.stringContaining(
-    "PROXY_SERVER_HTTPS_CONNECTION is true but certificate files are missing",
-  ),
-  envFile: https.envFile,
-  certificatesGenerated: false,
 };
 
 /** `variables` without the entries whose value is undefined. */
@@ -387,15 +380,13 @@ function servingConnection(body: unknown, base: ServerStart = https) {
 }
 
 /**
- * Expects the refusal the certificate step prints when it can't generate certificates
- * for lack of HOST and `missing` of the files in cert-info are absent. The
- * script wrote .env before it refused.
+ * Expects the server to stop because it can't generate certificates for lack
+ * of HOST and `missing` of the files in cert-info are absent. The script wrote
+ * .env before the server started.
  */
-function noCertificateFiles(missing: string[]): Refusal {
+function noCertificateFiles(missing: string[]): ServerFailure {
   return {
-    refused:
-      `Missing certificate files in ./cert-info:${missing.map(file => ` ${file}`).join("")}\n` +
-      "Please specify --env HOST=<hostname> during docker run command to create SSL cert.\n",
+    serverFailed: `Missing certificate files in ./cert-info: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
     envFile: https.envFile,
     certificatesGenerated: false,
   };
@@ -548,13 +539,13 @@ export const deployments: Deployment[] = [
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION=TRUE",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
-    // The entrypoint generates certificates only for an exact "true", but the
-    // server reads HTTPS without regard to case, so it fails on the missing
-    // certificates. The script copies the value as written.
-    expected: {
-      ...missingCertificates,
-      envFile: { ...https.envFile, PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
-    },
+    // The server reads HTTPS without regard to case and sets up the
+    // certificate from that same value, so HOST generates it. The entrypoint
+    // used to generate only for an exact "true". The script copies the value
+    // as written.
+    expected: served(https, {
+      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
+    }),
   },
   {
     name: "config.json HTTPS true",
@@ -572,22 +563,24 @@ export const deployments: Deployment[] = [
     name: "config.json HTTPS true and -e HTTPS false",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json decides what the entrypoint reads, so it generates a
-    // certificate, while the -e value wins in the server, which serves HTTP.
+    // The -e value wins in the server, which serves HTTP and skips the
+    // certificate. The entrypoint used to generate one from the config.json
+    // value it wrote to .env.
     expected: served(http, {
       envFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-      certificatesGenerated: true,
-      httpsNotice: undefined,
     }),
   },
   {
     name: "config.json HTTPS false and -e HTTPS true",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
-    // config.json decides what the entrypoint reads, so it skips the
-    // certificate, while the -e value wins in the server, which wants TLS and
-    // fails on the missing certificates.
-    expected: { ...missingCertificates, envFile: http.envFile },
+    // The -e value wins in the server, which sets up the certificate from it,
+    // so HOST generates one and it serves TLS. The entrypoint used to skip the
+    // certificate on the config.json value it wrote to .env, and the server
+    // failed on the missing files.
+    expected: served(https, {
+      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+    }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true",
@@ -687,8 +680,8 @@ export const deployments: Deployment[] = [
       PROXY_SERVER_HTTPS_CONNECTION: "true",
     },
     host: false,
-    // The preset skips certificates, so the start reaches the conflict
-    // instead of stopping on the missing HOST.
+    // The server's schema refuses the preset with HTTPS on before its
+    // certificate step, so the missing HOST never comes up.
     expected: notebookConflict,
   },
   {
@@ -794,7 +787,12 @@ export const deployments: Deployment[] = [
     // The script treats the empty value as unset and writes the TLS default,
     // but dotenv never overrides a variable already in the environment, so
     // the server reads the empty value directly and its schema rejects it.
-    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", https),
+    // The server stops before its certificate step, so nothing is generated,
+    // where the entrypoint used to generate one from the default in .env.
+    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", {
+      envFile: https.envFile,
+      certificatesGenerated: false,
+    }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json HTTPS true and no NEPTUNE_NOTEBOOK key",
@@ -816,8 +814,8 @@ export const deployments: Deployment[] = [
     name: "config.json NEPTUNE_NOTEBOOK and HTTPS true without HOST",
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
     host: false,
-    // The preset skips certificates, so the start reaches the server, which
-    // reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    // The server reads config.json before its certificate step and refuses a
+    // NEPTUNE_NOTEBOOK key, so the missing HOST never comes up.
     expected: configJsonRefusal(notebookConflict, notebookKeyProblem),
   },
   {
@@ -825,8 +823,8 @@ export const deployments: Deployment[] = [
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
     host: false,
-    // The preset skips certificates, so the start reaches the server, which
-    // reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    // The server reads config.json before its certificate step and refuses a
+    // NEPTUNE_NOTEBOOK key, so the missing HOST never comes up.
     expected: configJsonRefusal(notebookConflict, notebookKeyProblem),
   },
   {
@@ -877,18 +875,11 @@ export const deployments: Deployment[] = [
   {
     name: "nothing about HTTPS set, restarted",
     secondStart: "restart",
-    // The entrypoint reads PROXY_SERVER_HTTPS_CONNECTION by its first match,
-    // not its last, so a restart's repeated "true" line doesn't re-trigger
-    // the certificate step. The container keeps serving TLS on the certificate
-    // generated at first start, though the entrypoint logs that SSL is
+    // The restart reuses the certificate generated at first start, since it
+    // still names HOST, and serves TLS on it. The entrypoint used to skip the
+    // certificate step on the restart's repeated line and log that SSL is
     // disabled.
-    expected: [
-      standardTls,
-      served(https, {
-        certificatesGenerated: false,
-        httpsNotice: httpsOffNotice,
-      }),
-    ],
+    expected: [standardTls, served(https, { certificatesGenerated: false })],
   },
   {
     name: "a read-only configuration folder",
@@ -944,44 +935,36 @@ export const deployments: Deployment[] = [
   {
     name: "PROXY_SERVER_HTTPS_CONNECTION=false in a mounted .env",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
-    // The entrypoint reads the first PROXY_SERVER_HTTPS_CONNECTION line and
     // process-environment.sh appends its own "true" default after the mounted
-    // one, so the entrypoint reads "false" while dotenv reads the last line,
-    // "true". No certificates are generated, yet the server wants TLS. The
-    // script keeps the mounted line.
-    expected: missingCertificates,
+    // line, and dotenv reads the last line, "true". The server sets up the
+    // certificate from that value, so HOST generates one and it serves TLS.
+    // The entrypoint used to read the first line, "false", and skip the
+    // certificate. The script keeps the mounted line.
+    expected: standardTls,
   },
   {
     name: "PROXY_SERVER_HTTPS_CONNECTION=true in a mounted .env",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-    // The mounted "true" and the appended "true" read back as "true\ntrue",
-    // which isn't the exact "true" that triggers the certificate step.
-    expected: missingCertificates,
+    // The server reads the last "true" and sets up the certificate from it, so
+    // HOST generates one. The entrypoint used to read both lines as
+    // "true\ntrue", which isn't the exact "true" its certificate step took.
+    expected: standardTls,
   },
   {
     name: "an operator .env with PROXY_SERVER_HTTPS_CONNECTION=false and all five certificate files present",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     existingCertificates: "all",
-    // The entrypoint reads the operator's "false" first and skips generation,
-    // while the server reads the "true" the script appends and serves TLS on
-    // the files already in cert-info.
-    expected: served(https, {
-      certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
-    }),
+    // The server reads the "true" the script appends and serves TLS, reusing
+    // the certificate already in cert-info, which names HOST. The entrypoint
+    // used to read the operator's "false" first and log that SSL is disabled.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "no HOST and no certificate files",
     host: false,
-    // The certificate step needs HOST to generate a certificate, and finds none to
-    // reuse, so the entrypoint refuses.
-    expected: noCertificateFiles([
-      "rootCA.key",
-      "rootCA.crt",
-      "server.key",
-      "server.csr",
-      "server.crt",
-    ]),
+    // The certificate step needs HOST to generate a certificate, and finds no
+    // server.key or server.crt to reuse, so the server stops naming the two.
+    expected: noCertificateFiles(["server.key", "server.crt"]),
   },
   {
     name: "no HOST with all five certificate files in cert-info",
@@ -994,16 +977,18 @@ export const deployments: Deployment[] = [
     name: "no HOST with only server.key and server.crt in cert-info",
     host: false,
     existingCertificates: "server-only",
-    // The certificate step reuses only a complete set of files, so the entrypoint
-    // refuses.
-    expected: noCertificateFiles(["rootCA.key", "rootCA.crt", "server.csr"]),
+    // The listener reads only these two files, so the certificate step reuses
+    // them without the root CA and server.csr.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "a new container reusing the configuration folder",
     secondStart: "new-container",
-    // The first start leaves a block in .env, so the next container that
-    // mounts the folder reads "true\ntrue" and skips generation.
-    expected: [standardTls, missingCertificates],
+    // The next container that mounts the folder reads the "true" from the
+    // block the first start left in .env, and HOST generates a certificate in
+    // its empty cert-info. The entrypoint used to read "true\ntrue" there and
+    // skip generation.
+    expected: [standardTls, standardTls],
   },
   {
     name: "-e GRAPH_CONNECTION_URL",
@@ -1189,13 +1174,13 @@ export const deployments: Deployment[] = [
   {
     name: 'config.json HTTPS "True"',
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: "True" },
-    // Like -e PROXY_SERVER_HTTPS_CONNECTION=TRUE, only an exact "true" makes
-    // the entrypoint generate certificates, so the server fails on the
-    // missing certificates. The script copies the value as written.
-    expected: {
-      ...missingCertificates,
-      envFile: { ...https.envFile, PROXY_SERVER_HTTPS_CONNECTION: "True" },
-    },
+    // Like -e PROXY_SERVER_HTTPS_CONNECTION=TRUE, the server reads the value
+    // without regard to case and sets up the certificate from it, so HOST
+    // generates one. The entrypoint used to generate only for an exact
+    // "true". The script copies the value as written.
+    expected: served(https, {
+      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "True" },
+    }),
   },
   {
     name: "config.json IAM null with GRAPH_CONNECTION_URL",
@@ -1253,19 +1238,16 @@ export const deployments: Deployment[] = [
       ...notebookContainerBlock,
       port: "PROXY_SERVER_PORT",
     }).repeat(2),
-    // The script appends a block without the preset. The entrypoint reads the
-    // blocks' "false" lines first and skips generation, while the server reads
-    // the appended "true" with the blocks' port and fails on the missing
-    // certificates. The blocks' lines stay, and the appended ones win where
-    // they repeat a name.
-    expected: {
-      ...missingCertificates,
-      envFile: {
-        ...https.envFile,
-        PROXY_SERVER_PORT: "9250",
-        LOG_STYLE: "cloudwatch",
-      },
-    },
+    // The script appends a block without the preset. The server reads the
+    // appended "true" with the blocks' port and log style, and HOST generates
+    // the certificate it serves TLS on. The entrypoint used to read the blocks'
+    // "false" lines first and skip generation. The blocks' lines stay, and the
+    // appended ones win where they repeat a name.
+    expected: served(https, {
+      envFile: { PROXY_SERVER_PORT: "9250", LOG_STYLE: "cloudwatch" },
+      environment: { PROXY_SERVER_PORT: 9250, LOG_STYLE: "cloudwatch" },
+      listener: { protocol: "https", port: 9250 },
+    }),
   },
   {
     name: "a tidied .env from an HTTP container started without -e or HOST",
@@ -1275,13 +1257,11 @@ export const deployments: Deployment[] = [
     host: false,
     existingCertificates: "all",
     // An operator tidied the blocks a container run with
-    // -e PROXY_SERVER_HTTPS_CONNECTION=false left. The script appended a block
-    // with the default, which the server read last, and the entrypoint, seeing
-    // several lines, kept the certificates and logged that SSL is disabled.
-    expected: served(https, {
-      certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
-    }),
+    // -e PROXY_SERVER_HTTPS_CONNECTION=false left. The script appends a block
+    // with the default, which the server reads last, and without HOST it
+    // reuses the certificates in cert-info. The entrypoint used to log that
+    // SSL is disabled.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "a tidied .env from a notebook container with the 3.3.0 port line",
@@ -1302,9 +1282,9 @@ export const deployments: Deployment[] = [
     name: "the #2504 .env: a user's PROXY_SERVER_HTTPS_CONNECTION=false followed by one block",
     existingEnvFile: `PROXY_SERVER_HTTPS_CONNECTION=false\n${legacyStartupBlock(httpsContainerBlock)}`,
     // The operator's line comes first, and the script appends a "true"
-    // default after it, which the server reads while the entrypoint reads
-    // "false".
-    expected: missingCertificates,
+    // default after it, which the server reads, and HOST generates the
+    // certificate. The entrypoint used to read "false" and skip it.
+    expected: standardTls,
   },
   {
     name: "an .env with an HTTP block, an operator line, and two HTTPS blocks, without HOST",
@@ -1312,14 +1292,13 @@ export const deployments: Deployment[] = [
     host: false,
     existingCertificates: "all",
     // The script appended the current value after every earlier block, so the
-    // server read the newest "true" while the entrypoint, seeing several
-    // lines, left the existing certificates alone and logged that SSL is
-    // disabled.
+    // server reads the newest "true", and without HOST it reuses the existing
+    // certificates. The entrypoint, seeing several lines, used to log that
+    // SSL is disabled.
     expected: served(https, {
       environment: { LOG_LEVEL: "debug" },
       envFile: { LOG_STYLE: "default", LOG_LEVEL: "debug" },
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
     }),
   },
   {
@@ -1327,22 +1306,21 @@ export const deployments: Deployment[] = [
     existingEnvFile: `LOG_STYLE=default\n${legacyStartupBlock(httpContainerBlock)}\n${legacyStartupBlock(httpsContainerBlock).repeat(2)}`,
     host: false,
     existingCertificates: "all",
-    // The server reads the newest "true" while the entrypoint, seeing several
-    // lines, leaves the existing certificates alone and logs that SSL is
-    // disabled.
+    // The server reads the newest "true", and without HOST it reuses the
+    // existing certificates. The entrypoint, seeing several lines, used to log
+    // that SSL is disabled.
     expected: served(https, {
       envFile: { LOG_STYLE: "default" },
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
     }),
   },
   {
     name: "an .env from an HTTPS container in a new container",
     existingEnvFile: legacyStartupBlock(httpsContainerBlock),
-    // The block's "true" and the appended "true" read back as "true\ntrue",
-    // so the entrypoint skips generation and the server fails on the missing
-    // certificates.
-    expected: missingCertificates,
+    // The server reads the appended "true" and sets up the certificate from
+    // it, so HOST generates one in the new container's cert-info. The
+    // entrypoint used to read both lines as "true\ntrue" and skip generation.
+    expected: standardTls,
   },
   {
     name: "an empty configuration folder in a new container with all five certificate files present",
@@ -1354,13 +1332,10 @@ export const deployments: Deployment[] = [
     name: "an .env from an HTTPS container in a new container with all five certificate files present",
     existingEnvFile: legacyStartupBlock(httpsContainerBlock),
     existingCertificates: "all",
-    // The block's "true" and the appended "true" read back as "true\ntrue", so
-    // the entrypoint skips generation and logs that SSL is disabled, while the
-    // server reads "true" and serves TLS on the certificates in cert-info.
-    expected: served(https, {
-      certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
-    }),
+    // The server reads "true" and reuses the certificate in cert-info, which
+    // names HOST. The entrypoint used to read both lines as "true\ntrue" and
+    // log that SSL is disabled.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with PROXY_SERVER_PORT and LOG_STYLE in .env.local",
@@ -1378,20 +1353,21 @@ export const deployments: Deployment[] = [
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
     existingEnvLocalFile: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
     // The server reads .env.local before the config.json value the script
-    // appends to .env, but the entrypoint decides certificates from .env
-    // alone, so the server fails on the missing certificates.
-    expected: { ...missingCertificates, envFile: http.envFile },
+    // appends to .env, and sets up the certificate from that same value, so
+    // HOST generates one. The entrypoint used to decide certificates from
+    // .env alone, and the server failed on the missing files.
+    expected: served(https, {
+      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+    }),
   },
   {
     name: "config.json HTTPS true with HTTPS false in .env.local",
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
     existingEnvLocalFile: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
-    // The entrypoint generates a certificate from the .env line and then the
-    // server serves HTTP from the .env.local line.
+    // The server serves HTTP from the .env.local line and skips the
+    // certificate. The entrypoint used to generate one from the .env line.
     expected: served(http, {
       envFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-      certificatesGenerated: true,
-      httpsNotice: undefined,
     }),
   },
   {
@@ -1778,9 +1754,9 @@ export const deployments: Deployment[] = [
   "PROXY_SERVER_HTTPS_CONNECTION": true
 }
 `,
-    // The script greps both values and joins them into "falsetrue", which the
-    // server's schema rejects. The entrypoint reads the joined value too, so
-    // it generates nothing.
+    // The script greps both values and joins them into "falsetrue". The
+    // server's schema rejects it before its certificate step, so nothing is
+    // generated.
     expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", {
       envFile: {
         ...https.envFile,
@@ -1794,17 +1770,19 @@ export const deployments: Deployment[] = [
     existingEnvFile:
       "PROXY_SERVER_HTTPS_CONNECTION=false\n" +
       "NEPTUNE_NOTEBOOK=false\n\n\n  \nPROXY_SERVER_HTTPS_CONNECTION=true\n\t\nGRAPH_EXP_HTTPS_CONNECTION=true\n",
-    // The entrypoint reads the operator's "false" first while the server reads
-    // the appended "true", so it fails on the missing certificates.
-    expected: missingCertificates,
+    // The server reads the appended "true" and HOST generates the
+    // certificate. The entrypoint used to read the operator's "false" first
+    // and skip it.
+    expected: standardTls,
   },
   {
     name: "a tidied .env from an HTTP container started without -e, with HOST",
     existingEnvFile: withoutBlankLines(
       legacyStartupBlock(httpContainerBlock).repeat(2),
     ),
-    // The entrypoint reads the tidied "false" lines first while the server
-    // reads the appended "true", so it fails on the missing certificates.
-    expected: missingCertificates,
+    // The server reads the appended "true" and HOST generates the
+    // certificate. The entrypoint used to read the tidied "false" lines first
+    // and skip it.
+    expected: standardTls,
   },
 ];

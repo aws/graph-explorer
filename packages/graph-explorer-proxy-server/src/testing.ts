@@ -71,25 +71,14 @@ const entrypointPath = path.resolve(
 const serverStartLine =
   /^cd \/graph-explorer\/packages\/graph-explorer-proxy-server && (.*)node src\/node-server\.ts$/m;
 
-/** Where the entrypoint keeps the certificates it generates. */
-const certDirAssignment =
-  "CERT_DIR=/graph-explorer/packages/graph-explorer-proxy-server/cert-info";
-
-/** How the entrypoint runs the certificate step. */
-const certificateStepCommand =
-  "node /graph-explorer/packages/graph-explorer-proxy-server/src/setup-certificates.ts";
-
 const serverEnvironmentFile = "server-environment.json";
 const serverParentPidFile = "server-parent-pid";
 
 /**
  * Lays out a temp directory that runs docker-entrypoint.sh as the image does,
  * with the server start replaced by an `echo SERVER_STARTED` and a node
- * process that records its environment for {@link readServerEnvironment}, and
- * the certificate folder moved to `./cert-info`. The steps it calls are stubs:
- * process-environment.sh does nothing, and the certificate step,
- * `./setup-certificates`, records the call in `ssl-called` and exits nonzero
- * without HOST, as the real step does when no certificates exist yet.
+ * process that records its environment for {@link readServerEnvironment}.
+ * process-environment.sh is a stub that does nothing.
  */
 export function createEntrypointWorkDir() {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-entrypoint-test-"));
@@ -102,45 +91,21 @@ export function createEntrypointWorkDir() {
       "docker-entrypoint.sh no longer contains the expected server start line. Update the test stub.",
     );
   }
-  if (!script.includes(certDirAssignment)) {
-    throw new Error(
-      "docker-entrypoint.sh no longer assigns CERT_DIR as expected. Update the test stub.",
-    );
-  }
-  if (!script.includes(certificateStepCommand)) {
-    throw new Error(
-      "docker-entrypoint.sh no longer runs the certificate step as expected. Update the test stub.",
-    );
-  }
   const recordEnvironment = `const fs = require("fs"); fs.writeFileSync("${serverEnvironmentFile}", JSON.stringify(process.env)); fs.writeFileSync("${serverParentPidFile}", String(process.ppid))`;
   const scriptPath = path.join(workDir, "docker-entrypoint.sh");
   fs.writeFileSync(
     scriptPath,
-    script
-      .replace(certDirAssignment, "CERT_DIR=./cert-info")
-      .replace(certificateStepCommand, "./setup-certificates")
-      .replace(
-        serverStartLine,
-        (_line, assignments: string) =>
-          `echo "SERVER_STARTED" && ${assignments}"${process.execPath}" -e '${recordEnvironment}'`,
-      ),
+    script.replace(
+      serverStartLine,
+      (_line, assignments: string) =>
+        `echo "SERVER_STARTED" && ${assignments}"${process.execPath}" -e '${recordEnvironment}'`,
+    ),
     { mode: 0o755 },
   );
 
   fs.writeFileSync(
     path.join(workDir, "process-environment.sh"),
     "#!/bin/sh\nexit 0\n",
-    { mode: 0o755 },
-  );
-  fs.writeFileSync(
-    path.join(workDir, "setup-certificates"),
-    [
-      "#!/bin/sh",
-      "touch ./ssl-called",
-      'echo "$HOST" > ./host-value',
-      '[ -n "$HOST" ] || { echo "specify --env HOST" >&2; exit 1; }',
-      "",
-    ].join("\n"),
     { mode: 0o755 },
   );
 

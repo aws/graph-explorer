@@ -9,6 +9,8 @@ export const proxyServerRoot = path.join(
   "packages",
   "graph-explorer-proxy-server",
 );
+/** Where the server reads its certificate files, and where it generates them. */
+export const certificateDir = path.join(proxyServerRoot, "cert-info");
 
 /** The `config.json` every run reads, at the repository root: `/graph-explorer/config.json` in the image. */
 export const configJsonPath = path.join(repoRoot, "config.json");

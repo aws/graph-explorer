@@ -37,6 +37,12 @@ const generatedFiles = [
   "server.crt",
 ];
 const ownerOnlyFiles = ["rootCA.key", "server.key"];
+/** The files the HTTPS listener reads, all a certificate Graph Explorer didn't generate needs. */
+const servedFiles = ["server.key", "server.crt"];
+
+function servedFilesIn(files: string[]) {
+  return files.filter(file => servedFiles.includes(file));
+}
 
 const alternativeNameLines = /^DNS\.1 = .*$/gm;
 const hostCharacters = /^[A-Za-z0-9._:*-]+$/;
@@ -75,7 +81,7 @@ export function generateCertificates(certDir: string, host: string): void {
     const certConfig = writeConfigFor(host, "cert.conf", certTemplate, workDir);
     const inWorkDir = (name: string) => path.join(workDir, name);
 
-    openssl([
+    openssl(certDir, [
       "req",
       "-x509",
       "-sha256",
@@ -91,8 +97,8 @@ export function generateCertificates(certDir: string, host: string): void {
       "-out",
       inWorkDir("rootCA.crt"),
     ]);
-    openssl(["genrsa", "-out", inWorkDir("server.key"), "2048"]);
-    openssl([
+    openssl(certDir, ["genrsa", "-out", inWorkDir("server.key"), "2048"]);
+    openssl(certDir, [
       "req",
       "-new",
       "-key",
@@ -102,7 +108,7 @@ export function generateCertificates(certDir: string, host: string): void {
       "-config",
       csrConfig,
     ]);
-    openssl([
+    openssl(certDir, [
       "x509",
       "-req",
       "-in",
@@ -237,10 +243,15 @@ function readTemplate(name: string, certDir: string) {
   }
 }
 
-function openssl(args: string[]) {
+function openssl(certDir: string, args: string[]) {
   try {
     execFileSync("openssl", args, { stdio: ["ignore", "inherit", "inherit"] });
   } catch (error) {
+    if (isMissingFileError(error)) {
+      throw new CertificateError(
+        `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put ${servedFiles.join(" ")} in ${certDir} and leave HOST unset.`,
+      );
+    }
     throw new CertificateError(
       `Generating the self-signed certificate failed: ${messageOf(error)}`,
     );
@@ -330,7 +341,7 @@ function readCertificateFile(certDir: string, file: string) {
     return new X509Certificate(fs.readFileSync(filePath));
   } catch (error) {
     if (isPermissionError(error)) {
-      checkReadable(certDir);
+      checkReadable(certDir, certificateFiles);
     }
     throw new CertificateError(
       `${filePath} can't be read as a certificate (${messageOf(error)}). Replace it, or remove the certificate files from ${certDir} so a new self-signed certificate is generated.`,
@@ -359,7 +370,7 @@ function checkCertificate(
     const present = certificateFiles.filter(file => !missing.includes(file));
     if (present.length > 0) {
       throw new CertificateError(
-        `${certDir} holds ${present.join(" ")} but neither server.crt nor rootCA.crt, so startup can't tell whether Graph Explorer generated them. Add your server.crt and rootCA.crt, or remove these files so a new self-signed certificate is generated for HOST ${host}.`,
+        `${certDir} holds ${present.join(" ")} but neither server.crt nor rootCA.crt, so startup can't tell whether Graph Explorer generated them. Add your server.crt, or remove these files so a new self-signed certificate is generated for HOST ${host}.`,
       );
     }
     return { action: "generate", reason: undefined };
@@ -372,9 +383,10 @@ function checkCertificate(
     );
   }
   if (certificate.provenance === "own") {
-    if (missing.length > 0) {
+    const missingServed = servedFilesIn(missing);
+    if (missingServed.length > 0) {
       throw new CertificateError(
-        `Missing certificate files in ${certDir}: ${missing.join(" ")}. ${certDir} holds your own certificate, so it isn't regenerated for HOST ${host}. Add the missing files, or remove your certificate files so a new self-signed certificate is generated.`,
+        `Missing certificate files in ${certDir}: ${missingServed.join(" ")}. ${certDir} holds your own certificate, so it isn't regenerated for HOST ${host}. Add the missing files, or remove your certificate files so a new self-signed certificate is generated.`,
       );
     }
     return { action: "serve-own" };
@@ -401,9 +413,9 @@ function checkCertificate(
   return { action: "reuse", expiresOn };
 }
 
-/** Throws a {@link CertificateError} naming each certificate file in `certDir` that can't be read. */
-function checkReadable(certDir: string) {
-  const unreadable = certificateFiles
+/** Throws a {@link CertificateError} naming each of `files` in `certDir` that can't be read. */
+function checkReadable(certDir: string, files: string[]) {
+  const unreadable = files
     .filter(file => isCertificateFile(certDir, file))
     .map(file => path.join(certDir, file))
     .filter(filePath => !canRead(filePath));
@@ -428,7 +440,7 @@ function canRead(filePath: string) {
 
 function missingFilesError(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
   );
 }
 
@@ -440,11 +452,12 @@ function missingFilesError(certDir: string, missing: string[]) {
  * it, and neither the server certificate nor the root has expired, so a
  * restart or a new container that mounts the same `certDir` keeps the
  * certificate anyone trusted. Otherwise it generates new ones. Certificates
- * it didn't generate are the user's own, served as they are. With a `host`,
- * it throws a {@link CertificateError} when `host` holds a character a
- * certificate name can't, when it can't tell whose the files are or can't read
- * one, or when the user's own are incomplete. Without a `host`
- * it reuses the files and throws when any is missing.
+ * it didn't generate are the user's own, served as they are from `server.key`
+ * and `server.crt` alone. With a `host`, it throws a {@link CertificateError}
+ * when `host` holds a character a certificate name can't, when it can't tell
+ * whose the files are or can't read a file it would use, or when the user's own lack
+ * `server.key` or `server.crt`. Without a `host` it reuses the files, and
+ * throws when `server.key` or `server.crt` is missing or can't be read.
  */
 export function prepareCertificates({
   certDir,
@@ -471,25 +484,25 @@ export function prepareCertificates({
   );
 
   if (!host) {
-    if (missing.length > 0) {
-      throw missingFilesError(certDir, missing);
+    const missingServed = servedFilesIn(missing);
+    if (missingServed.length > 0) {
+      throw missingFilesError(certDir, missingServed);
     }
-    logger.info(
-      "Found existing self-signed SSL certificate. Re-using existing cert.",
-    );
+    checkReadable(certDir, servedFiles);
+    logger.info(`Found existing SSL certificate in ${certDir}. Re-using it.`);
     return;
   }
 
   const check = checkCertificate(certDir, host, missing, readCertificate);
   switch (check.action) {
     case "serve-own":
-      checkReadable(certDir);
+      checkReadable(certDir, servedFiles);
       logger.warn(
         `HOST ${host} is set, but ${certDir} holds your own certificate, so it is served as it is and HOST isn't used for it.`,
       );
       return;
     case "reuse":
-      checkReadable(certDir);
+      checkReadable(certDir, certificateFiles);
       logger.info(
         `Found existing self-signed SSL certificate for ${host}, valid until ${check.expiresOn}. Re-using existing cert.`,
       );

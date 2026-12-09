@@ -128,7 +128,7 @@ function unreadableFiles(paths: string[]) {
 
 function missingFiles(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
   );
 }
 
@@ -427,13 +427,8 @@ describe("prepareCertificates", () => {
     );
   });
 
-  it("stops when the user's own certificate is missing a file, naming it", () => {
-    seedCertificateFiles(certDir, [
-      "rootCA.key",
-      "rootCA.crt",
-      "server.key",
-      "server.crt",
-    ]);
+  it("stops when the user's own certificate is missing its key, naming only server.key", () => {
+    seedCertificateFiles(certDir, ["rootCA.key", "rootCA.crt", "server.crt"]);
     certificate = {
       provenance: "own",
       dnsNames: ["graph.example.com"],
@@ -442,7 +437,7 @@ describe("prepareCertificates", () => {
     };
 
     expect(() => prepare("localhost")).toThrow(
-      ownCertificateMissingFiles(certDir, "localhost", ["server.csr"]),
+      ownCertificateMissingFiles(certDir, "localhost", ["server.key"]),
     );
     expect(generate).not.toHaveBeenCalled();
   });
@@ -468,7 +463,7 @@ describe("prepareCertificates", () => {
 
     expect(() => prepare("localhost")).toThrow(
       new CertificateError(
-        `${certDir} holds rootCA.key server.key but neither server.crt nor rootCA.crt, so startup can't tell whether Graph Explorer generated them. Add your server.crt and rootCA.crt, or remove these files so a new self-signed certificate is generated for HOST localhost.`,
+        `${certDir} holds rootCA.key server.key but neither server.crt nor rootCA.crt, so startup can't tell whether Graph Explorer generated them. Add your server.crt, or remove these files so a new self-signed certificate is generated for HOST localhost.`,
       ),
     );
     expect(readCertificate).not.toHaveBeenCalled();
@@ -494,20 +489,15 @@ describe("prepareCertificates", () => {
     expect(generate).not.toHaveBeenCalled();
     expect(readCertificate).not.toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalledExactlyOnceWith(
-      "Found existing self-signed SSL certificate. Re-using existing cert.",
+      `Found existing SSL certificate in ${certDir}. Re-using it.`,
     );
   });
 
-  it("names each missing file without a host", () => {
-    seedCertificateFiles(certDir, ["rootCA.key"]);
+  it("names server.key and server.crt when both are missing without a host", () => {
+    seedCertificateFiles(certDir, ["rootCA.key", "rootCA.crt", "server.csr"]);
 
     expect(() => prepare(undefined)).toThrow(
-      missingFiles(certDir, [
-        "rootCA.crt",
-        "server.key",
-        "server.csr",
-        "server.crt",
-      ]),
+      missingFiles(certDir, ["server.key", "server.crt"]),
     );
   });
 
@@ -561,7 +551,7 @@ describe("prepareCertificates", () => {
   it("treats an empty host as no host", () => {
     expect(() => prepare("")).toThrow(
       new CertificateError(
-        `Missing certificate files in ${certDir}: rootCA.key rootCA.crt server.key server.csr server.crt\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+        `Missing certificate files in ${certDir}: server.key server.crt. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
       ),
     );
     expect(generate).not.toHaveBeenCalled();
@@ -585,7 +575,7 @@ describe("prepareCertificates with the certificates generation writes", () => {
 
   const generate = vi.fn(generateCertificates);
 
-  function prepare(host: string) {
+  function prepare(host: string | undefined) {
     prepareCertificates({
       certDir,
       host,
@@ -629,14 +619,73 @@ describe("prepareCertificates with the certificates generation writes", () => {
     );
   });
 
-  it("stops when the user's own certificate is missing a file, leaving cert-info as it is", () => {
+  /** Writes the user's own certificate as only the two files the server serves. */
+  function writeOwnServerFiles() {
     writeOwnCertificates(certDir);
+    for (const file of ["rootCA.key", "rootCA.crt", "server.csr"]) {
+      fs.rmSync(path.join(certDir, file));
+    }
+  }
+
+  it("serves the user's own server.key and server.crt alone without a host", () => {
+    writeOwnServerFiles();
+    const before = snapshotFolder(certDir);
+
+    prepare(undefined);
+
+    expect(snapshotFolder(certDir)).toStrictEqual(before);
+    expect(logger.info).toHaveBeenCalledExactlyOnceWith(
+      `Found existing SSL certificate in ${certDir}. Re-using it.`,
+    );
+  });
+
+  it("serves the user's own server.key and server.crt alone with a host, warning that HOST isn't used for it", () => {
+    writeOwnServerFiles();
+    const before = snapshotFolder(certDir);
+
+    expect(prepareGenerates("localhost")).toBe(false);
+
+    expect(snapshotFolder(certDir)).toStrictEqual(before);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      ownCertificateWarning(certDir, "localhost"),
+    );
+  });
+
+  it("stops naming server.key when cert-info holds only server.crt without a host", () => {
+    writeOwnServerFiles();
+    fs.rmSync(path.join(certDir, "server.key"));
+
+    expect(() => prepare(undefined)).toThrow(
+      missingFiles(certDir, ["server.key"]),
+    );
+  });
+
+  it("stops naming only server.key when the user's own certificate is missing it and server.csr, leaving cert-info as it is", () => {
+    writeOwnCertificates(certDir);
+    fs.rmSync(path.join(certDir, "server.key"));
     fs.rmSync(path.join(certDir, "server.csr"));
     const before = snapshotFolder(certDir);
 
     expect(() => prepare("localhost")).toThrow(
-      ownCertificateMissingFiles(certDir, "localhost", ["server.csr"]),
+      ownCertificateMissingFiles(certDir, "localhost", ["server.key"]),
     );
+    expect(snapshotFolder(certDir)).toStrictEqual(before);
+  });
+
+  it("generates again when the certificate Graph Explorer generated is missing rootCA.crt", () => {
+    prepare("localhost");
+    fs.rmSync(path.join(certDir, "rootCA.crt"));
+
+    expect(prepareGenerates("localhost")).toBe(true);
+  });
+
+  it("reuses the certificate Graph Explorer generated without rootCA.crt when there is no host", () => {
+    prepare("localhost");
+    fs.rmSync(path.join(certDir, "rootCA.crt"));
+    const before = snapshotFolder(certDir);
+
+    prepare(undefined);
+
     expect(snapshotFolder(certDir)).toStrictEqual(before);
   });
 
@@ -658,6 +707,38 @@ describe("prepareCertificates with the certificates generation writes", () => {
       );
       expect(logger.info).not.toHaveBeenCalledWith(
         expect.stringContaining("Re-using existing cert"),
+      );
+    });
+
+    it("stops naming server.csr when it can't be read, before reusing the certificate", ({
+      skip,
+    }) => {
+      // Root ignores file permissions, so chmod can't make anything unreadable.
+      skip(process.getuid?.() === 0);
+      prepare("localhost");
+      makeUnreadable("server.csr");
+
+      expect(() => prepare("localhost")).toThrow(
+        unreadableFiles([path.join(certDir, "server.csr")]),
+      );
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.stringContaining("Re-using existing cert"),
+      );
+    });
+
+    it("stops naming server.key when it can't be read without a host, before reusing the files", ({
+      skip,
+    }) => {
+      // Root ignores file permissions, so chmod can't make anything unreadable.
+      skip(process.getuid?.() === 0);
+      writeOwnCertificates(certDir);
+      makeUnreadable("server.key");
+
+      expect(() => prepare(undefined)).toThrow(
+        unreadableFiles([path.join(certDir, "server.key")]),
+      );
+      expect(logger.info).not.toHaveBeenCalledWith(
+        `Found existing SSL certificate in ${certDir}. Re-using it.`,
       );
     });
 
@@ -692,7 +773,7 @@ describe("prepareCertificates with the certificates generation writes", () => {
       );
     });
 
-    it("stops naming server.csr when it can't be read, before serving the user's own certificate", ({
+    it("serves the user's own certificate when server.csr can't be read, warning that HOST isn't used for it", ({
       skip,
     }) => {
       // Root ignores file permissions, so chmod can't make anything unreadable.
@@ -700,8 +781,23 @@ describe("prepareCertificates with the certificates generation writes", () => {
       writeOwnCertificates(certDir);
       makeUnreadable("server.csr");
 
+      expect(prepareGenerates("localhost")).toBe(false);
+
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        ownCertificateWarning(certDir, "localhost"),
+      );
+    });
+
+    it("stops naming server.key when it can't be read, before serving the user's own certificate", ({
+      skip,
+    }) => {
+      // Root ignores file permissions, so chmod can't make anything unreadable.
+      skip(process.getuid?.() === 0);
+      writeOwnCertificates(certDir);
+      makeUnreadable("server.key");
+
       expect(() => prepare("localhost")).toThrow(
-        unreadableFiles([path.join(certDir, "server.csr")]),
+        unreadableFiles([path.join(certDir, "server.key")]),
       );
       expect(logger.warn).not.toHaveBeenCalled();
     });

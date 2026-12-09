@@ -266,6 +266,24 @@ describe("generateCertificates", () => {
     expect(fs.readdirSync(certDir).sort()).toStrictEqual([...templates].sort());
   });
 
+  it("throws naming openssl and the folder, writing no certificate files, when openssl isn't on PATH", () => {
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-empty-path-"));
+    vi.stubEnv("PATH", emptyDir);
+
+    try {
+      expect(() => generateCertificates(certDir, "localhost")).toThrow(
+        new CertificateError(
+          `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put server.key server.crt in ${certDir} and leave HOST unset.`,
+        ),
+      );
+      expect(fs.readdirSync(certDir).sort()).toStrictEqual(
+        [...templates].sort(),
+      );
+    } finally {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+
   // Signing the server certificate is the last openssl step.
   it("leaves the existing certificate files as they were when signing the server certificate fails", () => {
     generateCertificates(certDir, "localhost");

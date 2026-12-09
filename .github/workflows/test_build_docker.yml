@@ -64,7 +64,7 @@ jobs:
           '
 
       # One run per way the entrypoint starts the server: plain HTTP on 80,
-      # notebook mode on 9250, and HTTPS on 443, where HOST makes the entrypoint
+      # notebook mode on 9250, and HTTPS on 443, where HOST makes the server
       # generate a self-signed certificate. The ports are published on
       # 127.0.0.1, so the runner's other interfaces can't reach them. Each run
       # also names the log line about certificate generation that must appear,

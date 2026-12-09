@@ -1,43 +1,17 @@
 import { STATIC_MOUNT_PATH } from "@graph-explorer/shared/constants";
-import fs from "fs";
 import path from "path";
 
 import type { EnvironmentValues } from "./env.ts";
 import type { AppLogger } from "./logging.ts";
 
 import { resolveAllowedHost } from "./host-check.ts";
-import { clientRoot, proxyServerRoot } from "./paths.ts";
-
-export class ServerConfigError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ServerConfigError";
-  }
-}
+import { certificateDir, clientRoot } from "./paths.ts";
 
 export function resolveServerConfig(env: EnvironmentValues) {
-  const certificateKeyFilePath = path.join(
-    proxyServerRoot,
-    "cert-info/server.key",
-  );
-  const certificateFilePath = path.join(
-    proxyServerRoot,
-    "cert-info/server.crt",
-  );
+  const certificateKeyFilePath = path.join(certificateDir, "server.key");
+  const certificateFilePath = path.join(certificateDir, "server.crt");
 
   const useHttps = env.PROXY_SERVER_HTTPS_CONNECTION;
-
-  if (useHttps) {
-    const missingFiles = [certificateKeyFilePath, certificateFilePath].filter(
-      f => !fs.existsSync(f),
-    );
-    if (missingFiles.length > 0) {
-      throw new ServerConfigError(
-        `PROXY_SERVER_HTTPS_CONNECTION is true but certificate files are missing: ${missingFiles.join(", ")}`,
-      );
-    }
-  }
-
   const { port, warnings } = resolvePort(env, useHttps);
 
   return {
