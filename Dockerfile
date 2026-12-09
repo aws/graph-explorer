@@ -45,11 +45,6 @@ COPY --from=build --chown=0:0 /tmp/node/node /usr/local/bin/node
 COPY --from=build --chown=0:0 /tmp/node/LICENSE /usr/local/LICENSE
 
 ENV HOME=/graph-explorer
-# The server listens on 127.0.0.1 unless told otherwise. A published port
-# needs it on every interface inside the container. An ENV, unlike an
-# entrypoint argument, reaches every way node starts here and images built
-# FROM this.
-ENV PROXY_SERVER_LISTEN_ADDRESS=::
 # Production mode for every way node starts here and images built FROM this.
 ENV NODE_ENV=production
 WORKDIR /graph-explorer
