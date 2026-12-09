@@ -30,6 +30,7 @@ images
 # material is excluded.
 **/.env.local
 **/defaultConnection.json
+/config.json
 **/cert-info/*.key
 **/cert-info/*.crt
 **/cert-info/*.csr

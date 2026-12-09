@@ -39,6 +39,7 @@ function createTestApp(
 ) {
   const app = createApp({
     configPath,
+    defaultConnection: { kind: "not-configured" },
     staticFilesVirtualPath: "/explorer",
     staticFilesPath: ".",
     version: testVersion,
@@ -282,6 +283,91 @@ describe("createApp", () => {
     expect(response.status).toBe(404);
   });
 
+  describe("GET /defaultConnection", () => {
+    const defaultConnectionJson = JSON.stringify({
+      GRAPH_EXP_CONNECTION_URL: "https://db:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    });
+
+    it("serves the in-memory Default Connection as JSON", async () => {
+      const app = createApp({
+        configPath: ".",
+        defaultConnection: { kind: "connection", json: defaultConnectionJson },
+        staticFilesVirtualPath: "/explorer",
+        staticFilesPath: ".",
+      });
+      app.locals.logger = createLogger(createTestEnvironment());
+
+      const response = await request(app).get("/defaultConnection");
+
+      expect(response.status).toBe(200);
+      expect(response.type).toBe("application/json");
+      expect(response.text).toBe(defaultConnectionJson);
+    });
+
+    it("prefers the in-memory Default Connection over defaultConnection.json", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        fs.writeFileSync(
+          path.join(tmpDir, "defaultConnection.json"),
+          JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+        );
+        const app = createApp({
+          configPath: tmpDir,
+          defaultConnection: {
+            kind: "connection",
+            json: defaultConnectionJson,
+          },
+          staticFilesVirtualPath: "/explorer",
+          staticFilesPath: ".",
+        });
+        app.locals.logger = createLogger(createTestEnvironment());
+
+        const response = await request(app).get("/defaultConnection");
+
+        expect(response.text).toBe(defaultConnectionJson);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it("returns 404 without a connection, even with defaultConnection.json", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        fs.writeFileSync(
+          path.join(tmpDir, "defaultConnection.json"),
+          JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+        );
+        const app = createApp({
+          configPath: tmpDir,
+          defaultConnection: { kind: "no-connection" },
+          staticFilesVirtualPath: "/explorer",
+          staticFilesPath: ".",
+        });
+        app.locals.logger = createLogger(createTestEnvironment());
+
+        const response = await request(app).get("/defaultConnection");
+
+        expect(response.status).toBe(404);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it("returns 404 with neither", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        const response = await request(createTestApp(tmpDir)).get(
+          "/defaultConnection",
+        );
+
+        expect(response.status).toBe(404);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("GET /defaultConnection serves defaultConnection.json from configPath", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
     try {
@@ -382,6 +468,7 @@ describe("createApp", () => {
     function createStaticTestApp(staticFilesVirtualPath = "/explorer") {
       const app = createApp({
         configPath: ".",
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath,
         staticFilesPath: tmpDir,
         version: testVersion,
@@ -1560,6 +1647,7 @@ describe("createApp", () => {
 
       const app = createApp({
         configPath: ".",
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath: "/explorer",
         staticFilesPath: ".",
       });

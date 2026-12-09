@@ -233,6 +233,8 @@ GRAPH_EXP_DEV_PORT=5174
 PROXY_SERVER_PORT=8082
 ```
 
+`pnpm dev` and `pnpm start` also read a `config.json` at the repository root for the Default Connection, as the Docker image reads `/graph-explorer/config.json`. Git ignores it. See [Default Connection](https://aws.github.io/graph-explorer/references/configuration/#default-connection) for its settings and how they combine with `.env.local` and `.env`.
+
 ## Environment variables
 
 See the [Configuration Reference](https://aws.github.io/graph-explorer/references/configuration/) for all available environment variables including application settings and default connection options.

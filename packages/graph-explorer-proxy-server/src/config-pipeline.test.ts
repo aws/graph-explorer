@@ -15,10 +15,17 @@ import {
 
 import { createApp } from "./app.ts";
 import { generateCertificates } from "./certificates.ts";
+import {
+  type DefaultConnection,
+  defaultConnectionWarnings,
+  loadDefaultConnection,
+} from "./default-connection.ts";
 import { parseEnvironmentValues } from "./env.ts";
 import { createLogger } from "./logging.ts";
 import { proxyServerRoot } from "./paths.ts";
 import { resolveServerConfig, ServerConfigError } from "./server-config.ts";
+import { StartupError } from "./startup-error.ts";
+import { readStartupSources } from "./startup-settings.ts";
 import {
   createEntrypointWorkDir,
   createTestEnvironment,
@@ -80,9 +87,11 @@ function parseEnvFileAt(filePath: string) {
 
 async function requestDefaultConnection(
   configDir: string,
+  defaultConnection: DefaultConnection,
 ): Promise<DefaultConnectionResponse> {
   const app = createApp({
     configPath: configDir,
+    defaultConnection,
     staticFilesVirtualPath: "/explorer",
     staticFilesPath: ".",
     version: "test",
@@ -306,6 +315,24 @@ describe("deployment scenarios: shell startup", () => {
       );
     }
 
+    // The server builds the Default Connection before it loads .env into its
+    // environment, so this step runs first.
+    let defaultConnection: DefaultConnection;
+    try {
+      defaultConnection = loadDefaultConnection(
+        readStartupSources({
+          environment: readServerEnvironment(workDir),
+          configPath: configDir,
+          configJsonPath: path.join(workDir, "config.json"),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof StartupError) {
+        return { serverFailed: error.message, ...left };
+      }
+      throw error;
+    }
+
     // dotenv.config with [.env.local, .env] keeps the first file's value, and
     // never overrides a variable already in the environment.
     const server = serverOutcome(
@@ -323,7 +350,14 @@ describe("deployment scenarios: shell startup", () => {
       started: {
         ...server,
         ...left,
-        defaultConnection: await requestDefaultConnection(configDir),
+        warnings: [
+          ...server.warnings,
+          ...defaultConnectionWarnings(defaultConnection),
+        ],
+        defaultConnection: await requestDefaultConnection(
+          configDir,
+          defaultConnection,
+        ),
         httpsNotice: stdout
           .split("\n")
           .find(line =>

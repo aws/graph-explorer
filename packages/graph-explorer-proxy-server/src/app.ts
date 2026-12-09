@@ -14,6 +14,8 @@ import path from "path";
 import { pipeline } from "stream";
 import { z } from "zod";
 
+import type { DefaultConnection } from "./default-connection.ts";
+
 import {
   blockedResolutionError,
   dbAgentFor,
@@ -176,6 +178,8 @@ type DbRequestOptions = {
 
 interface CreateAppOptions {
   configPath: string;
+  /** What `/defaultConnection` serves. When it's `not-configured`, the configuration folder's `defaultConnection.json` is. */
+  defaultConnection: DefaultConnection;
   staticFilesVirtualPath: string;
   staticFilesPath: string;
   version?: string;
@@ -187,6 +191,7 @@ interface CreateAppOptions {
 
 export function createApp({
   configPath,
+  defaultConnection,
   staticFilesVirtualPath,
   staticFilesPath,
   version,
@@ -216,6 +221,19 @@ export function createApp({
       bodyParser.urlencoded({ extended: true, limit: "50mb" }),
     ),
   );
+  app.get("/defaultConnection", (_req, res, next) => {
+    switch (defaultConnection.kind) {
+      case "connection":
+        res.type("json").send(defaultConnection.json);
+        return;
+      case "no-connection":
+        res.sendStatus(404);
+        return;
+      case "not-configured":
+        next();
+        return;
+    }
+  });
   app.use(
     "/defaultConnection",
     express.static(path.join(configPath, "defaultConnection.json")),

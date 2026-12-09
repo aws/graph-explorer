@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-25
+- **Updated:** 2026-12-08: a `NEPTUNE_NOTEBOOK` key in `config.json` stops startup, so the preset comes only from the environment. See ADR `plain-json-config-with-one-type-per-setting`.
 - **Related:** #2252. Affects `EnvironmentValuesSchema` in `packages/graph-explorer-proxy-server/src/env.ts`, `process-environment.sh`, and `docker-entrypoint.sh`.
 
 ## Context
