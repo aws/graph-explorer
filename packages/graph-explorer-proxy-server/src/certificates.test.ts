@@ -273,7 +273,7 @@ describe("generateCertificates", () => {
     try {
       expect(() => generateCertificates(certDir, "localhost")).toThrow(
         new CertificateError(
-          `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put rootCA.key rootCA.crt server.key server.csr server.crt in ${certDir} and leave HOST unset.`,
+          `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put server.key server.crt in ${certDir} and leave HOST unset.`,
         ),
       );
       expect(fs.readdirSync(certDir).sort()).toStrictEqual(

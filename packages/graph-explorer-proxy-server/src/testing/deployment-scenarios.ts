@@ -962,15 +962,9 @@ export const deployments: Deployment[] = [
   {
     name: "no HOST and no certificate files",
     host: false,
-    // The certificate step needs HOST to generate a certificate, and finds none to
-    // reuse, so the server stops.
-    expected: noCertificateFiles([
-      "rootCA.key",
-      "rootCA.crt",
-      "server.key",
-      "server.csr",
-      "server.crt",
-    ]),
+    // The certificate step needs HOST to generate a certificate, and finds no
+    // server.key or server.crt to reuse, so the server stops naming the two.
+    expected: noCertificateFiles(["server.key", "server.crt"]),
   },
   {
     name: "no HOST with all five certificate files in cert-info",
@@ -983,9 +977,9 @@ export const deployments: Deployment[] = [
     name: "no HOST with only server.key and server.crt in cert-info",
     host: false,
     existingCertificates: "server-only",
-    // The certificate step reuses only a complete set of files, so the server
-    // stops.
-    expected: noCertificateFiles(["rootCA.key", "rootCA.crt", "server.csr"]),
+    // The listener reads only these two files, so the certificate step reuses
+    // them without the root CA and server.csr.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "a new container reusing the configuration folder",

@@ -94,7 +94,7 @@ How Graph Explorer behaves on the wire, for anyone adding an access control laye
 
 ## HTTPS Connections
 
-The Docker image serves HTTPS by default with a self-signed certificate, and runs from source serve HTTP until `PROXY_SERVER_HTTPS_CONNECTION` turns HTTPS on. The server sets up the certificate at startup whenever it serves HTTPS, in Docker and from source, and reads `HOST` for it from the environment only, never from `.env` or `.env.local`. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set and `cert-info` holds a certificate Graph Explorer generated, the server reuses it if all five certificate files exist, it was generated for `HOST`, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate. A certificate Graph Explorer didn't generate is [your own](#using-your-own-certificates), and the server serves it as it is. A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate, while a new container without the volume generates another. When `HOST` is not set, the server reuses the certificate files already in `cert-info` and stops if any are missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
+The Docker image serves HTTPS by default with a self-signed certificate, and runs from source serve HTTP until `PROXY_SERVER_HTTPS_CONNECTION` turns HTTPS on. The server sets up the certificate at startup whenever it serves HTTPS, in Docker and from source, and reads `HOST` for it from the environment only, never from `.env` or `.env.local`. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set and `cert-info` holds a certificate Graph Explorer generated, the server reuses it if all five certificate files exist, it was generated for `HOST`, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate. A certificate Graph Explorer didn't generate is [your own](#using-your-own-certificates), and the server serves it as it is. A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate, while a new container without the volume generates another. When `HOST` is not set, the server reuses the certificate files already in `cert-info` and stops if `server.key` or `server.crt` is missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
 
 When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
@@ -113,7 +113,7 @@ The proxy server reads certificates from the following location inside the conta
 └── cert.conf     # Certificate extensions configuration
 ```
 
-If HTTPS is enabled and `HOST` is not set, startup stops with an error listing any of the five certificate files that are missing. With `HOST` set, a missing file from a certificate Graph Explorer generated means the server generates a new certificate, while a missing file from your own stops startup with an error that names the missing files and says your certificate isn't regenerated for `HOST`.
+If HTTPS is enabled and `HOST` is not set, startup stops with an error naming `server.key` or `server.crt` when either is missing or can't be read. With `HOST` set, a missing file from a certificate Graph Explorer generated means the server generates a new certificate, while a missing `server.key` or `server.crt` from your own stops startup with an error that names it and says your certificate isn't regenerated for `HOST`.
 
 With `HOST` set, startup also stops when `cert-info` holds:
 
@@ -121,7 +121,8 @@ With `HOST` set, startup also stops when `cert-info` holds:
 - `rootCA.key`, `server.key`, or `server.csr`, but neither `server.crt` nor `rootCA.crt`. The error names the files.
 - A `rootCA.crt` and a `server.crt` that both name Graph Explorer's root CA, where that root CA didn't sign `server.crt`. The error names both files.
 - A `server.crt` or `rootCA.crt` it can't read. The error names every certificate file it can't read.
-- A `rootCA.key`, `server.key`, or `server.csr` it can't read, when it would reuse the certificate or serve yours. The error names the files.
+- Any certificate file it can't read, when it would reuse a certificate Graph Explorer generated. The error names the files.
+- A `server.key` or `server.crt` it can't read, when it would serve yours. The error names the files.
 
 To generate a new certificate, remove the five certificate files from `cert-info`.
 
@@ -146,19 +147,16 @@ The first run generates the certificate into the volume, and later containers re
 
 ### Using your own certificates
 
-To use your own certificates instead of the self-signed ones, mount your certificate files into the `cert-info` directory. All five certificate files must be present (`rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, `server.crt`).
+To use your own certificate instead of the self-signed one, mount your `server.key` and `server.crt` into the `cert-info` directory. The server uses only these two files: it keeps `server.key` and presents the certificates in `server.crt` to clients. When your certificate comes with intermediate certificates, put them in `server.crt` after the server certificate, in order, as one PEM bundle. You can leave out `rootCA.key`, `rootCA.crt`, and `server.csr`. With `HOST` set, startup reads a `rootCA.crt` that's present to tell whose certificate it is.
 
 > [!NOTE]
 >
-> `HOST` isn't used for certificates Graph Explorer didn't generate. With `HOST` set, the server serves your files as they are and logs a warning that `HOST` isn't used for them. A certificate is your own when `rootCA.crt` has a subject other than `CN=Graph Explorer, C=US, L=Seattle`, or `server.crt` names another issuer. When both name that root, Graph Explorer counts the certificate as one it generated if the root signed `server.crt`, and otherwise startup stops, as [Certificate files](#certificate-files) describes.
+> `HOST` isn't used for certificates Graph Explorer didn't generate. With `HOST` set, the server serves your files as they are and logs a warning that `HOST` isn't used for them. A certificate is your own when `rootCA.crt` has a subject other than `CN=Graph Explorer, C=US, L=Seattle`, or `server.crt` names another issuer. When both name that root, Graph Explorer counts the certificate as one it generated if the root signed `server.crt`, and otherwise startup stops, as [Certificate files](#certificate-files) describes. Without a `rootCA.crt`, a `server.crt` whose issuer is that root counts as one Graph Explorer generated.
 
 ```bash
 docker run -p 443:443 \
   -v /path/to/your/server.key:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.key \
   -v /path/to/your/server.crt:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.crt \
-  -v /path/to/your/rootCA.crt:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/rootCA.crt \
-  -v /path/to/your/rootCA.key:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/rootCA.key \
-  -v /path/to/your/server.csr:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.csr \
   public.ecr.aws/neptune/graph-explorer
 ```
 
