@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-09-25
 - **Updated:** 2026-12-08: a `NEPTUNE_NOTEBOOK` key in `config.json` stops startup, so the preset comes only from the environment. See ADR `plain-json-config-with-one-type-per-setting`.
-- **Related:** #2252. Affects `EnvironmentValuesSchema` in `packages/graph-explorer-proxy-server/src/env.ts`, `process-environment.sh`, and `docker-entrypoint.sh`.
+- **Updated:** 2026-12-08: the server applies the preset itself after merging every source, refuses an HTTPS true from any of them, and the shell scripts are gone. See ADR `one-precedence-order-for-every-setting`.
+- **Related:** #2252. Affects `loadServerSettings` in `packages/graph-explorer-proxy-server/src/env.ts`.
 
 ## Context
 
@@ -16,26 +17,20 @@ Before this decision the conflict resolved differently depending on where the HT
 
 ## Decision
 
-The server **refuses to start** when `NEPTUNE_NOTEBOOK` and `PROXY_SERVER_HTTPS_CONNECTION` are both true. A `superRefine` on `EnvironmentValuesSchema` raises the error at `PROXY_SERVER_HTTPS_CONNECTION`, names both variables, and gives both ways out. It runs during the env parse, before `resolveServerConfig` looks for certificates, so the conflict is the first error the operator sees.
+The server **refuses to start** when `NEPTUNE_NOTEBOOK` and `PROXY_SERVER_HTTPS_CONNECTION` are both true. `loadServerSettings` raises the refusal after it merges every source and before the certificate step, so the conflict is the first error the operator sees. The message names both variables, says where the `true` is set, and gives both ways out.
 
-To make the refusal reachable from every route:
-
-- `process-environment.sh` applies the preset's `false` only when the operator didn't ask for `true`. A `true` from `-e` or `config.json` reaches `.env` untouched. Anything else, including values the schema would reject, still becomes `false` as it did before, so the only new failure is the both-true case.
-- `docker-entrypoint.sh` skips `setup-ssl.sh` under the preset, so a notebook container without `HOST` reaches the parse instead of exiting in certificate generation.
-- The entrypoint starts node with the `NEPTUNE_NOTEBOOK` value from `.env`. The container's own value can differ, since `config.json` replaces it and dotenv won't override it. Passing the `.env` value means the server checks for the conflict exactly when the shell applied the preset.
-
-`NEPTUNE_NOTEBOOK` parses with an exact match on `"true"`, the same test the shell uses, and never fails the parse. Before the unified image, the standard image set it to `""`. `TRUE` or `1` mean "not the preset" in all three places.
+- The preset fills HTTPS off only when no source sets `PROXY_SERVER_HTTPS_CONNECTION`, so only a value the operator set can conflict with it.
+- `NEPTUNE_NOTEBOOK` is read only from the environment, with an exact match on `"true"`, and never fails startup. Before the unified image, the standard image set it to `""`. `TRUE` or `1` mean "not the preset".
 
 ## Considered options
 
-- **Refuse in the env schema (chosen).** One rule, next to every other env rule, and it covers any launch path that reaches the server, not only the entrypoint. It costs the `NEPTUNE_NOTEBOOK` handoff from shell to node.
+- **Refuse in the server's settings (chosen).** One rule, next to every other settings rule, and it covers every way the server starts.
 - **Let the preset win and force HTTP.** This is what the `config.json` route already did. Rejected because it drops an explicit TLS request without telling anyone. An operator who asked for TLS should never end up on HTTP by default.
 - **Let HTTPS win and turn the preset off.** Rejected because the notebook proxy expects HTTP on 9250. A notebook container that switches to TLS on 443 fails in a way that's harder to diagnose than a clear refusal.
-- **Refuse in `process-environment.sh` only.** About ten lines, and it would drop the handoff. Rejected because the shell would need its own case-insensitive boolean test to match the schema, the rule would live outside Zod, and a launch that skips the entrypoint wouldn't be covered.
 
 ## Consequences
 
 - This is a deliberate break on upgrade. A `config.json` with both values true used to serve HTTP and now refuses to start. So does the notebook preset with `-e PROXY_SERVER_HTTPS_CONNECTION=true` and certificates the operator mounted, which probably served TLS before. Both are setups where the operator's two settings contradict each other.
-- The refusal reaches the logs through `console.error` from the env parse, not through the pino logger, because the logger is configured from the values being parsed. An alarm that matches pino's `FATAL` level won't fire on it. The exit code is 1, as before.
-- The entrypoint reads `NEPTUNE_NOTEBOOK` from the last matching `.env` line, which is what dotenv does, because `process-environment.sh` appends on every start. The `PROXY_SERVER_HTTPS_CONNECTION` read keeps its first-match behaviour on purpose. On restart that read skips `setup-ssl.sh`, so a TLS container keeps its root CA instead of generating a new one. Making the two reads consistent would break trust for anyone who accepted the original certificate.
-- Precedence between `-e` and `config.json` in general is out of scope. The scenario table in `config-pipeline.test.ts` pins today's behaviour so a later rule change shows up there.
+- The refusal reaches the logs through `console.error`, not through the pino logger, because the logger is configured from the settings being read. An alarm that matches pino's `FATAL` level won't fire on it. The exit code is 1, as before.
+- Every read of `PROXY_SERVER_HTTPS_CONNECTION` uses the one merged value, so serving and the certificate step agree.
+- ADR `one-precedence-order-for-every-setting` sets the precedence between sources, and the scenario table in `config-pipeline.test.ts` pins it.
