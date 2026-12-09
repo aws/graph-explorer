@@ -1,5 +1,6 @@
 import type { QueryEngine } from "@shared/types";
 
+import { MAX_FETCH_TIMEOUT_MS } from "@shared/constants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomCallback } from "jotai/utils";
 import { ChevronRightIcon } from "lucide-react";
@@ -266,7 +267,7 @@ const CreateConnection = ({
           <CollapsibleContent className="flex flex-col gap-6">
             <CheckboxField
               label="Set a fetch timeout"
-              description="Cancels a request that runs longer than the timeout. Useful for large datasets that are slow to fetch."
+              description="Cancels a request that runs longer than the timeout, up to 24 hours. Useful for large datasets that are slow to fetch."
               checked={form.fetchTimeoutEnabled}
               onCheckedChange={setField("fetchTimeoutEnabled")}
             />
@@ -279,6 +280,7 @@ const CreateConnection = ({
                   value={form.fetchTimeoutMs}
                   onChange={setNumberField("fetchTimeoutMs")}
                   min={1}
+                  max={MAX_FETCH_TIMEOUT_MS}
                   errorMessage={errors?.fetchTimeoutMs}
                   validationState={errors?.fetchTimeoutMs ? "invalid" : "valid"}
                 />
