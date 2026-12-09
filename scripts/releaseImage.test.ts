@@ -6,10 +6,14 @@ import {
   fetchPublishedTags,
   newestTag,
   parseImage,
+  planFromRegistry,
+  planOutputs,
   planRelease,
 } from "./releaseImage.ts";
 
 const image = "public.ecr.aws/neptune/graph-explorer";
+const digestA = `sha256:${"a".repeat(64)}`;
+const digestB = `sha256:${"b".repeat(64)}`;
 
 const publishedTags = [
   "latest",
@@ -24,15 +28,55 @@ const publishedTags = [
   "2.0.0",
 ];
 
+/** The registry's digest for each of a release's tags, `null` where a tag is not published. */
+function registryDigests(
+  version: string,
+  published: Partial<Record<string, string>> = {},
+): Map<string, string | null> {
+  return new Map(
+    [`sagemaker-${version}`, version, "latest", "sagemaker-latest"].map(tag => [
+      tag,
+      published[tag] ?? null,
+    ]),
+  );
+}
+
 describe("planRelease", () => {
-  it("pushes the version tags and moves latest for the newest version", () => {
+  it("resumes from the published image when only the sagemaker tag was pushed", () => {
+    expect(
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "sagemaker-3.4.0"],
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
+      }),
+    ).toStrictEqual({
+      push: ["3.4.0", "latest", "sagemaker-latest"],
+      verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      publishedDigest: digestA,
+    });
+  });
+
+  it("pushes the sagemaker tag first and moves latest for the newest version", () => {
     expect(
       planRelease({
         ref: "refs/tags/v3.4.0",
         version: "3.4.0",
         publishedTags,
+        digests: registryDigests("3.4.0", {
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
       }),
-    ).toStrictEqual(["3.4.0", "sagemaker-3.4.0", "latest", "sagemaker-latest"]);
+    ).toStrictEqual({
+      push: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      publishedDigest: null,
+    });
   });
 
   it("leaves latest alone for a version older than one already published", () => {
@@ -41,8 +85,75 @@ describe("planRelease", () => {
         ref: "refs/tags/v3.3.3",
         version: "3.3.3",
         publishedTags: [...publishedTags, "3.4.0", "sagemaker-3.4.0"],
+        digests: registryDigests("3.3.3", {
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
       }),
-    ).toStrictEqual(["3.3.3", "sagemaker-3.3.3"]);
+    ).toStrictEqual({
+      push: ["sagemaker-3.3.3", "3.3.3"],
+      verify: ["sagemaker-3.3.3", "3.3.3"],
+      publishedDigest: null,
+    });
+  });
+
+  it("moves latest when both version tags were pushed but latest was not", () => {
+    expect(
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "3.4.0", "sagemaker-3.4.0"],
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          "3.4.0": digestA,
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
+      }),
+    ).toStrictEqual({
+      push: ["latest", "sagemaker-latest"],
+      verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      publishedDigest: digestA,
+    });
+  });
+
+  it("pushes only sagemaker-latest when latest already points to the published image", () => {
+    expect(
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "3.4.0", "sagemaker-3.4.0"],
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          "3.4.0": digestA,
+          latest: digestA,
+          "sagemaker-latest": digestB,
+        }),
+      }),
+    ).toStrictEqual({
+      push: ["sagemaker-latest"],
+      verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      publishedDigest: digestA,
+    });
+  });
+
+  it("resumes an older version without moving latest", () => {
+    expect(
+      planRelease({
+        ref: "refs/tags/v3.3.3",
+        version: "3.3.3",
+        publishedTags: [...publishedTags, "3.4.0", "sagemaker-3.4.0", "3.3.3"],
+        digests: registryDigests("3.3.3", {
+          "3.3.3": digestA,
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
+      }),
+    ).toStrictEqual({
+      push: ["sagemaker-3.3.3"],
+      verify: ["sagemaker-3.3.3", "3.3.3"],
+      publishedDigest: digestA,
+    });
   });
 
   it("compares versions numerically, not as text", () => {
@@ -51,14 +162,16 @@ describe("planRelease", () => {
         ref: "refs/tags/v3.10.0",
         version: "3.10.0",
         publishedTags: ["3.9.0", "3.3.2"],
-      }),
+        digests: registryDigests("3.10.0"),
+      }).push,
     ).toContain("latest");
     expect(
       planRelease({
         ref: "refs/tags/v3.9.1",
         version: "3.9.1",
         publishedTags: ["3.10.0"],
-      }),
+        digests: registryDigests("3.9.1"),
+      }).push,
     ).not.toContain("latest");
   });
 
@@ -74,7 +187,8 @@ describe("planRelease", () => {
           "v9.9.9",
           "latest-SNAPSHOT",
         ],
-      }),
+        digests: registryDigests("0.0.1", { latest: digestB }),
+      }).push,
     ).toContain("latest");
   });
 
@@ -84,7 +198,8 @@ describe("planRelease", () => {
         ref: "refs/tags/v3.4.0",
         version: "3.4.0",
         publishedTags: ["3.4"],
-      }),
+        digests: registryDigests("3.4.0"),
+      }).push,
     ).toContain("latest");
   });
 
@@ -94,7 +209,8 @@ describe("planRelease", () => {
         ref: "refs/tags/v3.4.0",
         version: "3.4.0",
         publishedTags: ["3.4.0.1"],
-      }),
+        digests: registryDigests("3.4.0"),
+      }).push,
     ).not.toContain("latest");
   });
 
@@ -104,6 +220,7 @@ describe("planRelease", () => {
         ref: "refs/heads/main",
         version: "3.4.0",
         publishedTags,
+        digests: registryDigests("3.4.0"),
       }),
     ).toThrow(
       new Error(
@@ -118,6 +235,7 @@ describe("planRelease", () => {
         ref: "refs/tags/v3.4.1",
         version: "3.4.0",
         publishedTags,
+        digests: registryDigests("3.4.0"),
       }),
     ).toThrow(
       new Error(
@@ -126,36 +244,151 @@ describe("planRelease", () => {
     );
   });
 
-  it("fails when the version is already published", () => {
+  it("fails when the version's published tags point to different images", () => {
     expect(() =>
       planRelease({
-        ref: "refs/tags/v3.3.2",
-        version: "3.3.2",
-        publishedTags: ["latest", "3.3.2"],
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "sagemaker-3.4.0", "3.4.0"],
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          "3.4.0": digestB,
+        }),
       }),
-    ).toThrow(new Error("3.3.2 is already published."));
+    ).toThrow(
+      new Error(
+        `These tags point to more than one image: sagemaker-3.4.0 ${digestA}, 3.4.0 ${digestB}.`,
+      ),
+    );
   });
 
-  it("fails when only the sagemaker tag of the version is published", () => {
+  it("fails when an older version is already fully published", () => {
     expect(() =>
       planRelease({
-        ref: "refs/tags/v3.5.0",
-        version: "3.5.0",
-        publishedTags: ["sagemaker-3.5.0"],
+        ref: "refs/tags/v3.3.3",
+        version: "3.3.3",
+        publishedTags: [...publishedTags, "3.4.0", "3.3.3", "sagemaker-3.3.3"],
+        digests: registryDigests("3.3.3", {
+          "sagemaker-3.3.3": digestA,
+          "3.3.3": digestA,
+          latest: digestB,
+          "sagemaker-latest": digestB,
+        }),
       }),
-    ).toThrow(new Error("sagemaker-3.5.0 is already published."));
+    ).toThrow(
+      new Error(
+        `sagemaker-3.3.3 and 3.3.3 already point to ${digestA}, and there is nothing left to push.`,
+      ),
+    );
+  });
+
+  it("fails when the newest version is already fully published", () => {
+    expect(() =>
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "3.4.0", "sagemaker-3.4.0"],
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          "3.4.0": digestA,
+          latest: digestA,
+          "sagemaker-latest": digestA,
+        }),
+      }),
+    ).toThrow(
+      new Error(
+        `sagemaker-3.4.0 and 3.4.0 already point to ${digestA}, and there is nothing left to push.`,
+      ),
+    );
+  });
+
+  it("fails when the registry digests leave out one of the release's tags", () => {
+    const digests = registryDigests("3.4.0");
+    digests.delete("latest");
+    expect(() =>
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags,
+        digests,
+      }),
+    ).toThrow(new Error("The registry digests leave out latest."));
+  });
+
+  it("fails when the tag list names a version tag the registry has no image for", () => {
+    expect(() =>
+      planRelease({
+        ref: "refs/tags/v3.4.0",
+        version: "3.4.0",
+        publishedTags: [...publishedTags, "sagemaker-3.4.0"],
+        digests: registryDigests("3.4.0"),
+      }),
+    ).toThrow(
+      new Error(
+        "The registry lists sagemaker-3.4.0 but returned no image for it. Run again once the registry agrees.",
+      ),
+    );
+  });
+
+  it("checks the tag before the published digests", () => {
+    expect(() =>
+      planRelease({
+        ref: "refs/heads/main",
+        version: "3.4.0",
+        publishedTags,
+        digests: registryDigests("3.4.0", {
+          "sagemaker-3.4.0": digestA,
+          "3.4.0": digestB,
+        }),
+      }),
+    ).toThrow(
+      new Error(
+        "Release runs must start from the tag v3.4.0, but this run is on refs/heads/main.",
+      ),
+    );
   });
 
   it.each(["3.4.0-beta.1", "3.4", "v3.4.0", "03.4.0", "3.4.0.1", ""])(
     "fails when the version %j is not a plain X.Y.Z",
     version => {
       expect(() =>
-        planRelease({ ref: `refs/tags/v${version}`, version, publishedTags }),
+        planRelease({
+          ref: `refs/tags/v${version}`,
+          version,
+          publishedTags,
+          digests: registryDigests(version),
+        }),
       ).toThrow(
         new Error(`The package.json version "${version}" is not X.Y.Z.`),
       );
     },
   );
+});
+
+describe("planOutputs", () => {
+  it("passes a resume's tags and published image to the workflow", () => {
+    expect(
+      planOutputs({
+        push: ["3.4.0", "latest"],
+        verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+        publishedDigest: digestA,
+      }),
+    ).toStrictEqual({
+      tags: "3.4.0 latest",
+      verify_tags: "sagemaker-3.4.0 3.4.0 latest sagemaker-latest",
+      published_digest: digestA,
+    });
+  });
+
+  it("leaves the published image empty for a fresh build", () => {
+    expect(
+      planOutputs({
+        push: ["sagemaker-3.4.0", "3.4.0"],
+        verify: ["sagemaker-3.4.0", "3.4.0"],
+        publishedDigest: null,
+      }).published_digest,
+    ).toBe("");
+  });
 });
 
 describe("newestTag", () => {
@@ -204,7 +437,7 @@ describe("checkOneDigest", () => {
       ),
     ).toThrow(
       new Error(
-        "The pushed tags point to more than one image: 3.4.0 sha256:aaa, latest sha256:bbb.",
+        "These tags point to more than one image: 3.4.0 sha256:aaa, latest sha256:bbb.",
       ),
     );
   });
@@ -266,6 +499,74 @@ describe("registry reads", () => {
     "https://public.ecr.aws/token/": () => Response.json({ token: "anon" }),
   };
 
+  it("plans a resume from the registry's tags and digests", async () => {
+    const manifest = (digest: string) => () =>
+      new Response(null, { headers: { "Docker-Content-Digest": digest } });
+    stubRegistry({
+      ...tokenRoute,
+      "https://public.ecr.aws/v2/neptune/graph-explorer/tags/list?n=1000": () =>
+        Response.json({
+          tags: [
+            "3.3.2",
+            "latest",
+            "sagemaker-latest",
+            "sagemaker-3.4.0",
+            "3.4.0",
+          ],
+        }),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/sagemaker-3.4.0":
+        manifest(digestA),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/3.4.0":
+        manifest(digestA),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/latest":
+        manifest(digestA),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/sagemaker-latest":
+        manifest(digestB),
+    });
+
+    await expect(
+      planFromRegistry({ image, ref: "refs/tags/v3.4.0", version: "3.4.0" }),
+    ).resolves.toStrictEqual({
+      push: ["sagemaker-latest"],
+      verify: ["sagemaker-3.4.0", "3.4.0", "latest", "sagemaker-latest"],
+      publishedDigest: digestA,
+    });
+  });
+
+  it("plans an older version's resume from the registry's tags", async () => {
+    stubRegistry({
+      ...tokenRoute,
+      "https://public.ecr.aws/v2/neptune/graph-explorer/tags/list?n=1000": () =>
+        Response.json({
+          tags: [
+            "3.5.0",
+            "sagemaker-3.5.0",
+            "latest",
+            "sagemaker-latest",
+            "sagemaker-3.4.0",
+          ],
+        }),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/sagemaker-3.4.0":
+        () =>
+          new Response(null, { headers: { "Docker-Content-Digest": digestA } }),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/3.4.0": () =>
+        new Response(null, { status: 404 }),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/latest": () =>
+        new Response(null, { headers: { "Docker-Content-Digest": digestB } }),
+      "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/sagemaker-latest":
+        () =>
+          new Response(null, { headers: { "Docker-Content-Digest": digestB } }),
+    });
+
+    await expect(
+      planFromRegistry({ image, ref: "refs/tags/v3.4.0", version: "3.4.0" }),
+    ).resolves.toStrictEqual({
+      push: ["3.4.0"],
+      verify: ["sagemaker-3.4.0", "3.4.0"],
+      publishedDigest: digestA,
+    });
+  });
+
   it("reads every tag, following the next page", async () => {
     stubRegistry({
       ...tokenRoute,
@@ -320,7 +621,7 @@ describe("registry reads", () => {
       ...tokenRoute,
       "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/3.3.2": () =>
         new Response(null, {
-          headers: { "Docker-Content-Digest": "sha256:aaa" },
+          headers: { "Docker-Content-Digest": digestA },
         }),
       "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/3.3.3": () =>
         new Response(null, { status: 404 }),
@@ -330,7 +631,7 @@ describe("registry reads", () => {
       fetchDigests(image, ["3.3.2", "3.3.3"]),
     ).resolves.toStrictEqual(
       new Map([
-        ["3.3.2", "sha256:aaa"],
+        ["3.3.2", digestA],
         ["3.3.3", null],
       ]),
     );
@@ -342,6 +643,31 @@ describe("registry reads", () => {
       }),
     );
   });
+
+  it.each([
+    "sha256:aaa",
+    `sha256:${"a".repeat(64)}x`,
+    `sha256:${"A".repeat(64)}`,
+    `sha512:${"a".repeat(64)}`,
+  ])(
+    "fails on the digest %j, which is not sha256 and 64 hex digits",
+    async digest => {
+      stubRegistry({
+        ...tokenRoute,
+        "https://public.ecr.aws/v2/neptune/graph-explorer/manifests/latest":
+          () =>
+            new Response(null, {
+              headers: { "Docker-Content-Digest": digest },
+            }),
+      });
+
+      await expect(fetchDigests(image, ["latest"])).rejects.toThrow(
+        new Error(
+          `HEAD https://public.ecr.aws/v2/neptune/graph-explorer/manifests/latest returned the digest "${digest}", which is not sha256 and 64 hex digits.`,
+        ),
+      );
+    },
+  );
 
   it("fails when the registry refuses a digest read", async () => {
     stubRegistry({
