@@ -27,3 +27,6 @@ plans/
 # Local dev default-connection fixture, generated per-environment at runtime
 **/defaultConnection.json
 .vitest/
+
+# A config.json at the repository root, which runs from source read
+/config.json

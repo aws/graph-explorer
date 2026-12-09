@@ -39,7 +39,7 @@ function createTestApp(
 ) {
   const app = createApp({
     configPath,
-    defaultConnectionJson: undefined,
+    defaultConnection: { kind: "not-configured" },
     staticFilesVirtualPath: "/explorer",
     staticFilesPath: ".",
     version: testVersion,
@@ -292,7 +292,7 @@ describe("createApp", () => {
     it("serves the in-memory Default Connection as JSON", async () => {
       const app = createApp({
         configPath: ".",
-        defaultConnectionJson,
+        defaultConnection: { kind: "connection", json: defaultConnectionJson },
         staticFilesVirtualPath: "/explorer",
         staticFilesPath: ".",
       });
@@ -314,7 +314,10 @@ describe("createApp", () => {
         );
         const app = createApp({
           configPath: tmpDir,
-          defaultConnectionJson,
+          defaultConnection: {
+            kind: "connection",
+            json: defaultConnectionJson,
+          },
           staticFilesVirtualPath: "/explorer",
           staticFilesPath: ".",
         });
@@ -323,6 +326,29 @@ describe("createApp", () => {
         const response = await request(app).get("/defaultConnection");
 
         expect(response.text).toBe(defaultConnectionJson);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it("returns 404 without a connection, even with defaultConnection.json", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        fs.writeFileSync(
+          path.join(tmpDir, "defaultConnection.json"),
+          JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+        );
+        const app = createApp({
+          configPath: tmpDir,
+          defaultConnection: { kind: "no-connection" },
+          staticFilesVirtualPath: "/explorer",
+          staticFilesPath: ".",
+        });
+        app.locals.logger = createLogger(createTestEnvironment());
+
+        const response = await request(app).get("/defaultConnection");
+
+        expect(response.status).toBe(404);
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }
@@ -442,7 +468,7 @@ describe("createApp", () => {
     function createStaticTestApp(staticFilesVirtualPath = "/explorer") {
       const app = createApp({
         configPath: ".",
-        defaultConnectionJson: undefined,
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath,
         staticFilesPath: tmpDir,
         version: testVersion,
@@ -1621,7 +1647,7 @@ describe("createApp", () => {
 
       const app = createApp({
         configPath: ".",
-        defaultConnectionJson: undefined,
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath: "/explorer",
         staticFilesPath: ".",
       });
