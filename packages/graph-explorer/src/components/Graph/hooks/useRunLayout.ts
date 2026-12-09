@@ -24,7 +24,8 @@ interface UseUpdateLayout {
  * Performs a layout on the graph when new nodes or edges are added or removed.
  *
  * Existing nodes are locked when the layout is run, and unlocked when the layout is complete. With `expandBehavior`, an
- * expand also rings the nodes it adds and links, and moves the camera only as far as it needs to show them.
+ * expand also rings the nodes it adds and links, and moves the camera only as far as it needs to show them and the
+ * expanded node.
  */
 function useUpdateLayout({
   cy,
@@ -117,12 +118,17 @@ function useUpdateLayout({
         finalPositions.set(node.id(), position);
       },
     });
-    // An expand moves the camera only as far as it needs, and only when it added a node the canvas has not shown.
+    // An expand moves the camera only as far as it needs to show what it added and linked, and only when it added a
+    // node the canvas has not shown.
     revealWithLayout(
       cy,
       run,
-      freshIds.length
-        ? [...freshIds, ...(change?.anchorId ? [change.anchorId] : [])]
+      freshIds.length && change
+        ? [
+            ...freshIds,
+            ...change.linkedIds,
+            ...(change.anchorId ? [change.anchorId] : []),
+          ]
         : [],
       finalPositions,
     );

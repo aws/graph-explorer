@@ -188,6 +188,33 @@ describe("useUpdateLayout", () => {
     expect(cy.zoom()).toBeLessThanOrEqual(1);
   });
 
+  test("brings an old node an expand links on screen", () => {
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    cy.getElementById("b").position({ x: 1500, y: 0 });
+    const { update } = renderLayout(cy, expandBehavior(), {
+      initialLayout: "DAGRE_TB",
+      additionalLayoutsConfig: {
+        DAGRE_TB: {
+          name: "preset",
+          positions: {
+            a: { x: 0, y: 0 },
+            b: { x: 1500, y: 0 },
+            f1: { x: 0, y: 100 },
+            f2: { x: 100, y: 100 },
+          },
+        },
+      },
+    });
+    cy.viewport({ zoom: 1, pan: { x: 400, y: 300 } });
+
+    expandA(cy);
+    update();
+
+    const b = cy.getElementById("b").renderedPosition();
+    expect(b.x).toBeLessThanOrEqual(800 - REVEAL_PADDING);
+    expect(b.x).toBeGreaterThanOrEqual(REVEAL_PADDING);
+  });
+
   test("moves the camera as an expand's layout starts, to where its nodes will land", async () => {
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
