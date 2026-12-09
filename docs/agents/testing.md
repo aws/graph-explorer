@@ -112,7 +112,7 @@ The table lives in `packages/graph-explorer-proxy-server/src/testing/deployment-
 
 - `started`: a server that started, with every defined field of the parsed environment, the listener's protocol and port, what `GET /defaultConnection` returned, the warnings it logged, and the line it logged when it skipped certificate generation.
 - `refused`: the entrypoint exits with 1 before it starts the server, and prints exactly this text to stderr.
-- `serverFailed`: the entrypoint starts the server, which stops on this logged parse failure or server configuration error.
+- `serverFailed`: the entrypoint starts the server, which stops on this logged parse failure, server configuration error, or startup error such as a `config.json` it can't use.
 
 A row with a second start expects a pair.
 
@@ -121,7 +121,7 @@ A row with a second start expects a pair.
 - A row without a `.env` models an empty mounted configuration folder. The image's default configuration folder ships `packages/graph-explorer/.env`, which sets a feedback URL, so a row that models the default folder has to say so with `existingEnvFile`.
 - A row's inputs never change once it is added. Its `expected` changes only in the change that changes that behavior, which rewrites the comment to name what changed. So the table's diff shows exactly what a change moved.
 
-`config-pipeline.test.ts` runs every row through the real `docker-entrypoint.sh`, `process-environment.sh`, and `setup-certificates.ts`, with a fake `openssl` that records its calls and writes placeholder files, and copies a certificate generated once with real openssl for `localhost` into `cert-info` for a row's `existingCertificates`, then through dotenv precedence, the Zod schema, `resolveServerConfig`, and `createApp`. A read-only row that refuses to write leaves the folder as mounted, so its `.env` is the one it mounted.
+`config-pipeline.test.ts` runs every row through the real `docker-entrypoint.sh`, `process-environment.sh`, and `setup-certificates.ts`, with a fake `openssl` that records its calls and writes placeholder files, and copies a certificate generated once with real openssl for `localhost` into `cert-info` for a row's `existingCertificates`, then through the server's own `config.json` read and Default Connection merge (`loadDefaultConnection`), dotenv precedence, the Zod schema, `resolveServerConfig`, and `createApp`, which serves the merged connection. A read-only row that refuses to write leaves the folder as mounted, so its `.env` is the one it mounted.
 
 ## Backward compatibility for persisted data
 
