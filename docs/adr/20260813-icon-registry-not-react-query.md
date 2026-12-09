@@ -45,7 +45,7 @@ Lucide markup is trusted bundled geometry with no ids, defs, or script, so inlin
 
 Untrusted SVG is deliberately **not** inlined on these surfaces. `<image href="data:…">` renders it as a script-disabled image document (W3C SVG Integration §3.4/§3.6 — an image context disables both script execution and external references not embedded in the `data:` uri itself). Inlining would trade that browser-enforced boundary for DOMPurify alone, and add id collisions with the `useId()`-generated `clipPath` ids and unsanitized `<style>` blocks. DOMPurify stays; the sandbox stays with it. The cost is that hardcoded fills in custom SVG still do not follow the vertex color (#2105, pre-existing).
 
-No surface inlines user SVG. `components/VertexIcon.tsx` used to, through `react-inlinesvg`, which kept `<style>` rules and external references in the live page and decoded `data:` urls without reading them as UTF-8. It now resolves through the registry and draws an `<img>`, so an SVG keeps its own styles and filters but only inside the icon.
+No surface inlines user SVG. `components/VertexIcon.tsx` resolves it through the registry and draws an `<img>`, so an SVG keeps its own styles and filters, and they apply only inside the icon.
 
 Baking the color in means a recolor builds a new url per icon, and a list can show thousands. `toIconImageUrl` and `toCanvasBackgroundImage` therefore cache by resolved icon, then color: an entry leaves with its icon, and at most 256 colors are kept per icon so a color picker drag cannot grow the cache without limit. The bound sits above any realistic number of types sharing one icon, because a render pass cycles through every one of those colors and a smaller LRU would miss on every lookup.
 
