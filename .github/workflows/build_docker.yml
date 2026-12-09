@@ -13,7 +13,8 @@ name: Build Docker image and publish to ECR
 # earlier run published, retagging that image. It fails when the
 # version's published tags point to different images, or when every tag
 # already points to that image. Release runs wait for each other, so each
-# one checks after the one before it has pushed.
+# one checks after the one before it has pushed. To finish a release by
+# hand, see "Publishing a release image" in docs/development.md.
 
 on:
   workflow_dispatch:
