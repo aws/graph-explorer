@@ -65,6 +65,7 @@ The cases below are Important.
 - `Changelog.md`. It's updated at release time.
 - Memoization or re-render advice. The React Compiler handles this unless it bails out on that component.
 - Security behavior the [Security model](#security-model) section assigns to the deployer.
+- A breaking change or missing upgrade note when the query and summary routes (`/sparql`, `/gremlin`, `/openCypher`, `/summary`, `/pg/statistics/summary`, `/rdf/statistics/summary`) change what they accept, such as rejecting a request shape the UI never sends. Graph Explorer's own UI is their only supported client. The paths, methods, headers, and response passthrough in `packages/docs/src/content/docs/references/security.mdx#reference-for-access-control-layers` stay a contract.
 - Missing ADRs, missing glossary entries, or missing tests for components that only render UI.
 - `THIRD_PARTY_LICENSES.txt`.
 - In `pnpm-lock.yaml`, report only churn that's unrelated to the PR.
