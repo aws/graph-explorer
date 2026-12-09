@@ -1,4 +1,3 @@
-import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -32,7 +31,6 @@ describe("resolveServerConfig", () => {
 
   describe("port", () => {
     function resolvePort(overrides: Partial<EnvironmentValues>) {
-      vi.spyOn(fs, "existsSync").mockReturnValue(true);
       const { port, startupWarnings } = resolveServerConfig(
         createTestEnvironment(overrides),
       );
@@ -192,7 +190,6 @@ describe("resolveServerConfig", () => {
    */
   describe("backward compatibility: deprecated PROXY_SERVER_HTTP_PORT / PROXY_SERVER_HTTPS_PORT", () => {
     function startWith(env: Record<string, string>) {
-      vi.spyOn(fs, "existsSync").mockReturnValue(true);
       const { port, startupWarnings, baseUrl } = resolveServerConfig(
         parseEnvironmentValues({ HOST: "my-host", ...env }),
       );
@@ -314,125 +311,12 @@ describe("resolveServerConfig", () => {
     expect(config.useHttps).toBe(false);
   });
 
-  it("throws when HTTPS is enabled but cert files do not exist", () => {
-    vi.spyOn(fs, "existsSync").mockReturnValue(false);
-
-    expect(() =>
-      resolveServerConfig(
-        createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-      ),
-    ).toThrow(
-      expect.objectContaining({
-        name: "ServerConfigError",
-        message: expect.stringContaining(expectedKeyPath),
-      }),
-    );
-  });
-
-  it("throws when HTTPS is enabled but only the key file exists", () => {
-    vi.spyOn(fs, "existsSync").mockImplementation(p => p === expectedKeyPath);
-
-    expect(() =>
-      resolveServerConfig(
-        createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-      ),
-    ).toThrow(
-      expect.objectContaining({
-        name: "ServerConfigError",
-        message: expect.stringContaining(expectedCertPath),
-      }),
-    );
-  });
-
-  it("throws when HTTPS is enabled but only the cert file exists", () => {
-    vi.spyOn(fs, "existsSync").mockImplementation(p => p === expectedCertPath);
-
-    expect(() =>
-      resolveServerConfig(
-        createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-      ),
-    ).toThrow(
-      expect.objectContaining({
-        name: "ServerConfigError",
-        message: expect.stringContaining(expectedKeyPath),
-      }),
-    );
-  });
-
-  it("sets useHttps to true when HTTPS is enabled and both cert files exist", () => {
-    vi.spyOn(fs, "existsSync").mockReturnValue(true);
-
+  it("sets useHttps to true when PROXY_SERVER_HTTPS_CONNECTION is true", () => {
     const config = resolveServerConfig(
       createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
     );
 
     expect(config.useHttps).toBe(true);
-  });
-
-  describe("ServerConfigError message content", () => {
-    it("both files missing: message contains both paths", () => {
-      vi.spyOn(fs, "existsSync").mockReturnValue(false);
-
-      let message = "";
-      try {
-        resolveServerConfig(
-          createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-        );
-      } catch (e) {
-        message = (e as Error).message;
-      }
-
-      expect(message).toContain("server.key");
-      expect(message).toContain("server.crt");
-    });
-
-    it("only key missing: message contains key path but not cert path", () => {
-      vi.spyOn(fs, "existsSync").mockImplementation(
-        p => p === expectedCertPath,
-      );
-
-      let message = "";
-      try {
-        resolveServerConfig(
-          createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-        );
-      } catch (e) {
-        message = (e as Error).message;
-      }
-
-      expect(message).toContain("server.key");
-      expect(message).not.toContain("server.crt");
-    });
-
-    it("only cert missing: message contains cert path but not key path", () => {
-      vi.spyOn(fs, "existsSync").mockImplementation(p => p === expectedKeyPath);
-
-      let message = "";
-      try {
-        resolveServerConfig(
-          createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-        );
-      } catch (e) {
-        message = (e as Error).message;
-      }
-
-      expect(message).toContain("server.crt");
-      expect(message).not.toContain("server.key");
-    });
-
-    it("message includes the env var name", () => {
-      vi.spyOn(fs, "existsSync").mockReturnValue(false);
-
-      expect(() =>
-        resolveServerConfig(
-          createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
-        ),
-      ).toThrow(
-        expect.objectContaining({
-          message: expect.stringContaining("PROXY_SERVER_HTTPS_CONNECTION"),
-        }),
-      );
-    });
   });
 
   it("sets allowedHost to HOST over HTTP on a loopback listen address", () => {

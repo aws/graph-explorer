@@ -3,6 +3,7 @@ import path from "path";
 
 import packageJson from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
+import { CertificateError } from "./certificates.ts";
 import {
   type DefaultConnection,
   defaultConnectionWarnings,
@@ -11,14 +12,11 @@ import {
 import { parseEnvironmentValues } from "./env.ts";
 import { handleError } from "./error-handler.ts";
 import { createLogger } from "./logging.ts";
-import { clientRoot, isDirectory } from "./paths.ts";
-import {
-  logStartupWarnings,
-  resolveServerConfig,
-  ServerConfigError,
-} from "./server-config.ts";
+import { certificateDir, clientRoot, isDirectory } from "./paths.ts";
+import { logStartupWarnings, resolveServerConfig } from "./server-config.ts";
 import { attachGracefulShutdown, startListening } from "./server-lifecycle.ts";
 import { createServer } from "./server.ts";
+import { setUpCertificates } from "./startup-certificates.ts";
 import { StartupError } from "./startup-error.ts";
 import { readStartupSources } from "./startup-settings.ts";
 
@@ -63,16 +61,22 @@ export function startServer({ configJsonPath }: { configJsonPath: string }) {
   const logger = createLogger(env);
   logger.info("Parsed environment values: %o", env);
 
-  let serverConfig;
   try {
-    serverConfig = resolveServerConfig(env);
+    setUpCertificates({
+      env,
+      // The copy taken before dotenv ran, so only the environment names the certificate, never .env or .env.local.
+      host: processEnvironment.HOST,
+      certDir: certificateDir,
+      logger,
+    });
   } catch (error) {
-    if (error instanceof ServerConfigError) {
+    if (error instanceof CertificateError) {
       logger.fatal(error.message);
       process.exit(1);
     }
     throw error;
   }
+  const serverConfig = resolveServerConfig(env);
 
   logStartupWarnings(
     [

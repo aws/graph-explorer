@@ -5,10 +5,45 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { certificateDir } from "./paths.ts";
+
 const serverPath = path.resolve(
   import.meta.dirname,
   "testing/start-test-server.ts",
 );
+
+/** Runs the server with only `env`, PATH, and the CloudWatch log style set, reading `config.json` from `configJsonPath`, stopping it once its output matches `stopAt`. */
+function runServer(
+  env: Record<string, string>,
+  stopAt: RegExp,
+  configJsonPath: string,
+) {
+  return new Promise<{ code: number | null; output: string }>(
+    (resolve, reject) => {
+      const child = spawn(process.execPath, [serverPath, configJsonPath], {
+        cwd: path.dirname(serverPath),
+        env: { PATH: process.env.PATH, LOG_STYLE: "cloudwatch", ...env },
+      });
+      let output = "";
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`The server didn't stop in time:\n${output}`));
+      }, 15_000);
+      function onData(chunk: Buffer) {
+        output += chunk.toString();
+        if (stopAt.test(output)) {
+          child.kill();
+        }
+      }
+      child.stdout.on("data", onData);
+      child.stderr.on("data", onData);
+      child.once("close", code => {
+        clearTimeout(timer);
+        resolve({ code, output });
+      });
+    },
+  );
+}
 
 function waitForOutput(
   child: ChildProcess,
@@ -242,5 +277,49 @@ describe("node-server.ts", () => {
     expect(stderr).toContain(
       "config.json must be plain JSON, without comments or trailing commas.",
     );
+  }, 20_000);
+
+  it("exits 1 naming HOST when it can't name the certificate, before writing to cert-info", async () => {
+    const before = fs.readdirSync(certificateDir);
+
+    const { code, output } = await runServer(
+      {
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTPS_CONNECTION: "true",
+        PROXY_SERVER_HTTPS_PORT: "0",
+        HOST: "my host",
+      },
+      /Proxy server listening/,
+      configJsonPath,
+    );
+
+    expect(code).toBe(1);
+    expect(output).toContain(
+      'HOST "my host" can\'t name the self-signed certificate. HOST may hold only letters, digits, ".", "-", "_", ":", and "*".',
+    );
+    expect(output).not.toContain("CertificateError");
+    expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
+  }, 20_000);
+
+  it("doesn't name the certificate with a HOST from .env", async () => {
+    fs.writeFileSync(
+      path.join(configDir, ".env"),
+      "HOST=my host\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
+    );
+
+    // The repo's cert-info may or may not hold a certificate, so the start may
+    // stop on missing files or go on to listen. Either way the HOST in .env
+    // never reaches the certificate step.
+    const { output } = await runServer(
+      {
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTPS_PORT: "0",
+      },
+      /No HOST environment variable specified\./,
+      configJsonPath,
+    );
+
+    expect(output).toContain("No HOST environment variable specified.");
+    expect(output).not.toContain("can't name the self-signed certificate");
   }, 20_000);
 });

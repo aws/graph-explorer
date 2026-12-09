@@ -56,71 +56,10 @@ describe("docker-entrypoint.sh", () => {
     expect(exitCode).not.toBe(0);
   });
 
-  it("set -e propagates a certificate step failure", () => {
-    writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
-    fs.writeFileSync(
-      path.join(workDir, "setup-certificates"),
-      "#!/bin/sh\nexit 1\n",
-      { mode: 0o755 },
-    );
-
-    const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
-    expect(exitCode).not.toBe(0);
-    expect(stdout).not.toContain("Starting graph explorer");
-  });
-
-  it("calls the certificate step when HTTPS is true", () => {
-    writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
-
-    const { exitCode } = runEntrypoint(workDir, scriptPath, {
-      HOST: "localhost",
-    });
-
-    expect(exitCode).toBe(0);
-    expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(true);
-  });
-
-  it("skips the certificate step when HTTPS is false", () => {
-    writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=false\n");
-
-    const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
-
-    expect(exitCode).toBe(0);
-    expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-    expect(stdout).toContain("SSL disabled");
-  });
-
-  it("skips the certificate step when PROXY_SERVER_HTTPS_CONNECTION is absent", () => {
-    writeEnv(configDir, "LOG_LEVEL=info\n");
-
-    const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
-
-    expect(exitCode).toBe(0);
-    expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-    expect(stdout).toContain("SSL disabled");
-  });
-
   // process-environment.sh appends on every start, so a restarted container's
-  // .env repeats each key. dotenv reads the last value, and NEPTUNE_NOTEBOOK
-  // does too. PROXY_SERVER_HTTPS_CONNECTION deliberately doesn't: reading its
-  // first match means a restart's repeated "true" fails the exact-match check
-  // below and the certificate step is skipped, so the container reuses the
-  // certificate from its first start instead of regenerating one.
+  // .env repeats each key. dotenv reads the last value, and so does the
+  // entrypoint's NEPTUNE_NOTEBOOK read.
   describe("with keys repeated by a restart", () => {
-    it("does not call the certificate step when PROXY_SERVER_HTTPS_CONNECTION is repeated", () => {
-      writeEnv(
-        configDir,
-        "PROXY_SERVER_HTTPS_CONNECTION=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
-      );
-
-      const { exitCode } = runEntrypoint(workDir, scriptPath, {
-        HOST: "localhost",
-      });
-
-      expect(exitCode).toBe(0);
-      expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-    });
-
     it("reads the last NEPTUNE_NOTEBOOK and passes it to the server", () => {
       writeEnv(
         configDir,
@@ -133,105 +72,11 @@ describe("docker-entrypoint.sh", () => {
         ].join("\n"),
       );
 
-      const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
+      const { exitCode } = runEntrypoint(workDir, scriptPath);
 
       expect(exitCode).toBe(0);
-      expect(stdout).toContain("Neptune Notebook preset enabled");
       expect(readServerEnvironment(workDir).NEPTUNE_NOTEBOOK).toBe("true");
     });
-  });
-
-  describe("under the notebook preset", () => {
-    // The preset serves HTTP only, so certificates would never be used. With
-    // no HOST, the certificate step would also exit before the server could
-    // name the real NEPTUNE_NOTEBOOK/HTTPS conflict.
-    it("skips the certificate step even when HTTPS is requested", () => {
-      writeEnv(
-        configDir,
-        "NEPTUNE_NOTEBOOK=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
-      );
-
-      const { exitCode, stdout } = runEntrypoint(workDir, scriptPath, {
-        HOST: "localhost",
-      });
-
-      expect(exitCode).toBe(0);
-      expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-      expect(stdout).toContain(
-        "Neptune Notebook preset enabled. Skipping self-signed certificate generation.",
-      );
-      expect(stdout).toContain("SERVER_STARTED");
-    });
-
-    it("starts the server when HOST is unset", () => {
-      writeEnv(
-        configDir,
-        "NEPTUNE_NOTEBOOK=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
-      );
-
-      const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
-
-      expect(exitCode).toBe(0);
-      expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-      expect(stdout).toContain("SERVER_STARTED");
-    });
-
-    it.each(["TRUE", "True", "1", "yes", "false", ""])(
-      "still calls the certificate step when NEPTUNE_NOTEBOOK is %j",
-      value => {
-        writeEnv(
-          configDir,
-          `NEPTUNE_NOTEBOOK=${value}\nPROXY_SERVER_HTTPS_CONNECTION=true\n`,
-        );
-
-        const { exitCode } = runEntrypoint(workDir, scriptPath, {
-          HOST: "localhost",
-        });
-
-        expect(exitCode).toBe(0);
-        expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(true);
-      },
-    );
-
-    it("ignores similarly-named NEPTUNE_NOTEBOOK variables", () => {
-      writeEnv(
-        configDir,
-        "GRAPH_EXP_NEPTUNE_NOTEBOOK=true\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
-      );
-
-      runEntrypoint(workDir, scriptPath, { HOST: "localhost" });
-
-      expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(true);
-    });
-  });
-
-  it("grep ignores commented-out lines", () => {
-    writeEnv(configDir, "# PROXY_SERVER_HTTPS_CONNECTION=true\n");
-
-    const { exitCode } = runEntrypoint(workDir, scriptPath);
-
-    expect(exitCode).toBe(0);
-    expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-  });
-
-  it("grep ignores similarly-named variables", () => {
-    writeEnv(configDir, "GRAPH_EXP_PROXY_SERVER_HTTPS_CONNECTION=true\n");
-
-    const { exitCode } = runEntrypoint(workDir, scriptPath);
-
-    expect(exitCode).toBe(0);
-    expect(fs.existsSync(path.join(workDir, "ssl-called"))).toBe(false);
-  });
-
-  it("passes HOST to the certificate step", () => {
-    writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
-
-    runEntrypoint(workDir, scriptPath, { HOST: "my-test-host" });
-
-    const hostValue = fs
-      .readFileSync(path.join(workDir, "host-value"), "utf-8")
-      .trim();
-    expect(hostValue).toBe("my-test-host");
   });
 
   it("uses custom CONFIGURATION_FOLDER_PATH", () => {
@@ -247,6 +92,25 @@ describe("docker-entrypoint.sh", () => {
     });
 
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("SSL disabled");
+    expect(stdout).toContain("SERVER_STARTED");
+  });
+
+  // The server sets up its certificate from the HTTPS value it serves with, so
+  // the entrypoint never reads it.
+  it("starts the server without a certificate step when .env turns HTTPS on", () => {
+    writeEnv(configDir, "PROXY_SERVER_HTTPS_CONNECTION=true\n");
+
+    const { exitCode, stdout } = runEntrypoint(workDir, scriptPath);
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("SERVER_STARTED");
+  });
+
+  it("passes an empty NEPTUNE_NOTEBOOK when .env holds only a similarly-named variable", () => {
+    writeEnv(configDir, "GRAPH_EXP_NEPTUNE_NOTEBOOK=true\n");
+
+    runEntrypoint(workDir, scriptPath);
+
+    expect(readServerEnvironment(workDir).NEPTUNE_NOTEBOOK).toBe("");
   });
 });

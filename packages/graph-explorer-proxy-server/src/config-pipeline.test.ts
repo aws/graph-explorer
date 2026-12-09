@@ -14,7 +14,7 @@ import {
 } from "vite-plus/test";
 
 import { createApp } from "./app.ts";
-import { generateCertificates } from "./certificates.ts";
+import { CertificateError, generateCertificates } from "./certificates.ts";
 import {
   type DefaultConnection,
   defaultConnectionWarnings,
@@ -23,7 +23,8 @@ import {
 import { parseEnvironmentValues } from "./env.ts";
 import { createLogger } from "./logging.ts";
 import { proxyServerRoot } from "./paths.ts";
-import { resolveServerConfig, ServerConfigError } from "./server-config.ts";
+import { resolveServerConfig } from "./server-config.ts";
+import { setUpCertificates } from "./startup-certificates.ts";
 import { StartupError } from "./startup-error.ts";
 import { readStartupSources } from "./startup-settings.ts";
 import {
@@ -46,28 +47,28 @@ import {
   type StartupOutcome,
 } from "./testing/deployment-scenarios.ts";
 
-const expectedKeyPath = path.join(proxyServerRoot, "cert-info/server.key");
-const expectedCertPath = path.join(proxyServerRoot, "cert-info/server.crt");
-
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const certTemplates = ["csr.conf", "cert.conf"];
 
 /**
- * An openssl that records its arguments in `openssl-calls` and writes a
- * placeholder to each output file, so a run shows whether certificates were
- * generated without paying for real keys.
+ * An openssl that records its arguments in `openssl-calls` and copies each
+ * output file from `sourceDir`, which holds a certificate real openssl
+ * generated for localhost, so a run shows whether certificates were generated,
+ * and a later start can reuse them, without paying for real keys.
  */
-const fakeOpenssl = [
-  "#!/bin/sh",
-  'echo "$*" >> "$(dirname "$0")/../openssl-calls"',
-  "while [ $# -gt 0 ]; do",
-  '  case "$1" in',
-  '    -out|-keyout|-CAserial) printf placeholder > "$2"; shift ;;',
-  "  esac",
-  "  shift",
-  "done",
-  "",
-].join("\n");
+function fakeOpenssl(sourceDir: string) {
+  return [
+    "#!/bin/sh",
+    'echo "$*" >> "$(dirname "$0")/../openssl-calls"',
+    "while [ $# -gt 0 ]; do",
+    '  case "$1" in',
+    `    -out|-keyout|-CAserial) cp "${sourceDir}/$(basename "$2")" "$2"; shift ;;`,
+    "  esac",
+    "  shift",
+    "done",
+    "",
+  ].join("\n");
+}
 
 /** Every file in `folder` by name, with its contents. */
 function readFolder(folder: string) {
@@ -119,23 +120,17 @@ async function requestDefaultConnection(
 }
 
 /**
- * Parses `serverEnv` and resolves the server config, as the server does at
- * startup, with the certificate files read from `certDir`.
+ * Parses `serverEnv`, sets up the certificate for `certificateHost`, and
+ * resolves the server config, as the server does at startup, with the
+ * certificate files in `certDir`.
  */
 function serverOutcome(
   serverEnv: Record<string, string | undefined>,
   certDir: string,
+  certificateHost: string | undefined,
 ):
   | { failed: string }
-  | Pick<ServerStart, "environment" | "listener" | "warnings"> {
-  const existsSync = fs.existsSync;
-  const existsSpy = vi
-    .spyOn(fs, "existsSync")
-    .mockImplementation(p =>
-      p === expectedKeyPath || p === expectedCertPath
-        ? existsSync(path.join(certDir, path.basename(String(p))))
-        : existsSync(p),
-    );
+  | Pick<ServerStart, "environment" | "listener" | "warnings" | "httpsNotice"> {
   const errorSpy = vi
     .spyOn(console, "error")
     .mockImplementation(() => undefined);
@@ -146,23 +141,35 @@ function serverOutcome(
 
   try {
     const environment = parseEnvironmentValues(serverEnv);
+    const certificateLog: string[] = [];
+    setUpCertificates({
+      env: environment,
+      host: certificateHost,
+      certDir,
+      logger: {
+        info: (message: string) => certificateLog.push(message),
+        warn: (message: string) => certificateLog.push(message),
+      },
+    });
     const { useHttps, port, startupWarnings } =
       resolveServerConfig(environment);
     return {
       environment: definedFields(environment),
       listener: { protocol: useHttps ? "https" : "http", port },
       warnings: startupWarnings,
+      httpsNotice: certificateLog.find(line =>
+        line.endsWith("Skipping self-signed certificate generation."),
+      ),
     };
   } catch (error) {
     if (error === exitSignal) {
       return { failed: errorSpy.mock.calls.join("\n") };
     }
-    if (error instanceof ServerConfigError) {
-      return { failed: error.message };
+    if (error instanceof CertificateError) {
+      return { failed: error.message.replaceAll(certDir, "./cert-info") };
     }
     throw error;
   } finally {
-    existsSpy.mockRestore();
     errorSpy.mockRestore();
     exitSpy.mockRestore();
   }
@@ -197,18 +204,15 @@ describe("deployment scenarios: shell startup", () => {
       processEnvironment,
     );
     fs.chmodSync(processEnvironment, 0o755);
-    fs.writeFileSync(
-      path.join(workDir, "setup-certificates"),
-      `#!/bin/sh\nexec "${process.execPath}" "${path.join(proxyServerRoot, "src", "setup-certificates.ts")}"\n`,
-      { mode: 0o755 },
-    );
     certDir = path.join(workDir, "cert-info");
     resetCertificateFolder();
     binDir = path.join(workDir, "bin");
     fs.mkdirSync(binDir);
-    fs.writeFileSync(path.join(binDir, "openssl"), fakeOpenssl, {
-      mode: 0o755,
-    });
+    fs.writeFileSync(
+      path.join(binDir, "openssl"),
+      fakeOpenssl(generatedCertDir),
+      { mode: 0o755 },
+    );
   });
 
   afterEach(() => {
@@ -298,16 +302,13 @@ describe("deployment scenarios: shell startup", () => {
       ...(host === false ? {} : { HOST: "localhost" }),
       ...dockerEnv,
     });
-    const left: LeftBehind = {
-      envFile: parseEnvFileAt(path.join(configDir, ".env")),
-      certificatesGenerated: fs.existsSync(path.join(workDir, "openssl-calls")),
-    };
+    const envFile = parseEnvFileAt(path.join(configDir, ".env"));
     const serverStarted = stdout.includes("SERVER_STARTED");
     // A refusal exits with 1 before the server starts, and a server failure
     // follows a start that exited with 0. Any other way to stop is neither,
     // so the row fails instead of recording it.
     if (exitCode === 1 && !serverStarted) {
-      return { refused: stderr, ...left };
+      return { refused: stderr, envFile, certificatesGenerated: false };
     }
     if (exitCode !== 0 || !serverStarted) {
       throw new Error(
@@ -328,21 +329,38 @@ describe("deployment scenarios: shell startup", () => {
       );
     } catch (error) {
       if (error instanceof StartupError) {
-        return { serverFailed: error.message, ...left };
+        return {
+          serverFailed: error.message,
+          envFile,
+          certificatesGenerated: false,
+        };
       }
       throw error;
     }
 
-    // dotenv.config with [.env.local, .env] keeps the first file's value, and
-    // never overrides a variable already in the environment.
-    const server = serverOutcome(
-      {
-        ...left.envFile,
-        ...parseEnvFileAt(path.join(configDir, ".env.local")),
-        ...readServerEnvironment(workDir),
-      },
-      certDir,
-    );
+    const serverEnvironment = readServerEnvironment(workDir);
+    // generateCertificates runs the fake openssl.
+    vi.stubEnv("PATH", `${binDir}:${process.env.PATH}`);
+    let server;
+    try {
+      // dotenv.config with [.env.local, .env] keeps the first file's value, and
+      // never overrides a variable already in the environment.
+      server = serverOutcome(
+        {
+          ...envFile,
+          ...parseEnvFileAt(path.join(configDir, ".env.local")),
+          ...serverEnvironment,
+        },
+        certDir,
+        serverEnvironment.HOST,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const left: LeftBehind = {
+      envFile,
+      certificatesGenerated: fs.existsSync(path.join(workDir, "openssl-calls")),
+    };
     if ("failed" in server) {
       return { serverFailed: server.failed, ...left };
     }
@@ -358,11 +376,6 @@ describe("deployment scenarios: shell startup", () => {
           configDir,
           defaultConnection,
         ),
-        httpsNotice: stdout
-          .split("\n")
-          .find(line =>
-            line.endsWith("Skipping self-signed certificate generation."),
-          ),
       },
     };
   }

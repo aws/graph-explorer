@@ -75,7 +75,7 @@ export function generateCertificates(certDir: string, host: string): void {
     const certConfig = writeConfigFor(host, "cert.conf", certTemplate, workDir);
     const inWorkDir = (name: string) => path.join(workDir, name);
 
-    openssl([
+    openssl(certDir, [
       "req",
       "-x509",
       "-sha256",
@@ -91,8 +91,8 @@ export function generateCertificates(certDir: string, host: string): void {
       "-out",
       inWorkDir("rootCA.crt"),
     ]);
-    openssl(["genrsa", "-out", inWorkDir("server.key"), "2048"]);
-    openssl([
+    openssl(certDir, ["genrsa", "-out", inWorkDir("server.key"), "2048"]);
+    openssl(certDir, [
       "req",
       "-new",
       "-key",
@@ -102,7 +102,7 @@ export function generateCertificates(certDir: string, host: string): void {
       "-config",
       csrConfig,
     ]);
-    openssl([
+    openssl(certDir, [
       "x509",
       "-req",
       "-in",
@@ -237,10 +237,15 @@ function readTemplate(name: string, certDir: string) {
   }
 }
 
-function openssl(args: string[]) {
+function openssl(certDir: string, args: string[]) {
   try {
     execFileSync("openssl", args, { stdio: ["ignore", "inherit", "inherit"] });
   } catch (error) {
+    if (isMissingFileError(error)) {
+      throw new CertificateError(
+        `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put ${certificateFiles.join(" ")} in ${certDir} and leave HOST unset.`,
+      );
+    }
     throw new CertificateError(
       `Generating the self-signed certificate failed: ${messageOf(error)}`,
     );
@@ -428,7 +433,7 @@ function canRead(filePath: string) {
 
 function missingFilesError(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
   );
 }
 
