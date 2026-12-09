@@ -25,7 +25,7 @@ describe("revealViewport", () => {
       y2: 200,
     });
 
-    expect(viewport).toStrictEqual({ zoom: 1, pan: { x: -130, y: 0 } });
+    expect(viewport).toStrictEqual({ zoom: 1, pan: { x: -160, y: 0 } });
     expect(900 + (viewport?.pan.x ?? 0)).toBe(VIEW.width - REVEAL_PADDING);
   });
 
@@ -37,7 +37,7 @@ describe("revealViewport", () => {
 
     const zoom = viewport?.zoom ?? NaN;
     const pan = viewport?.pan ?? { x: NaN, y: NaN };
-    expect(zoom).toBeCloseTo(0.37, 9);
+    expect(zoom).toBeCloseTo(0.34, 9);
     expect((VIEW.width / 2 - pan.x) / zoom).toBeCloseTo(400, 9);
     expect((VIEW.height / 2 - pan.y) / zoom).toBeCloseTo(300, 9);
     expect(box.x1 * zoom + pan.x).toBeGreaterThanOrEqual(REVEAL_PADDING - 1e-9);

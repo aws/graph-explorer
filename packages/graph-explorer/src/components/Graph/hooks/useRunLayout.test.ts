@@ -188,6 +188,69 @@ describe("useUpdateLayout", () => {
     expect(cy.zoom()).toBeLessThanOrEqual(1);
   });
 
+  test("moves the camera as an expand's layout starts, to where its nodes will land", async () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const positions = {
+      a: { x: 0, y: 0 },
+      b: { x: 100, y: 0 },
+      f1: { x: 3000, y: 3000 },
+      f2: { x: 3100, y: 3000 },
+    };
+    const { update } = renderLayout(cy, expandBehavior(), {
+      initialLayout: "DAGRE_TB",
+      useAnimation: true,
+      additionalLayoutsConfig: {
+        DAGRE_TB: {
+          name: "preset",
+          animationDuration: 1000,
+          positions,
+        },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+
+    expandA(cy);
+    update();
+    const atStart = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual(atStart);
+    const inside = ["f1", "f2"].every(id => {
+      const p = cy.getElementById(id).renderedPosition();
+      return (
+        p.x >= REVEAL_PADDING &&
+        p.x <= 800 - REVEAL_PADDING &&
+        p.y >= REVEAL_PADDING &&
+        p.y <= 600 - REVEAL_PADDING
+      );
+    });
+    expect(inside).toBe(true);
+  });
+
+  test("starts an expand's new nodes on the expanded node", () => {
+    const cy = canvas(["a", "b"], [["a", "b"]]);
+    const { update } = renderLayout(cy, expandBehavior(), {
+      useAnimation: true,
+      additionalLayoutsConfig: {
+        CONCENTRIC: { name: "preset", animationDuration: 1000 },
+      },
+    });
+
+    expandA(cy);
+    update();
+
+    const a = cy.getElementById("a").position();
+    expect(cy.getElementById("f1").position()).toStrictEqual(a);
+    expect(cy.getElementById("f2").position()).toStrictEqual(a);
+  });
+
   test("keeps the camera still when what an expand adds is on screen", () => {
     const cy = canvas(["a", "b"], [["a", "b"]]);
     const { update } = renderLayout(cy, expandBehavior());

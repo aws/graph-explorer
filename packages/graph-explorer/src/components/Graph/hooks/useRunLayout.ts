@@ -4,7 +4,7 @@ import type { LayoutName } from "@/core/graphLayout";
 
 import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 
-import { revealAfterLayout } from "../expand/camera";
+import { revealWithLayout } from "../expand/camera";
 import { type GraphChange, readGraphChange } from "../expand/graphChange";
 import { highlight } from "../expand/highlight";
 import { createLayout, type LayoutsConfig } from "../helpers/layout";
@@ -96,18 +96,35 @@ function useUpdateLayout({
       });
     }
 
+    const freshIds = change?.freshIds ?? [];
+    const anchor = change?.anchorId
+      ? cy.getElementById(change.anchorId)
+      : undefined;
+    if (anchor?.nonempty()) {
+      // New nodes grow out of the node they were expanded from.
+      const start = anchor.position();
+      cy.batch(() => {
+        freshIds.forEach(id => cy.getElementById(id).position({ ...start }));
+      });
+    }
+
     // Perform the layout for any new nodes
+    const finalPositions = new Map<string, cytoscape.Position>();
     const run = createLayout(cy, layout, additionalLayoutsConfig, {
       animate: useAnimation,
       fit: !change,
+      onFinalPosition: (node, position) => {
+        finalPositions.set(node.id(), position);
+      },
     });
     // An expand moves the camera only as far as it needs, and only when it added a node the canvas has not shown.
-    revealAfterLayout(
+    revealWithLayout(
       cy,
       run,
-      change?.freshIds.length
-        ? [...change.freshIds, ...(change.anchorId ? [change.anchorId] : [])]
+      freshIds.length
+        ? [...freshIds, ...(change?.anchorId ? [change.anchorId] : [])]
         : [],
+      finalPositions,
     );
     run.run();
     onLayoutUpdated?.(cy, layout);

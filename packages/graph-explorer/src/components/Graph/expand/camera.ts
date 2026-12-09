@@ -13,7 +13,7 @@ export type CanvasView = {
 };
 
 /** Space kept between what the camera reveals and the canvas edge, in screen pixels. */
-export const REVEAL_PADDING = 30;
+export const REVEAL_PADDING = 60;
 export const GLIDE_MS = 450;
 export const GLIDE_EASING = "ease-in-out-cubic";
 
@@ -35,32 +35,31 @@ export function canvasView(cy: CytoscapeType): CanvasView {
 }
 
 /**
- * When `run` stops, moves the camera the least that shows the `ids` nodes, unless a later run started on this canvas
- * first. A run with no `ids` only cancels an earlier run's reveal.
+ * Moves the camera the least that shows the `ids` nodes, gliding with `run` so the nodes and the camera arrive
+ * together, unless a later run started on this canvas first. `finalPositions` is filled by the layout as it starts,
+ * and a node it leaves out stays put; a layout that reports no final positions moves the camera when it stops instead. A run with no `ids` only cancels
+ * an earlier run's reveal.
  */
-export function revealAfterLayout(
+export function revealWithLayout(
   cy: CytoscapeType,
   run: cytoscape.Layouts,
   ids: string[],
+  finalPositions: ReadonlyMap<string, cytoscape.Position>,
 ) {
   latestRuns.set(cy, run);
   if (!ids.length) {
     return;
   }
-  run.one("layoutstop", () => {
-    if (latestRuns.get(cy) !== run || cy.destroyed()) {
+  let revealed = false;
+  const reveal = () => {
+    if (revealed || latestRuns.get(cy) !== run || cy.destroyed()) {
       return;
     }
-    const idSet = new Set(ids);
-    const box = cy
-      .nodes()
-      .filter(node => idSet.has(node.id()))
-      .boundingBox({
-        includeLabels: true,
-        includeOverlays: false,
-        includeUnderlays: false,
-      });
-    const target = revealViewport(canvasView(cy), box);
+    revealed = true;
+    const target = revealViewport(
+      canvasView(cy),
+      finalBox(cy, ids, finalPositions),
+    );
     if (!target) {
       return;
     }
@@ -72,7 +71,42 @@ export function revealAfterLayout(
         { duration: GLIDE_MS, easing: GLIDE_EASING },
       );
     }
+  };
+  run.one("layoutready", () => {
+    if (finalPositions.size) {
+      reveal();
+    }
   });
+  run.one("layoutstop", reveal);
+}
+
+/** The label-inclusive box around the `ids` nodes once each sits at its final position. */
+function finalBox(
+  cy: CytoscapeType,
+  ids: string[],
+  finalPositions: ReadonlyMap<string, cytoscape.Position>,
+): cytoscape.BoundingBox12 {
+  const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+  for (const id of ids) {
+    const node = cy.getElementById(id);
+    if (!node.nonempty()) {
+      continue;
+    }
+    const now = node.position();
+    const final = finalPositions.get(id) ?? now;
+    const dx = final.x - now.x;
+    const dy = final.y - now.y;
+    const b = node.boundingBox({
+      includeLabels: true,
+      includeOverlays: false,
+      includeUnderlays: false,
+    });
+    box.x1 = Math.min(box.x1, b.x1 + dx);
+    box.y1 = Math.min(box.y1, b.y1 + dy);
+    box.x2 = Math.max(box.x2, b.x2 + dx);
+    box.y2 = Math.max(box.y2, b.y2 + dy);
+  }
+  return box;
 }
 
 /**
