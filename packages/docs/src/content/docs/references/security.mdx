@@ -5,7 +5,7 @@ description: Access control responsibilities, HTTPS connections, certificates, a
 
 The browser talks to the same-origin proxy server, and the proxy server is what reaches the graph database. That means the proxy server must have network access to the target database, as described in the [architecture overview](../architecture/#system-overview). The one exception is a direct connection, where the browser sends requests to the database itself.
 
-The Docker image serves HTTPS by default. It generates a self-signed certificate at startup when `HOST` is set, or uses certificates you provide, as described in [HTTPS Connections](#https-connections). [Supported Hosting](#supported-hosting) lists the setups Graph Explorer supports.
+The Docker image serves HTTPS by default. When `HOST` is set, it generates a self-signed certificate at startup or reuses the one it generated before, or it uses certificates you provide, as described in [HTTPS Connections](#https-connections). [Supported Hosting](#supported-hosting) lists the setups Graph Explorer supports.
 
 ## Supported Hosting
 
@@ -94,9 +94,9 @@ How Graph Explorer behaves on the wire, for anyone adding an access control laye
 
 ## HTTPS Connections
 
-Graph Explorer serves over HTTPS by default using a self-signed certificate. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set, the entrypoint script generates a fresh self-signed certificate when a new container starts. When `HOST` is not set, the entrypoint reuses the certificate files already in `cert-info` and stops the container if any are missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
+Graph Explorer serves over HTTPS by default using a self-signed certificate. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set and `cert-info` holds a certificate Graph Explorer generated, the container reuses it if all five certificate files exist, it was generated for `HOST`, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate. A certificate Graph Explorer didn't generate is [your own](#using-your-own-certificates), and the container serves it as it is. A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate, while a new container without the volume generates another. When `HOST` is not set, the container reuses the certificate files already in `cert-info` and stops if any are missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
 
-To generate the certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+When the container sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
 ### Certificate files
 
@@ -113,38 +113,44 @@ The proxy server reads certificates from the following location inside the conta
 └── cert.conf     # Certificate extensions configuration
 ```
 
-If HTTPS is enabled and any of these files are missing, the server will exit with an error listing the missing files.
+If HTTPS is enabled and `HOST` is not set, startup stops with an error listing any of the five certificate files that are missing. With `HOST` set, a missing file from a certificate Graph Explorer generated means the container generates a new certificate, while a missing file from your own stops startup with an error that names the missing files and says your certificate isn't regenerated for `HOST`.
 
-The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. A template without that line is used as it is, and startup logs a warning that `HOST` wasn't added to it.
+With `HOST` set, startup also stops when `cert-info` holds:
+
+- A `server.crt` or `rootCA.crt` that reads but isn't a certificate. The error names the file.
+- `rootCA.key`, `server.key`, or `server.csr`, but neither `server.crt` nor `rootCA.crt`. The error names the files.
+- A `rootCA.crt` and a `server.crt` that both name Graph Explorer's root CA, where that root CA didn't sign `server.crt`. The error names both files.
+- A `server.crt` or `rootCA.crt` it can't read. The error names every certificate file it can't read.
+- A `rootCA.key`, `server.key`, or `server.csr` it can't read, when it would reuse the certificate or serve yours. The error names the files.
+
+To generate a new certificate, remove the five certificate files from `cert-info`.
+
+When the container generates a certificate, it writes to `cert-info`, so the folder must be writable. On a read-only root filesystem, mount a writable volume on `cert-info`, or mount your own certificate files there. Otherwise startup stops with an error that names the folder. A certificate file it can't write, such as one mounted read-only on its own or one without write permission, stops startup with an error that names the file.
+
+The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. `cert.conf` sets the server certificate's names, so it must keep that line for Graph Explorer to generate a certificate. When a certificate must be generated and `cert.conf` has no `DNS.1 = ` line, startup stops with an error that names the file. A `csr.conf` without that line is used as it is.
 
 ### Keeping the certificate across container replacements
 
-When `HOST` is set, every new container generates its own self-signed certificate. Replacing the container, for example on an image upgrade, invalidates the certificate you trusted by hand. Restarting the same container keeps its certificate.
+A new container's `cert-info` starts with only the openssl templates, so with `HOST` set it generates its own self-signed certificate. Replacing the container, for example on an image upgrade, then invalidates the certificate you trusted by hand. Restarting the same container keeps its certificate.
 
-To keep one certificate across replacements, mount `cert-info` as a named volume and set `HOST` only on the first run:
+To keep one certificate across replacements, mount `cert-info` as a named volume. With `HOST` set, a new container reuses the volume's certificate while it is the one Graph Explorer generated for `HOST` and neither `server.crt` nor `rootCA.crt` has expired, so every container can run the same command:
 
 ```bash
-# First run generates the certificate into the volume
 docker run -p 443:443 \
   --env HOST=localhost \
   -v graph-explorer-certs:/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
   public.ecr.aws/neptune/graph-explorer
-
-# Later containers reuse it because HOST is unset
-docker run -p 443:443 \
-  -v graph-explorer-certs:/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
-  public.ecr.aws/neptune/graph-explorer
 ```
 
-The certificate is valid for the `HOST` value. It and the root CA certificate that signs it expire 365 days after the first run. Delete the volume to generate a new one.
+The first run generates the certificate into the volume, and later containers reuse it. It and the root CA certificate that signs it expire 365 days after the first run. A new container generates a new certificate when you change `HOST`, when `server.crt` or `rootCA.crt` has expired, or when any of the five certificate files is missing. When `server.crt` and `rootCA.crt` are both gone but another certificate file is left, startup stops until you remove those files. Delete the volume to generate a new one. Leaving `HOST` unset also reuses the volume's files, whatever they name.
 
 ### Using your own certificates
 
 To use your own certificates instead of the self-signed ones, mount your certificate files into the `cert-info` directory. All five certificate files must be present (`rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, `server.crt`).
 
-> [!IMPORTANT]
+> [!NOTE]
 >
-> Do not set the `HOST` environment variable, otherwise the entrypoint will overwrite your files with a new self-signed certificate.
+> `HOST` isn't used for certificates Graph Explorer didn't generate. With `HOST` set, the container serves your files as they are and logs a warning that `HOST` isn't used for them. A certificate is your own when `rootCA.crt` has a subject other than `CN=Graph Explorer, C=US, L=Seattle`, or `server.crt` names another issuer. When both name that root, Graph Explorer counts the certificate as one it generated if the root signed `server.crt`, and otherwise startup stops, as [Certificate files](#certificate-files) describes.
 
 ```bash
 docker run -p 443:443 \
