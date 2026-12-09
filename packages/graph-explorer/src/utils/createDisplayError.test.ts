@@ -242,7 +242,7 @@ describe("createDisplayError", () => {
   });
 
   describe("Malformed query from the database", () => {
-    it("Should show a Gremlin Server parse failure returned as HTTP 500", () => {
+    it("Should add the Groovy hint to a Gremlin Server parse failure returned as HTTP 500", () => {
       const error = new NetworkError("Network error", 500, {
         message:
           "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 0, error message : mismatched input 'x' expecting {EmptyStringLiteral, 'g'}",
@@ -259,7 +259,7 @@ describe("createDisplayError", () => {
       expect(createDisplayError(error)).toStrictEqual({
         title: "Malformed Query",
         message:
-          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 0, error message : mismatched input 'x' expecting {EmptyStringLiteral, 'g'}",
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 0, error message : mismatched input 'x' expecting {EmptyStringLiteral, 'g'}. If this query uses Groovy, such as variables or closures, rewrite it as a single Gremlin traversal, since Graph Explorer 3.4 and later run traversals only.",
       });
     });
 
@@ -279,7 +279,7 @@ describe("createDisplayError", () => {
       });
     });
 
-    it("Should show where a typo in a plain Gremlin traversal failed", () => {
+    it("Should show where a typo in a plain Gremlin traversal failed, with the Groovy hint", () => {
       const error = new NetworkError("Network error", 500, {
         message:
           "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 13, error message : no viable alternative at input 'g.V().limit(1'",
@@ -288,7 +288,45 @@ describe("createDisplayError", () => {
       expect(createDisplayError(error)).toStrictEqual({
         title: "Malformed Query",
         message:
-          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 13, error message : no viable alternative at input 'g.V().limit(1'",
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 13, error message : no viable alternative at input 'g.V().limit(1'. If this query uses Groovy, such as variables or closures, rewrite it as a single Gremlin traversal, since Graph Explorer 3.4 and later run traversals only.",
+      });
+    });
+
+    it("Should not double the period before the Groovy hint", () => {
+      const error = new NetworkError("Network error", 500, {
+        message:
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 0, error message : missing 'g'.",
+      });
+
+      expect(createDisplayError(error)).toStrictEqual({
+        title: "Malformed Query",
+        message:
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 0, error message : missing 'g'. If this query uses Groovy, such as variables or closures, rewrite it as a single Gremlin traversal, since Graph Explorer 3.4 and later run traversals only.",
+      });
+    });
+
+    it("Should not add the Groovy hint to a Neptune Gremlin parse failure", () => {
+      const error = new NetworkError("Network error", 400, {
+        code: "MalformedQueryException",
+        message:
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 4, error message : token recognition error at: 'x'",
+      });
+
+      expect(createDisplayError(error)).toStrictEqual({
+        title: "Malformed Query",
+        message:
+          "Failed to interpret Gremlin query: Query parsing failed at line 1, character position at 4, error message : token recognition error at: 'x'",
+      });
+    });
+
+    it("Should not add the Groovy hint to a parse failure that does not name Gremlin", () => {
+      const error = new NetworkError("Network error", 400, {
+        message: "Query parsing failed at line 1",
+      });
+
+      expect(createDisplayError(error)).toStrictEqual({
+        title: "Malformed Query",
+        message: "Query parsing failed at line 1",
       });
     });
 

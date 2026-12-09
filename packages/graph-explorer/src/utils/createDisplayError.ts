@@ -36,6 +36,11 @@ const defaultDisplayError: DisplayError = {
   message: "An error occurred. Please try again.",
 };
 
+// Graph Explorer 3.4 sends Gremlin Server queries to gremlin-lang, which
+// rejects Groovy that earlier versions ran.
+const groovyQueryHint =
+  "If this query uses Groovy, such as variables or closures, rewrite it as a single Gremlin traversal, since Graph Explorer 3.4 and later run traversals only.";
+
 /**
  * Errno codes that mean DNS never produced an address: no such host, or a
  * temporary resolver failure. They share one message because both point at the
@@ -70,19 +75,33 @@ function hasCode({ code, causeCode }: ErrorCodes, expected: string): boolean {
 }
 
 /**
- * Whether the database rejected the query as malformed. Gremlin Server reports
- * a parse failure with no code, so its message is the only signal.
+ * Returns the display error for a parse failure reported with no code, adding
+ * the Groovy hint when the message names Gremlin, or `undefined` when the error
+ * is not a parse failure. Gremlin Server reports a parse failure with no code,
+ * so its message is the only signal.
  */
-function isMalformedQuery(
+function uncodedParseFailure(
   error: unknown,
   data: unknown,
-  codes: ErrorCodes,
-): boolean {
-  return (
-    hasCode(codes, "MalformedQueryException") ||
-    (error instanceof NetworkError &&
-      (extractErrorMessage(data)?.includes("Query parsing failed") ?? false))
-  );
+): DisplayError | undefined {
+  if (!(error instanceof NetworkError)) {
+    return undefined;
+  }
+  const message = extractErrorMessage(data);
+  if (!message?.includes("Query parsing failed")) {
+    return undefined;
+  }
+  return {
+    title: "Malformed Query",
+    message: /gremlin/i.test(message)
+      ? `${asSentence(message)} ${groovyQueryHint}`
+      : message,
+  };
+}
+
+/** Ends the text with a period unless it already ends a sentence. */
+function asSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /**
@@ -137,7 +156,7 @@ export function createDisplayError(error: any): DisplayError {
     if (hasCode(codes, "ERR_INVALID_URL")) {
       return invalidUrlDisplayError;
     }
-    if (isMalformedQuery(error, data, codes)) {
+    if (hasCode(codes, "MalformedQueryException")) {
       return {
         title: "Malformed Query",
         // The database's message names the line and position that failed.
@@ -145,6 +164,10 @@ export function createDisplayError(error: any): DisplayError {
           extractErrorMessage(data) ??
           "The executed query was rejected by the database. It is possible the query structure is not supported by your database.",
       };
+    }
+    const parseFailure = uncodedParseFailure(error, data);
+    if (parseFailure != null) {
+      return parseFailure;
     }
   }
 
