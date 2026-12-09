@@ -1,3 +1,4 @@
+import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { describe, expect, test, vi } from "vite-plus/test";
@@ -14,6 +15,21 @@ import {
   repoRoot,
   unreadableFileMessage,
 } from "./paths.ts";
+
+function isGitIgnored(filePath: string): boolean {
+  try {
+    execFileSync("git", ["check-ignore", "--no-index", "--quiet", filePath], {
+      cwd: proxyServerRoot,
+      stdio: "ignore",
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "status" in error && error.status === 1) {
+      return false;
+    }
+    throw error;
+  }
+}
 
 test("clientRoot is points to graph-explorer", () => {
   expect(clientRoot).toMatch("/packages/graph-explorer");
@@ -130,4 +146,28 @@ test("unreadableFileMessage names the file and the code", () => {
   expect(unreadableFileMessage("/x/config.json", "EACCES")).toBe(
     "Graph Explorer can't start, because it can't read /x/config.json (EACCES). Fix the file or remove it.",
   );
+});
+
+describe("cert-info in git", () => {
+  test.each([
+    "rootCA.key",
+    "rootCA.crt",
+    "rootCA.srl",
+    "server.key",
+    "server.csr",
+    "server.crt",
+    ".generating-abc123/server.key",
+    "server.pem",
+    "server.key.bak",
+  ])("git ignores the certificate file %s", file => {
+    expect(isGitIgnored(path.join(proxyServerRoot, "cert-info", file))).toBe(
+      true,
+    );
+  });
+
+  test.each(["cert.conf", "csr.conf"])("git tracks the template %s", file => {
+    expect(isGitIgnored(path.join(proxyServerRoot, "cert-info", file))).toBe(
+      false,
+    );
+  });
 });

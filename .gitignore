@@ -30,3 +30,8 @@ plans/
 
 # A config.json at the repository root, which runs from source read
 /config.json
+
+# Certificate files, generated at startup or copied in. Only the openssl templates are tracked.
+packages/graph-explorer-proxy-server/cert-info/*
+!packages/graph-explorer-proxy-server/cert-info/cert.conf
+!packages/graph-explorer-proxy-server/cert-info/csr.conf
