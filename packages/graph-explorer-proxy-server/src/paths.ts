@@ -27,6 +27,18 @@ export function isUnwritableError(error: unknown) {
   );
 }
 
+const permissionCodes = new Set(["EACCES", "EPERM"]);
+
+/** Returns true if the error says the file system refused access for lack of permission. */
+export function isPermissionError(error: unknown) {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    permissionCodes.has(error.code)
+  );
+}
+
 /** Returns true if the given path exists and is a directory, false if it does not exist, or rethrows on unexpected errors. */
 export function isDirectory(path: string) {
   try {

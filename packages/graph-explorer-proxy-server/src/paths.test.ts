@@ -6,6 +6,7 @@ import {
   clientRoot,
   isDirectory,
   isMissingFileError,
+  isPermissionError,
   isUnwritableError,
   proxyServerRoot,
 } from "./paths.ts";
@@ -82,5 +83,24 @@ describe("isUnwritableError", () => {
     ).toBe(false);
     expect(isUnwritableError(new Error("EACCES"))).toBe(false);
     expect(isUnwritableError("EACCES")).toBe(false);
+  });
+});
+
+describe("isPermissionError", () => {
+  test.for(["EACCES", "EPERM"])(
+    "is true for an access refused with %s",
+    code => {
+      expect(isPermissionError(Object.assign(new Error(code), { code }))).toBe(
+        true,
+      );
+    },
+  );
+
+  test("is false for any other error", () => {
+    expect(
+      isPermissionError(Object.assign(new Error("EROFS"), { code: "EROFS" })),
+    ).toBe(false);
+    expect(isPermissionError(new Error("EACCES"))).toBe(false);
+    expect(isPermissionError("EACCES")).toBe(false);
   });
 });

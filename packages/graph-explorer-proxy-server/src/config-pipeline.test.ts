@@ -1,10 +1,20 @@
 import dotenv from "dotenv";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import request from "supertest";
-import { afterEach, beforeEach, describe, it, vi } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { createApp } from "./app.ts";
+import { generateCertificates } from "./certificates.ts";
 import { parseEnvironmentValues } from "./env.ts";
 import { createLogger } from "./logging.ts";
 import { proxyServerRoot } from "./paths.ts";
@@ -15,6 +25,10 @@ import {
   readServerEnvironment,
   runEntrypoint,
 } from "./testing.ts";
+import {
+  certificateFiles,
+  seedTemplates,
+} from "./testing/certificate-files.ts";
 import {
   type DefaultConnectionResponse,
   type Deployment,
@@ -30,13 +44,6 @@ const expectedCertPath = path.join(proxyServerRoot, "cert-info/server.crt");
 
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const certTemplates = ["csr.conf", "cert.conf"];
-const certificateFiles = [
-  "rootCA.key",
-  "rootCA.crt",
-  "server.key",
-  "server.csr",
-  "server.crt",
-];
 
 /**
  * An openssl that records its arguments in `openssl-calls` and writes a
@@ -158,6 +165,20 @@ describe("deployment scenarios: shell startup", () => {
   let scriptPath: string;
   let certDir: string;
   let binDir: string;
+  let generatedCertDir: string;
+
+  // Real openssl once, so the certificate step can read the rows' existing certificates.
+  beforeAll(() => {
+    generatedCertDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "ge-pipeline-certs-"),
+    );
+    seedTemplates(generatedCertDir);
+    generateCertificates(generatedCertDir, "localhost");
+  });
+
+  afterAll(() => {
+    fs.rmSync(generatedCertDir, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
     ({ workDir, configDir, scriptPath } = createEntrypointWorkDir());
@@ -242,7 +263,10 @@ describe("deployment scenarios: shell startup", () => {
       : existingCertificates === "server-only"
         ? ["server.key", "server.crt"]
         : []) {
-      fs.writeFileSync(path.join(certDir, file), "placeholder");
+      fs.copyFileSync(
+        path.join(generatedCertDir, file),
+        path.join(certDir, file),
+      );
     }
     if (readOnly === "configFolder") {
       fs.chmodSync(configDir, 0o555);
