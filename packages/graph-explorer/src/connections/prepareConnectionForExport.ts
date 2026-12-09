@@ -1,6 +1,6 @@
+import type { EdgeType, VertexType } from "@/core/entities";
 import type { SchemaStorageModel } from "@/core/StateProvider/schema";
-
-import { patchToRemoveDisplayLabel } from "@/core/StateProvider/typeConfigs";
+import type { AttributeConfig } from "@/core/StateProvider/typeConfigTypes";
 
 import type { SavedConnection } from "./types";
 
@@ -24,9 +24,9 @@ export function prepareConnectionForExport(
     ),
     schema: {
       vertices: (schema?.vertices ?? [])
-        .map(patchToRemoveDisplayLabel)
+        .map(toExportedSchemaType)
         .toSorted((a, b) => a.type.localeCompare(b.type)),
-      edges: (schema?.edges ?? []).map(patchToRemoveDisplayLabel),
+      edges: (schema?.edges ?? []).map(toExportedSchemaType),
       lastUpdate: schema?.lastUpdate,
       prefixes:
         savedConnection.connection?.queryEngine === "sparql"
@@ -35,4 +35,28 @@ export function prepareConnectionForExport(
       edgeConnections: schema?.edgeConnections,
     },
   };
+}
+
+/** The vertex or edge type with only its schema fields, dropping the style and display fields older versions stored on it. */
+function toExportedSchemaType<T extends VertexType | EdgeType>({
+  type,
+  attributes,
+  total,
+}: {
+  type: T;
+  attributes: AttributeConfig[];
+  total?: number;
+}): { type: T; attributes: AttributeConfig[]; total?: number } {
+  return {
+    type,
+    attributes: attributes.map(toExportedAttribute),
+    ...(total != null && { total }),
+  };
+}
+
+function toExportedAttribute({
+  name,
+  dataType,
+}: AttributeConfig): AttributeConfig {
+  return { name, ...(dataType != null && { dataType }) };
 }
