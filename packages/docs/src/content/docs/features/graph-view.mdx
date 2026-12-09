@@ -11,8 +11,8 @@ You can search, browse, expand, customize views of your graph data using the Gra
 
 The graph visualization canvas that you can interact with. Double-click to expand the first-order neighbors of a node.
 
-- **Layout drop-down & reset:** You can display graph data using standard graph layouts in the Graph View. You can use the circular arrow to reset the physics of a layout.
-- **Graph options:** Use the **Graph options** button to turn **Highlight on expand** on or off. When it is on, a fading ring marks the nodes an expand adds and the nodes already on the canvas that gained an edge, but not the node you expanded. Nodes that come back when you change a filter get no ring. Graph Explorer remembers the choice for each browser tab.
+- **Layout drop-down & re-run:** You can display graph data using standard graph layouts in the Graph View. When you expand a node or add nodes from search, the new nodes are placed beside the nodes they connect to, or next to the drawing, and only nearby nodes move aside to make room. Use the **Re-run Layout** button to arrange the whole graph again. The nodes glide to their new places, kept as close to the current drawing as the layout allows.
+- **Graph options:** Use the **Graph options** button to turn **Highlight on expand** on or off. When it is on, a fading ring marks the nodes an expand adds and the nodes already on the canvas that gained an edge, but not the node you expanded. Nodes that come back when you change a filter get no ring. They return to their last spot, or beside their neighbors if you re-ran or changed the layout while they were hidden. Graph Explorer remembers the choice for each browser tab.
 - **Screenshot:** Download a picture of the current window in Graph View.
 - **Save Graph:** Save the current rendered graph as a JSON file that can be shared with others having the same connection or reloaded at a later time.
 - **Load Graph:** Load a previously saved graph from a JSON file.

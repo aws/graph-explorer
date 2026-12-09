@@ -41,6 +41,7 @@ import useManageElementsSelection from "./hooks/useManageElementsSelection";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
+import { relayoutAligned } from "./stableLayout/stableLayout";
 
 cytoscape.use(klay);
 cytoscape.use(dagre);
@@ -337,13 +338,22 @@ export const Graph = ({
         if (!cy) {
           return;
         }
+        if (expandBehavior) {
+          relayoutAligned({
+            cy,
+            layout,
+            additionalLayoutsConfig,
+            positions: expandBehavior.positions,
+          });
+          return;
+        }
         createLayout(cy, layout, additionalLayoutsConfig, {
           animate: useAnimation,
           fit: true,
         }).run();
       },
     }),
-    [additionalLayoutsConfig, cy, layout, useAnimation],
+    [additionalLayoutsConfig, cy, layout, useAnimation, expandBehavior],
   );
 
   const isEmpty = !nodes.length && !edges.length;

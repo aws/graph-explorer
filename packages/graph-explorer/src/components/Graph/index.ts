@@ -1,6 +1,7 @@
 export { graphLayouts as GRAPH_LAYOUTS } from "./helpers/layout";
 export type { GraphProps } from "./Graph";
 export type { Badge } from "./hooks/useRenderBadges";
+export type { PositionMap } from "./stableLayout/geometry";
 export { availableLayoutsConfig } from "./helpers/layoutConfig";
 export { GraphProvider, useGraphRef } from "./GraphContext";
 export * from "./Graph.model";
