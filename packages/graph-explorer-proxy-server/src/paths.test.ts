@@ -4,11 +4,15 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 import {
   clientRoot,
+  configJsonPath,
   isDirectory,
+  isFileSystemError,
   isMissingFileError,
   isPermissionError,
   isUnwritableError,
   proxyServerRoot,
+  repoRoot,
+  unreadableFileMessage,
 } from "./paths.ts";
 
 test("clientRoot is points to graph-explorer", () => {
@@ -17,6 +21,10 @@ test("clientRoot is points to graph-explorer", () => {
 
 test("proxyServerRoot points to graph-explorer-proxy-server", () => {
   expect(proxyServerRoot).toMatch("/packages/graph-explorer-proxy-server");
+});
+
+test("configJsonPath is config.json at the repository root, where the image keeps it", () => {
+  expect(configJsonPath).toBe(path.join(repoRoot, "config.json"));
 });
 
 describe("isDirectory", () => {
@@ -103,4 +111,23 @@ describe("isPermissionError", () => {
     expect(isPermissionError(new Error("EACCES"))).toBe(false);
     expect(isPermissionError("EACCES")).toBe(false);
   });
+});
+
+describe("isFileSystemError", () => {
+  test("is true for an error with a string code", () => {
+    expect(
+      isFileSystemError(Object.assign(new Error("EACCES"), { code: "EACCES" })),
+    ).toBe(true);
+  });
+
+  test("is false for an error without a code, and for a string", () => {
+    expect(isFileSystemError(new Error("EACCES"))).toBe(false);
+    expect(isFileSystemError("EACCES")).toBe(false);
+  });
+});
+
+test("unreadableFileMessage names the file and the code", () => {
+  expect(unreadableFileMessage("/x/config.json", "EACCES")).toBe(
+    "Graph Explorer can't start, because it can't read /x/config.json (EACCES). Fix the file or remove it.",
+  );
 });
