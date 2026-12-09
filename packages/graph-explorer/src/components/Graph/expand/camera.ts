@@ -14,7 +14,7 @@ export type CanvasView = {
 
 /** Space kept between what the camera reveals and the canvas edge, in screen pixels. */
 export const REVEAL_PADDING = 60;
-export const GLIDE_MS = 450;
+export const GLIDE_MS = 300;
 export const GLIDE_EASING = "ease-in-out-cubic";
 
 /** The latest layout run on each canvas, so only its reveal moves the camera. */
