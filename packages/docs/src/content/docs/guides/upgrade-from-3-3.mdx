@@ -1,0 +1,90 @@
+---
+title: "Upgrade from 3.3 to 3.4"
+description: What changes when you upgrade Graph Explorer from 3.3 to 3.4, and what to do.
+---
+
+This page lists what changes when you upgrade Graph Explorer from version 3.3 to 3.4, and what to do about each change. Read [Every deployment](#every-deployment) first, then the section for how you run Graph Explorer.
+
+Before you upgrade, note how you run Graph Explorer and where its settings come from, such as `-e` flags, a `config.json`, or a `.env` file in the configuration folder.
+
+## Every deployment
+
+These changes apply however you run Graph Explorer.
+
+- **Chrome 124, Edge 124, Firefox 125, and Safari 17.4 are the oldest supported browsers.** Graph Explorer may not load in older versions.
+- **Gremlin queries run on the `gremlin-lang` script engine.** On Gremlin Server and JanusGraph, a query that relies on Groovy fails to parse. It shows "Malformed Query", or "Database not reachable from the browser" on a connection set to **Directly from your browser**. Rewrite it as a plain Gremlin traversal. Neptune is unaffected. See [Gremlin queries that use Groovy](../troubleshooting/#gremlin-queries-that-use-groovy).
+- **IAM authentication needs an `https://` Database URL.** Neptune endpoints use `https://`, so Neptune connections don't change. See [IAM authentication needs an https:// Database URL](../troubleshooting/#iam-authentication-needs-an-https-database-url).
+- **A saved connection uses IAM only when its stored IAM setting is `true`.** If a hand-edited connection opens with IAM off, turn on **Use AWS IAM authentication**.
+- **A saved default neighbor expansion limit that isn't a whole number greater than 0 loads as 10.** To expand with no limit, turn off **Default limit for neighbor expansion** in **Settings** > **General**. A connection's own **Limit neighbors per expansion** still applies.
+- **The connection form accepts a fetch timeout of at most 86400000 ms (24 hours).** A saved connection with a longer timeout still loads. To save an edit to it, lower **Fetch Timeout (ms)** or uncheck **Set a fetch timeout**.
+- **Data Explorer links accept page sizes of 10, 20, or 50.** A link with another page size opens at 20 rows. Links Graph Explorer wrote keep working.
+- **A styling file with a color Graph Explorer can't read fails to load.** Use hex, `rgb()`, `hsl()`, `hwb()`, or a color name. A dialog lists each value to fix.
+- **Style numbers outside the style dialog's ranges load clamped.** The stored value stays until you save that style.
+
+## Docker image
+
+These changes apply to every deployment of the image, including `docker run`, Docker Compose, Amazon ECS, Amazon EC2, Amazon SageMaker, and Kubernetes.
+
+### Settings
+
+- **The environment beats `config.json` for the Default Connection settings.** Each of `GRAPH_CONNECTION_URL`, `PUBLIC_OR_PROXY_ENDPOINT`, `USING_PROXY_SERVER`, `GRAPH_TYPE`, `SERVICE_TYPE`, `IAM`, `AWS_REGION`, `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`, and `GRAPH_EXP_NODE_EXPANSION_LIMIT` comes from the first of these that sets it: the environment, `.env.local`, `config.json`, then `.env`. Where an `-e` flag and `config.json` disagree, remove the flag to keep the `config.json` value. See [Precedence](../../references/configuration/#precedence).
+- **`config.json` must be plain JSON, with one type per setting.** Comments, trailing commas, or an empty file stop startup with an error that names the file. An unknown key or a value of the wrong type stops startup with one error that lists every problem. See [JSON Configuration Approach](../../references/configuration/#json-configuration-approach).
+- **A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't a whole number in range stops startup.** The timeout takes a whole number of milliseconds from 1 to 86400000, and the limit a whole number greater than 0. Both now apply to the Default Connection.
+- **The Default Connection settings also come from `.env` and `.env.local` in the configuration folder.** A mounted `.env` that sets `GRAPH_CONNECTION_URL` creates the Default Connection.
+- **An empty Default Connection setting counts as unset.** With `-e GRAPH_CONNECTION_URL=`, the next source applies.
+- **`IAM` is read in any letter case, with spaces trimmed.** `-e IAM=True` turns IAM on.
+- **`USING_PROXY_SERVER=true` with only `PUBLIC_OR_PROXY_ENDPOINT` gives no Default Connection,** and startup logs a warning. Set `GRAPH_CONNECTION_URL`, or set `USING_PROXY_SERVER` to `false`.
+- **A `defaultConnection.json` in the configuration folder is served only when no source sets `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT`.**
+- **`PROXY_SERVER_PORT` replaces `PROXY_SERVER_HTTP_PORT` and `PROXY_SERVER_HTTPS_PORT`.** The old variables still choose the same port and log a deprecation warning. See [`PROXY_SERVER_PORT`](../../references/configuration/#proxy_server_port).
+- **`LOG_LEVEL` defaults to `info` with a custom `CONFIGURATION_FOLDER_PATH`.** To keep `debug` output, set `LOG_LEVEL=debug`. See [`LOG_LEVEL`](../../references/configuration/#log_level).
+
+### Startup and logs
+
+- **The startup log shows where the server listens,** such as `Proxy server listening on [::]:443`.
+- **The proxy server no longer logs a warning when it signs a request and `PROXY_SERVER_ALLOWED_DB_ORIGINS` is unset.** Remove any log alert on that line. Scope the proxy server's AWS identity with a database policy, and set `PROXY_SERVER_ALLOWED_DB_ORIGINS` as a second boundary. See [Database Origin Allowlist](../../references/security/#database-origin-allowlist).
+- **A request the server rejects returns its real status, such as 400, 413, or 415.** A body over the 50 MB limit shows "Request Too Large". See [Reference for access control layers](../../references/security/#reference-for-access-control-layers).
+
+### Database hosts
+
+- **The proxy server refuses database hosts at reserved cloud service addresses,** with a 403 that says why. For requests sent through a forward proxy set with `NODE_USE_ENV_PROXY`, the proxy server checks only IP addresses, and the forward proxy resolves hostnames, so configure it to refuse those addresses. See [Reserved Cloud Service Addresses](../../references/security/#reserved-cloud-service-addresses).
+
+### Hosting
+
+- **Serve HTTPS, from Graph Explorer's certificate or a reverse proxy that terminates TLS, and limit who can reach Graph Explorer.** Plain HTTP is supported only behind such a proxy, or on your own machine. See [Supported Hosting](../../references/security/#supported-hosting).
+
+### Certificates
+
+- **Turning HTTPS on always gets you a certificate.** If Graph Explorer serves HTTPS, it sets up a certificate, however HTTPS was turned on. If it serves HTTP, it doesn't.
+- **With `HOST` set, a restart or a new container reuses the certificate Graph Explorer generated.** It keeps it while all five files exist, `server.crt` names the same `HOST`, and neither certificate has expired. If `HOST` changed, a certificate expired, or a file is missing while `server.crt` or `rootCA.crt` remains, it generates a new one, and you trust the new root CA again. A `cert-info` that 3.3 generated for the same `HOST` is reused. Keep `cert-info` in a volume to keep the certificate across containers. See [Keeping the certificate across container replacements](../../references/security/#keeping-the-certificate-across-container-replacements).
+- **Your own certificate needs only `server.key` and `server.crt`.** Put intermediate certificates in `server.crt`. It's served as it is, and `HOST` isn't used for it. See [Using your own certificates](../../references/security/#using-your-own-certificates).
+- **With `HOST` set, `cert-info` files Graph Explorer can't use stop startup,** with an error naming the files. To generate a new certificate, keep `HOST` set and remove `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt` from `cert-info`. To serve your own certificate, put readable `server.key` and `server.crt` there, with no other certificate files.
+- **`HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*` when the server sets up its certificate.** See [`HOST`](../../references/configuration/#host).
+- **A custom `cert.conf` needs a `DNS.1 = ` line when a certificate is generated.** Without it, startup stops.
+- **The generated root certificate lasts 365 days,** as long as the server certificate.
+- **A certificate path that can't be replaced, such as a file mounted read-only on its own, stops startup** with an error that names it.
+
+### Derived images
+
+- **The image no longer has `/graph-explorer/setup-ssl.sh`.** The server sets up the certificate itself. Remove any call to it from your `Dockerfile`.
+- **Images you build without Graph Explorer's `Dockerfile` listen on `127.0.0.1`.** If your image starts the server with `pnpm start`, add `ENV PROXY_SERVER_LISTEN_ADDRESS=::`. See [`PROXY_SERVER_LISTEN_ADDRESS`](../../references/configuration/#proxy_server_listen_address). The image then serves plain HTTP unless HTTPS is on, so put a reverse proxy that terminates TLS in front of it and let only that proxy reach the port. See [Supported Hosting](../../references/security/#supported-hosting).
+
+## Running from source
+
+- **The proxy server listens on `127.0.0.1`.** `pnpm start` and `pnpm dev` accept connections from this machine only. To accept others, set [`PROXY_SERVER_LISTEN_ADDRESS`](../../references/configuration/#proxy_server_listen_address) in `packages/graph-explorer/.env.local`. Other machines then get plain HTTP unless HTTPS is on, so put a reverse proxy that terminates TLS in front of it and let only that proxy reach the port. See [Supported Hosting](../../references/security/#supported-hosting).
+- **The Vite dev server behind `pnpm dev` listens on `localhost`.** Run `pnpm dev --host` to open it from another device. It serves plain HTTP on every network interface, outside [Supported Hosting](../../references/security/#supported-hosting), so limit who can reach the port.
+- **On macOS, use a port of 1024 or higher.** The default port `80` stops the server with a permission error. Add `PROXY_SERVER_PORT=9250` to `packages/graph-explorer/.env.local`.
+- **Over plain HTTP on a loopback address, the server answers only `localhost`, `.localhost` names, IP addresses, and `HOST`.** See [Hostname refused over HTTP](../troubleshooting/#hostname-refused-over-http).
+- **Runs from source read a `config.json` at the repository root** for the Default Connection. Git ignores it. It follows the same rules as in the image. See [JSON Configuration Approach](../../references/configuration/#json-configuration-approach).
+- **Runs from source set up a certificate.** With HTTPS on and `HOST` in the environment, `pnpm start` generates a self-signed certificate and reuses it on later starts. It needs `openssl`. See [Serve HTTPS from source](https://github.com/aws/graph-explorer/blob/main/docs/development.md#serve-https-from-source).
+
+## Amazon SageMaker
+
+- **The sample lifecycle script's settings need no change.** It sets them with `-e` flags, so the notebook keeps serving HTTP on port 9250.
+- **The sample lifecycle script and policies moved.** A lifecycle configuration that downloads the script from its old `docs/guides/deploy-to-sagemaker/` URL on GitHub needs the new one. See [Deploy to Amazon SageMaker](../deploy-to-sagemaker/).
+- **If you changed the script's `docker run` command,** check it against [Docker image](#docker-image).
+
+## Kubernetes
+
+Everything under [Docker image](#docker-image) applies.
+
+- **A Service named `proxy-server` stops startup.** Kubernetes sets `PROXY_SERVER_PORT=tcp://<ip>:<port>` in each pod of its namespace, which isn't a valid port. Set `PROXY_SERVER_PORT` in the container's `env`, or set `enableServiceLinks: false` in the pod spec.
