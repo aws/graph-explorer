@@ -7,8 +7,8 @@ const HIGHLIGHT_OPACITY = 0.5;
 /** The ring holds while the expand's nodes settle, then fades. */
 const HIGHLIGHT_HOLD_MS = 1350;
 const HIGHLIGHT_FADE_MS = 1100;
-/** The primary color, brand-500, as hex: Cytoscape does not parse oklch. */
-const HIGHLIGHT_COLOR = "#1893EA";
+/** Yellow-400 as hex: Cytoscape does not parse oklch. Yellow stands out from the brand blue the canvas and nodes use. */
+const HIGHLIGHT_COLOR = "#FACC15";
 const HIGHLIGHT_STYLES =
   "underlay-color underlay-padding underlay-opacity underlay-shape";
 
