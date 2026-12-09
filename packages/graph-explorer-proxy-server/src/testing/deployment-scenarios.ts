@@ -74,7 +74,7 @@ type DeploymentInputs = {
   existingEnvFile?: Record<string, string> | string;
   /** Content already in `.env.local`, which the server reads before `.env`. */
   existingEnvLocalFile?: string;
-  /** Certificate files already in `cert-info` before the first start. */
+  /** Certificate files already in `cert-info` before the first start, from a certificate Graph Explorer generated for `localhost`. */
   existingCertificates?: "all" | "server-only";
   /** A `defaultConnection.json` already in the configuration folder. */
   mountedDefaultConnection?: Record<string, unknown>;
@@ -1248,9 +1248,8 @@ export const deployments: Deployment[] = [
   {
     name: "an empty configuration folder in a new container with all five certificate files present",
     existingCertificates: "all",
-    // With HOST set, the certificate step generates a new certificate over the files
-    // in cert-info, whatever they hold.
-    expected: standardTls,
+    // The files are the certificate Graph Explorer generated for HOST, so the certificate step reuses them.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "an .env from an HTTPS container in a new container with all five certificate files present",

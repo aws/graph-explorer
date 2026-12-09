@@ -1,8 +1,9 @@
-/** The certificate step docker-entrypoint.sh runs: makes sure `CERT_DIR` holds a certificate, generating one for `HOST`. */
+/** The certificate step docker-entrypoint.sh runs: makes sure `CERT_DIR` holds a certificate, reusing or generating one for `HOST`. */
 import {
   CertificateError,
   generateCertificates,
   prepareCertificates,
+  readCertificateSummary,
 } from "./certificates.ts";
 
 function log(message: string) {
@@ -29,6 +30,7 @@ try {
     certDir,
     host,
     generate: generateCertificates,
+    readCertificate: readCertificateSummary,
     logger: { info: log, warn: logError },
   });
 } catch (error) {

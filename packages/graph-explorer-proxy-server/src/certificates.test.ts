@@ -16,33 +16,20 @@ import {
   CertificateError,
   generateCertificates,
   prepareCertificates,
+  readCertificateSummary,
 } from "./certificates.ts";
-
-const templateDir = path.resolve(import.meta.dirname, "../cert-info");
-const templates = ["csr.conf", "cert.conf"];
-const certificateFiles = [
-  "rootCA.key",
-  "rootCA.crt",
-  "server.key",
-  "server.csr",
-  "server.crt",
-];
-
-/** Copies the real openssl templates, so tests break if they change. */
-function seedTemplates(certDir: string) {
-  for (const template of templates) {
-    fs.copyFileSync(
-      path.join(templateDir, template),
-      path.join(certDir, template),
-    );
-  }
-}
-
-function seedCertificateFiles(certDir: string, files = certificateFiles) {
-  for (const file of files) {
-    fs.writeFileSync(path.join(certDir, file), "placeholder");
-  }
-}
+import { catchError } from "./testing.ts";
+import {
+  certConfWithoutHostLine,
+  certificateFiles,
+  DAY_MS,
+  readCertificate,
+  removeHostLine,
+  seedTemplates,
+  snapshotFolder,
+  templateDir,
+  templates,
+} from "./testing/certificate-files.ts";
 
 function readTemplates(certDir: string) {
   return templates.map(template =>
@@ -59,22 +46,6 @@ function describeCertificate(certDir: string, file: string) {
   );
 }
 
-function readCertificate(certDir: string, file: string) {
-  return new X509Certificate(fs.readFileSync(path.join(certDir, file)));
-}
-
-/** Every file in `certDir` and its contents. */
-function snapshotFolder(certDir: string) {
-  return Object.fromEntries(
-    fs
-      .readdirSync(certDir)
-      .sort()
-      .map(file => [file, fs.readFileSync(path.join(certDir, file))]),
-  );
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * How far a certificate's validity is from 365 days. openssl may read the
  * clock for its start and end a second apart.
@@ -85,17 +56,6 @@ function offsetFrom365Days(certificate: X509Certificate) {
       certificate.validFromDate.getTime() -
       365 * DAY_MS,
   );
-}
-
-function catchError(run: () => void) {
-  try {
-    run();
-  } catch (error) {
-    if (error instanceof Error) {
-      return error;
-    }
-  }
-  throw new Error("Expected an error to be thrown");
 }
 
 describe("generateCertificates", () => {
@@ -119,6 +79,67 @@ describe("generateCertificates", () => {
     expect(fs.readdirSync(certDir).sort()).toStrictEqual(
       [...templates, ...certificateFiles, "rootCA.srl"].sort(),
     );
+  });
+
+  describe.skipIf(process.platform === "win32")("file modes", () => {
+    const ownerOnlyFiles = ["rootCA.key", "server.key"];
+    let shimDir: string;
+
+    function modeOf(file: string) {
+      return fs.statSync(path.join(certDir, file)).mode & 0o777;
+    }
+
+    /** Puts an `openssl` ahead of the real one that leaves each `.key` it wrote at 0644. */
+    function useOpensslWithMode644() {
+      const realOpenssl = execFileSync("sh", ["-c", "command -v openssl"], {
+        encoding: "utf-8",
+      }).trim();
+      shimDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-openssl-shim-"));
+      const shim = path.join(shimDir, "openssl");
+      fs.writeFileSync(
+        shim,
+        [
+          "#!/bin/sh",
+          `"${realOpenssl}" "$@" || exit $?`,
+          'for arg; do case "$arg" in *.key) [ -e "$arg" ] && chmod 644 "$arg";; esac; done',
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      vi.stubEnv("PATH", `${shimDir}${path.delimiter}${process.env.PATH}`);
+    }
+
+    beforeEach(() => {
+      useOpensslWithMode644();
+    });
+
+    afterEach(() => {
+      fs.rmSync(shimDir, { recursive: true, force: true });
+    });
+
+    it("installs rootCA.key and server.key with mode 0600", () => {
+      generateCertificates(certDir, "localhost");
+
+      expect(ownerOnlyFiles.map(modeOf)).toStrictEqual([0o600, 0o600]);
+    });
+
+    it("keeps mode 0600 when it writes over mounted files", () => {
+      generateCertificates(certDir, "localhost");
+      for (const file of ownerOnlyFiles) {
+        fs.chmodSync(path.join(certDir, file), 0o644);
+      }
+      const rename = fs.renameSync;
+      vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+        if (path.dirname(to.toString()) === certDir) {
+          throw Object.assign(new Error("resource busy"), { code: "EBUSY" });
+        }
+        rename(from, to);
+      });
+
+      generateCertificates(certDir, "localhost");
+
+      expect(ownerOnlyFiles.map(modeOf)).toStrictEqual([0o600, 0o600]);
+    });
   });
 
   it("leaves the templates as they were", () => {
@@ -198,32 +219,24 @@ describe("generateCertificates", () => {
     );
   });
 
-  it("returns no warnings when both templates hold a DNS.1 line", () => {
-    expect(generateCertificates(certDir, "localhost")).toStrictEqual([]);
+  // Only cert.conf sets the server certificate's names.
+  it("generates from a csr.conf with no DNS.1 line as it is", () => {
+    removeHostLine(certDir, "csr.conf");
+
+    generateCertificates(certDir, "localhost");
+
+    expect(describeCertificate(certDir, "server.crt")).toContain(
+      "DNS:localhost:*",
+    );
   });
 
-  it("generates from a template with no DNS.1 line as it is, and warns that HOST wasn't added to it", () => {
-    for (const template of templates) {
-      const templatePath = path.join(certDir, template);
-      fs.writeFileSync(
-        templatePath,
-        fs
-          .readFileSync(templatePath, "utf-8")
-          .replace(/^DNS\.1 = .*$/m, "DNS.2 = custom.example.com"),
-      );
-    }
+  it("throws before writing anything when cert.conf has no DNS.1 line to hold the host", () => {
+    removeHostLine(certDir, "cert.conf");
 
-    const warnings = generateCertificates(certDir, "localhost");
-
-    expect(warnings).toStrictEqual(
-      templates.map(
-        template =>
-          `${path.join(certDir, template)} has no "DNS.1 = " line, so HOST localhost was not added to it.`,
-      ),
+    expect(() => generateCertificates(certDir, "localhost")).toThrow(
+      certConfWithoutHostLine(certDir, "localhost"),
     );
-    const text = describeCertificate(certDir, "server.crt");
-    expect(text).toContain("DNS:custom.example.com");
-    expect(text).not.toContain("localhost");
+    expect(fs.readdirSync(certDir).sort()).toStrictEqual([...templates].sort());
   });
 
   it.for(["csr.conf", "cert.conf"])(
@@ -290,6 +303,40 @@ describe("generateCertificates", () => {
       ).toBe(true);
     },
   );
+
+  it("leaves files startup won't reuse when it stops after moving rootCA.crt", () => {
+    generateCertificates(certDir, "localhost");
+    const rootKey = path.join(certDir, "rootCA.key");
+    const rename = fs.renameSync;
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (to === rootKey) {
+        throw Object.assign(new Error("no space left on device"), {
+          code: "ENOSPC",
+        });
+      }
+      rename(from, to);
+    });
+    expect(() => generateCertificates(certDir, "localhost")).toThrow(
+      "no space left on device",
+    );
+    vi.restoreAllMocks();
+    const generate = vi.fn(generateCertificates);
+
+    expect(() =>
+      prepareCertificates({
+        certDir,
+        host: "localhost",
+        generate,
+        readCertificate: readCertificateSummary,
+        logger: { info: () => undefined, warn: () => undefined },
+      }),
+    ).toThrow(
+      new CertificateError(
+        `${path.join(certDir, "rootCA.crt")} and ${path.join(certDir, "server.crt")} both name Graph Explorer's root CA, but the root CA in rootCA.crt didn't sign server.crt, so startup can't tell whether Graph Explorer generated them. Remove ${certificateFiles.join(" ")} from ${certDir} so a new self-signed certificate is generated for HOST localhost.`,
+      ),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
 
   it("throws naming a certificate file that can't be written, and moves no file", () => {
     generateCertificates(certDir, "localhost");
@@ -365,125 +412,6 @@ describe("generateCertificates", () => {
   });
 });
 
-describe("prepareCertificates", () => {
-  let certDir: string;
-  const generate = vi.fn<(certDir: string, host: string) => string[]>();
-  const logger = { info: vi.fn(), warn: vi.fn() };
-
-  beforeEach(() => {
-    certDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-prepare-test-"));
-    vi.resetAllMocks();
-    generate.mockReturnValue([]);
-  });
-
-  afterEach(() => {
-    fs.rmSync(certDir, { recursive: true, force: true });
-  });
-
-  function prepare(host: string | undefined) {
-    return prepareCertificates({ certDir, host, generate, logger });
-  }
-
-  it("generates for the host", () => {
-    prepare("localhost");
-
-    expect(generate).toHaveBeenCalledExactlyOnceWith(certDir, "localhost");
-  });
-
-  it("generates for the host even when the files exist", () => {
-    seedCertificateFiles(certDir);
-
-    prepare("localhost");
-
-    expect(generate).toHaveBeenCalledExactlyOnceWith(certDir, "localhost");
-  });
-
-  it("reuses the files in cert-info without a host", () => {
-    seedCertificateFiles(certDir);
-
-    prepare(undefined);
-
-    expect(generate).not.toHaveBeenCalled();
-    expect(logger.info).toHaveBeenCalledWith(
-      "Found existing self-signed SSL certificate. Re-using existing cert.",
-    );
-  });
-
-  it("names each missing file without a host", () => {
-    seedCertificateFiles(certDir, ["rootCA.key"]);
-
-    expect(() => prepare(undefined)).toThrow(
-      `Missing certificate files in ${certDir}: rootCA.crt server.key server.csr server.crt\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
-    );
-  });
-
-  // Docker creates a directory for a bind mount whose host path doesn't exist.
-  it("names a certificate file that is a directory as missing without a host", () => {
-    seedCertificateFiles(certDir, certificateFiles.slice(0, -1));
-    fs.mkdirSync(path.join(certDir, "server.crt"));
-
-    expect(() => prepare(undefined)).toThrow(
-      new CertificateError(
-        `Missing certificate files in ${certDir}: server.crt\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
-      ),
-    );
-  });
-
-  it("logs each warning the generation returns", () => {
-    generate.mockReturnValue(["first warning", "second warning"]);
-
-    prepare("localhost");
-
-    expect(logger.warn.mock.calls).toStrictEqual([
-      ["first warning"],
-      ["second warning"],
-    ]);
-  });
-
-  it.for([
-    "localhost",
-    "127.0.0.1",
-    "::1",
-    "graph-explorer.example.com",
-    "*.example.com",
-    "my_host",
-  ])("generates for the host %s", host => {
-    prepare(host);
-
-    expect(generate).toHaveBeenCalledExactlyOnceWith(certDir, host);
-  });
-
-  it.for([
-    "my host",
-    " localhost",
-    "localhost\nDNS.2 = extra.example.com",
-    "a/b",
-    "a&b",
-    "a\\b",
-    "host$",
-  ])(
-    "refuses the host %j before generating, naming HOST and the characters it may hold",
-    host => {
-      expect(() => prepare(host)).toThrow(
-        new CertificateError(
-          `HOST ${JSON.stringify(host)} can't name the self-signed certificate. HOST may hold only letters, digits, ".", "-", "_", ":", and "*".`,
-        ),
-      );
-      expect(generate).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
-    },
-  );
-
-  it("treats an empty host as no host", () => {
-    expect(() => prepare("")).toThrow(
-      new CertificateError(
-        `Missing certificate files in ${certDir}: rootCA.key rootCA.crt server.key server.csr server.crt\nPlease specify --env HOST=<hostname> during docker run command to create SSL cert.`,
-      ),
-    );
-    expect(generate).not.toHaveBeenCalled();
-  });
-});
-
 /*
  * 3.3's setup-ssl.sh rewrote the DNS.1 line of csr.conf and cert.conf in
  * place, so a cert-info volume kept from 3.3 holds templates naming the old
@@ -510,10 +438,88 @@ describe("backward compatibility: cert-info templates written by 3.3", () => {
     fs.rmSync(certDir, { recursive: true, force: true });
   });
 
-  it("names the new host and not the old one, without a warning", () => {
-    const warnings = generateCertificates(certDir, "new-host.example.com");
+  it("reuses the certificate 3.3 generated for the same host", () => {
+    const inCertDir = (name: string) => path.join(certDir, name);
+    for (const args of [
+      [
+        "req",
+        "-x509",
+        "-sha256",
+        "-days",
+        "365",
+        "-nodes",
+        "-newkey",
+        "rsa:2048",
+        "-subj",
+        "/CN=Graph Explorer/C=US/L=Seattle",
+        "-keyout",
+        inCertDir("rootCA.key"),
+        "-out",
+        inCertDir("rootCA.crt"),
+      ],
+      ["genrsa", "-out", inCertDir("server.key"), "2048"],
+      [
+        "req",
+        "-new",
+        "-key",
+        inCertDir("server.key"),
+        "-out",
+        inCertDir("server.csr"),
+        "-config",
+        inCertDir("csr.conf"),
+      ],
+      [
+        "x509",
+        "-req",
+        "-in",
+        inCertDir("server.csr"),
+        "-CA",
+        inCertDir("rootCA.crt"),
+        "-CAkey",
+        inCertDir("rootCA.key"),
+        "-CAcreateserial",
+        "-out",
+        inCertDir("server.crt"),
+        "-days",
+        "365",
+        "-sha256",
+        "-extfile",
+        inCertDir("cert.conf"),
+      ],
+    ]) {
+      execFileSync("openssl", args, { stdio: "ignore" });
+    }
+    const fingerprint = readCertificate(certDir, "rootCA.crt").fingerprint256;
+    const generate = vi.fn(generateCertificates);
+    function prepare(host: string) {
+      prepareCertificates({
+        certDir,
+        host,
+        generate,
+        readCertificate: readCertificateSummary,
+        logger: { info: () => undefined, warn: () => undefined },
+      });
+    }
 
-    expect(warnings).toStrictEqual([]);
+    prepare("old.example.com");
+    expect(generate).not.toHaveBeenCalled();
+    expect(readCertificate(certDir, "rootCA.crt").fingerprint256).toBe(
+      fingerprint,
+    );
+
+    prepare("new-host.example.com");
+    expect(generate).toHaveBeenCalledExactlyOnceWith(
+      certDir,
+      "new-host.example.com",
+    );
+    expect(readCertificate(certDir, "rootCA.crt").fingerprint256).not.toBe(
+      fingerprint,
+    );
+  });
+
+  it("names the new host and not the old one", () => {
+    generateCertificates(certDir, "new-host.example.com");
+
     const text = describeCertificate(certDir, "server.crt");
     expect(text).toContain("DNS:new-host.example.com:*");
     expect(text).not.toContain("old.example.com");
