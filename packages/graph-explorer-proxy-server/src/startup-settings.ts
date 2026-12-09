@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import dotenv from "dotenv";
 import fs from "fs";
+import { isDeepStrictEqual } from "node:util";
 import path from "path";
 
 import {
@@ -183,6 +184,39 @@ export function unusableSettingsError(problems: string[]) {
     "Graph Explorer can't start, because it can't use these settings:\n" +
       problems.join("\n"),
   );
+}
+
+/**
+ * A startup warning for each setting the environment sets to a value other
+ * than the one config.json gives, naming the setting and never either value.
+ */
+export function configJsonOverrideWarnings<S extends Record<string, unknown>>(
+  sources: StartupSources,
+  definition: SettingsDefinition<S>,
+): string[] {
+  const environment = textTier(
+    "environment",
+    sources.environment,
+    definition.text,
+  );
+  const configJson = configJsonTier(
+    definition.fromConfigJson(sources.configJson),
+  );
+  const warnings: string[] = [];
+  for (const key in definition.text) {
+    const fromEnvironment = environment.read(key);
+    const fromConfigJson = configJson.read(key);
+    if (
+      fromEnvironment.status === "set" &&
+      fromConfigJson.status === "set" &&
+      !isDeepStrictEqual(fromEnvironment.value, fromConfigJson.value)
+    ) {
+      warnings.push(
+        `${key} from the environment overrides a different value in config.json.`,
+      );
+    }
+  }
+  return warnings;
 }
 
 /** Each resolved setting's value, without its source. */

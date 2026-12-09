@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 
 import {
   type DefaultConnection,
+  defaultConnectionDefinition,
   loadDefaultConnection,
 } from "./default-connection.ts";
 import { legacyLinesWarnings } from "./env-file.ts";
@@ -9,9 +10,14 @@ import {
   type EnvironmentValues,
   ignoredNotebookWarnings,
   loadServerSettings,
+  serverSettingsDefinition,
 } from "./env.ts";
 import { resolveServerConfig, type ServerConfig } from "./server-config.ts";
-import { readStartupSources, type StartupSources } from "./startup-settings.ts";
+import {
+  configJsonOverrideWarnings,
+  readStartupSources,
+  type StartupSources,
+} from "./startup-settings.ts";
 
 /** Everything the server reads before it sets up the certificate and listens. */
 export type Startup = {
@@ -56,6 +62,8 @@ export function loadStartup({
     warnings: [
       ...legacyLinesWarnings(sources.ignoredDotEnvLines),
       ...ignoredNotebookWarnings(sources),
+      ...configJsonOverrideWarnings(sources, serverSettingsDefinition),
+      ...configJsonOverrideWarnings(sources, defaultConnectionDefinition),
       ...serverConfig.startupWarnings,
       ...defaultConnectionWarnings,
     ],

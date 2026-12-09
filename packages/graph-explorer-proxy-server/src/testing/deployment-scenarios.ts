@@ -146,6 +146,10 @@ export function deprecated(name: string) {
   return `${name} is deprecated. Use PROXY_SERVER_PORT instead.`;
 }
 
+export function configJsonOverride(key: string) {
+  return `${key} from the environment overrides a different value in config.json.`;
+}
+
 export function ignored(name: string, value: number, port: number) {
   return `${name} (${value}) is ignored because PROXY_SERVER_PORT (${port}) is set. ${name} is deprecated, remove it.`;
 }
@@ -489,16 +493,20 @@ export const deployments: Deployment[] = [
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
     // -e beats config.json, so the server serves HTTP and skips the
-    // certificate.
-    expected: standardHttp,
+    // certificate, with a warning.
+    expected: served(http, {
+      warnings: [configJsonOverride("PROXY_SERVER_HTTPS_CONNECTION")],
+    }),
   },
   {
     name: "config.json HTTPS false and -e HTTPS true",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
     // -e beats config.json, and the certificate step uses the same value, so
-    // HOST generates one and it serves TLS.
-    expected: standardTls,
+    // HOST generates one and it serves TLS, with a warning.
+    expected: served(https, {
+      warnings: [configJsonOverride("PROXY_SERVER_HTTPS_CONNECTION")],
+    }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true",
@@ -908,13 +916,24 @@ export const deployments: Deployment[] = [
       AWS_REGION: "us-west-2",
     },
     // The server builds the Default Connection itself, and -e beats
-    // config.json for each key.
-    expected: servingConnection(
-      proxiedConnection(
-        { GRAPH_EXP_GRAPH_TYPE: "gremlin", GRAPH_EXP_AWS_REGION: "eu-west-1" },
-        "https://from-env:8182",
-      ),
-    ),
+    // config.json for each key, with a warning for each.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection(
+          {
+            GRAPH_EXP_GRAPH_TYPE: "gremlin",
+            GRAPH_EXP_AWS_REGION: "eu-west-1",
+          },
+          "https://from-env:8182",
+        ),
+      },
+      warnings: [
+        configJsonOverride("GRAPH_TYPE"),
+        configJsonOverride("GRAPH_CONNECTION_URL"),
+        configJsonOverride("AWS_REGION"),
+      ],
+    }),
   },
   {
     name: "-e GRAPH_CONNECTION_URL with config.json HTTPS true and no GRAPH_CONNECTION_URL",
@@ -1374,8 +1393,12 @@ export const deployments: Deployment[] = [
     name: "-e GRAPH_CONNECTION_URL with an empty config.json GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     configJson: { GRAPH_CONNECTION_URL: "" },
-    // The -e URL takes effect, so config.json's empty URL is never checked.
-    expected: servingConnection(proxiedConnection()),
+    // The -e URL takes effect, so config.json's empty URL is never checked,
+    // but it's still a different value the environment overrides.
+    expected: served(https, {
+      defaultConnection: { status: 200, body: proxiedConnection() },
+      warnings: [configJsonOverride("GRAPH_CONNECTION_URL")],
+    }),
   },
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION= with config.json HTTPS false",
