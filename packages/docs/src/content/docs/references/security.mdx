@@ -113,7 +113,7 @@ The proxy server reads certificates from the following location inside the conta
 └── cert.conf     # Certificate extensions configuration
 ```
 
-If HTTPS is enabled and `HOST` is not set, startup stops with an error naming `server.key` or `server.crt` when either is missing or can't be read. With `HOST` set, a missing file from a certificate Graph Explorer generated means the server generates a new certificate, while a missing `server.key` or `server.crt` from your own stops startup with an error that names it and says your certificate isn't regenerated for `HOST`.
+If HTTPS is enabled and `HOST` is not set, startup stops with an error naming `server.key` or `server.crt` when either is missing or can't be read. With `HOST` set, a missing file from a certificate Graph Explorer generated means the server generates a new certificate, while a missing `server.key` or `server.crt` from your own stops startup with an error that names it and says your certificate isn't regenerated for `HOST`. Either way, when the server can't open `cert-info` itself, startup stops with an error that names the folder.
 
 With `HOST` set, startup also stops when `cert-info` holds:
 
@@ -126,7 +126,7 @@ With `HOST` set, startup also stops when `cert-info` holds:
 
 To generate a new certificate, remove the five certificate files from `cert-info`.
 
-When the server generates a certificate, it writes to `cert-info`, so the folder must be writable. On a read-only root filesystem, mount a writable volume on `cert-info`, or mount your own certificate files there. Otherwise startup stops with an error that names the folder. A certificate file it can't write, such as one mounted read-only on its own or one without write permission, stops startup with an error that names the file.
+When the server generates a certificate, it writes to `cert-info`, so the folder must be writable. On a read-only root filesystem, mount a writable volume on `cert-info`, or mount your own certificate files there. Otherwise startup stops with an error that names the folder. A certificate file it can't write or can't check, such as one mounted read-only on its own, one without write permission, or a symlink that loops back on itself, stops startup with an error that names the file.
 
 The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. `cert.conf` sets the server certificate's names, so it must keep that line for Graph Explorer to generate a certificate. When a certificate must be generated and `cert.conf` has no `DNS.1 = ` line, startup stops with an error that names the file. A `csr.conf` without that line is used as it is.
 

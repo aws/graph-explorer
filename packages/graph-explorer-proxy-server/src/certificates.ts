@@ -146,7 +146,14 @@ export function generateCertificates(certDir: string, host: string): void {
 
 /** Throws when `target` exists and isn't a file that can be written. */
 function checkReplaceable(target: string, host: string) {
-  const stats = fs.statSync(target, { throwIfNoEntry: false });
+  let stats;
+  try {
+    stats = fs.statSync(target, { throwIfNoEntry: false });
+  } catch (error) {
+    throw new CertificateError(
+      `${target} can't be checked (${messageOf(error)}), so the self-signed certificate for HOST ${host} can't replace it. Fix its permissions, or remove it.`,
+    );
+  }
   if (!stats) {
     return;
   }
@@ -258,13 +265,22 @@ function openssl(certDir: string, args: string[]) {
   }
 }
 
-/** Whether `file` in `certDir` is a file. A directory counts as missing, as it did for 3.3's `test -f`. */
-function isCertificateFile(certDir: string, file: string) {
-  return (
-    fs
-      .statSync(path.join(certDir, file), { throwIfNoEntry: false })
-      ?.isFile() === true
-  );
+/** Whether `file` in `certDir` is a readable file, is missing, or is unreadable, such as for lack of permission or a symlink loop. A directory counts as missing, as it did for 3.3's `test -f`. */
+function certificateFileStatus(
+  certDir: string,
+  file: string,
+): "file" | "missing" | "unreadable" {
+  const filePath = path.join(certDir, file);
+  try {
+    if (fs.statSync(filePath, { throwIfNoEntry: false })?.isFile() !== true) {
+      return "missing";
+    }
+    fs.accessSync(filePath, fs.constants.R_OK);
+    return "file";
+  } catch {
+    // Only the paths that use the file decide whether this stops startup.
+    return "unreadable";
+  }
 }
 
 /** Whose the certificates in `cert-info` are, what they name, and when they expire. */
@@ -284,10 +300,10 @@ export type CertificateSummary = {
 };
 
 /**
- * Reads whichever of `server.crt` and `rootCA.crt` are files in `certDir`, at
- * least one of which must be. Throws a {@link CertificateError} naming the file
- * when either isn't a certificate, or naming every certificate file it lacks
- * permission to read.
+ * Reads whichever of `server.crt` and `rootCA.crt` aren't missing from
+ * `certDir`, at least one of which must be there. Throws a
+ * {@link CertificateError} naming the file when either isn't a certificate, or
+ * naming every certificate file it can't read.
  */
 export function readCertificateSummary(certDir: string): CertificateSummary {
   const server = readCertificateFile(certDir, "server.crt");
@@ -331,10 +347,14 @@ function provenanceOf(
   return "graph-explorer";
 }
 
-/** Reads the certificate `file` in `certDir`, or nothing when it isn't a file. */
+/** Reads the certificate `file` in `certDir`, or nothing when it is missing. */
 function readCertificateFile(certDir: string, file: string) {
-  if (!isCertificateFile(certDir, file)) {
+  const status = certificateFileStatus(certDir, file);
+  if (status === "missing") {
     return undefined;
+  }
+  if (status === "unreadable") {
+    checkReadable(certDir, certificateFiles);
   }
   const filePath = path.join(certDir, file);
   try {
@@ -416,9 +436,8 @@ function checkCertificate(
 /** Throws a {@link CertificateError} naming each of `files` in `certDir` that can't be read. */
 function checkReadable(certDir: string, files: string[]) {
   const unreadable = files
-    .filter(file => isCertificateFile(certDir, file))
-    .map(file => path.join(certDir, file))
-    .filter(filePath => !canRead(filePath));
+    .filter(file => certificateFileStatus(certDir, file) === "unreadable")
+    .map(file => path.join(certDir, file));
   if (unreadable.length > 0) {
     throw new CertificateError(
       `These certificate files can't be read: ${unreadable.join(" ")}. Fix their permissions, or replace them.`,
@@ -426,15 +445,20 @@ function checkReadable(certDir: string, files: string[]) {
   }
 }
 
-function canRead(filePath: string) {
+/** Throws a {@link CertificateError} naming `certDir` when the server lacks permission to look inside it, which would make every file in it unreadable. */
+function checkSearchable(certDir: string) {
   try {
-    fs.accessSync(filePath, fs.constants.R_OK);
-    return true;
+    fs.accessSync(certDir, fs.constants.X_OK);
   } catch (error) {
     if (isPermissionError(error)) {
-      return false;
+      throw new CertificateError(
+        `The certificate folder ${certDir} can't be read. Fix its permissions so the server can open it.`,
+      );
     }
-    throw error;
+    // A missing folder holds no files, which the checks below already report.
+    if (!isMissingFileError(error)) {
+      throw error;
+    }
   }
 }
 
@@ -458,6 +482,8 @@ function missingFilesError(certDir: string, missing: string[]) {
  * whose the files are or can't read a file it would use, or when the user's own lack
  * `server.key` or `server.crt`. Without a `host` it reuses the files, and
  * throws when `server.key` or `server.crt` is missing or can't be read.
+ * Either way, it throws when it lacks permission to open `certDir` itself,
+ * naming the folder.
  */
 export function prepareCertificates({
   certDir,
@@ -479,8 +505,10 @@ export function prepareCertificates({
     );
   }
 
+  checkSearchable(certDir);
+
   const missing = certificateFiles.filter(
-    file => !isCertificateFile(certDir, file),
+    file => certificateFileStatus(certDir, file) === "missing",
   );
 
   if (!host) {
