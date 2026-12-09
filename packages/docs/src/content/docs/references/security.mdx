@@ -94,7 +94,14 @@ How Graph Explorer behaves on the wire, for anyone adding an access control laye
 
 ## HTTPS Connections
 
-The Docker image serves HTTPS by default with a self-signed certificate, and runs from source serve HTTP until `PROXY_SERVER_HTTPS_CONNECTION` turns HTTPS on. The server sets up the certificate at startup whenever it serves HTTPS, in Docker and from source, and reads `HOST` for it from the environment only, never from `.env` or `.env.local`. The `HOST` environment variable controls the hostname used in the certificate's Subject Alternative Name (SAN). When `HOST` is set and `cert-info` holds a certificate Graph Explorer generated, the server reuses it if all five certificate files exist, it was generated for `HOST`, and neither `server.crt` nor `rootCA.crt` has expired. Otherwise it generates a fresh self-signed certificate. A certificate Graph Explorer didn't generate is [your own](#using-your-own-certificates), and the server serves it as it is. A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate, while a new container without the volume generates another. When `HOST` is not set, the server reuses the certificate files already in `cert-info` and stops if `server.key` or `server.crt` is missing. `HOST` has no default for certificates. The server falls back to `localhost` only for the URL it prints at startup.
+The Docker image serves HTTPS by default with a self-signed certificate, and runs from source serve HTTP until `PROXY_SERVER_HTTPS_CONNECTION` turns HTTPS on. Whenever the server serves HTTPS, it sets up the certificate at startup, naming [`HOST`](../configuration/#host) in its Subject Alternative Name (SAN):
+
+- **Reused** when `HOST` is set and `cert-info` holds a certificate Graph Explorer generated for `HOST`, with all five certificate files present and neither `server.crt` nor `rootCA.crt` expired.
+- **Generated** fresh when `HOST` is set and there is no such certificate.
+- **Served as it is** when the certificate is [your own](#using-your-own-certificates), one Graph Explorer didn't generate.
+- **Taken from `cert-info` as it is** when `HOST` is unset. The server stops if `server.key` or `server.crt` is missing.
+
+A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate. A new container without the volume generates another.
 
 When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
@@ -166,7 +173,7 @@ When a reverse proxy in front of Graph Explorer terminates TLS, Graph Explorer c
 
 Let only the reverse proxy reach that port:
 
-- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`. On that loopback listen address the server answers only local hostnames and [`HOST`](../configuration/#host), so set `HOST` to the hostname the reverse proxy forwards, or have the reverse proxy send `Host: 127.0.0.1`.
+- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`. On that loopback listen address the server answers only local hostnames and [`HOST`](../configuration/#host), so set `HOST` to the hostname the reverse proxy forwards, such as `HOST=graph.example.com pnpm start`, or have the reverse proxy send `Host: 127.0.0.1`.
 - When it runs on another host, limit the port to the reverse proxy with network rules you provide. Running from source, also set `PROXY_SERVER_LISTEN_ADDRESS` to the address of the interface the reverse proxy connects to.
 
 Confirm your rules apply to the port you publish. Container platforms can publish ports in a way host firewalls don't filter.

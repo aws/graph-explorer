@@ -7,6 +7,23 @@ import { Badge } from "@astrojs/starlight/components";
 
 All environment variables for configuring Graph Explorer, organized by concern.
 
+## Precedence
+
+Graph Explorer reads each setting from the first of these that sets it, one setting at a time:
+
+1. The environment, such as `docker run -e` flags
+2. `.env.local` in the configuration folder
+3. `config.json`, for the settings it can hold
+4. `.env` in the configuration folder
+5. In the Docker image, `PROXY_SERVER_HTTPS_CONNECTION` defaults to `true` and `PROXY_SERVER_LISTEN_ADDRESS` to `::`
+6. The setting's default
+
+A lower source still applies to any setting a higher one leaves out.
+
+An empty value counts as unset for `HOST`, `PROXY_SERVER_HTTPS_CONNECTION`, and the [Default Connection](#default-connection) settings, so the next source applies. In `config.json`, leave the key out instead, since an empty value stops startup.
+
+Lines that earlier versions added to `.env` at every start are ignored, and startup logs which lines so you can delete them.
+
 ## Application Configuration
 
 These variables control server behavior, networking, and security.
@@ -17,7 +34,9 @@ These variables control server behavior, networking, and security.
 
 The hostname you open Graph Explorer at, such as `localhost` or `graph.example.com`, without a port. The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does.
 
-**With HTTPS**, `HOST` names the self-signed certificate, as its Subject Alternative Name. It also decides where the certificate comes from, in Docker and from source. Only `HOST` in the environment counts, such as `--env HOST=localhost` or `HOST=localhost pnpm start`. A `HOST` in `.env` or `.env.local` doesn't name the certificate. When it is set, the server reuses the certificate Graph Explorer generated in `cert-info` for that hostname until it expires, serves a certificate you provide as it is, and otherwise generates a fresh self-signed certificate. A new container without a `cert-info` volume generates another, which invalidates any trust you granted to the previous one. When it is unset, the server reuses the certificate files already in `cert-info` and stops if `server.key` or `server.crt` is missing. See [HTTPS Connections](../security/#https-connections) and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
+`HOST` has no default. When it's unset, the UI URL says `localhost`.
+
+**With HTTPS**, `HOST` names the self-signed certificate. See [HTTPS Connections](../security/#https-connections) for when the server reuses or generates it, and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
 
 When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
@@ -61,7 +80,11 @@ When running from source, set it in `.env.local` in your configuration folder, w
 
 > [!WARNING]
 >
-> Leave it unset in a container that publishes ports. The image listens on every interface inside the container, which a published port needs, and setting `127.0.0.1` makes the container unreachable through any port you publish. To keep it private to its host, publish its port on `127.0.0.1` instead, such as `-p 127.0.0.1:443:443`. A container on host networking (`--network host`) has no published port and shares the host's interfaces, so set `127.0.0.1` there to keep it private.
+> In the Docker image, it defaults to `::`, every interface inside the container, which a published port needs.
+>
+> - **Published ports:** leave it unset. `127.0.0.1` makes the container unreachable through any port you publish. To keep it private to its host, publish on `127.0.0.1` instead, such as `-p 127.0.0.1:443:443`.
+> - **Host networking (`--network host`):** set `127.0.0.1` to keep it private, since the container shares the host's interfaces.
+> - **Your own `--entrypoint`:** set `::`, since it skips the image's defaults and listens on `127.0.0.1`.
 
 Example: `0.0.0.0`
 
@@ -102,7 +125,7 @@ Serves the proxy server over HTTPS when true, using the certificate files descri
 Set it to `false` only behind a reverse proxy that terminates TLS, or to try Graph Explorer on your own machine. Plain HTTP that other machines can reach isn't supported, including machines on an internal network or a VPN. See [Serving HTTP Behind a Reverse Proxy](../security/#serving-http-behind-a-reverse-proxy).
 
 - Optional
-- Default `false` in code, `true` in Docker via the entrypoint script
+- Default `false` in code, `true` in the Docker image
 
 ### `PROXY_SERVER_CORS_ORIGIN`
 
@@ -169,11 +192,9 @@ Sets the minimum severity the proxy server logs. Values from highest to lowest a
 
 <Badge text="string" />
 
-Override path for the folder containing `.env` and `defaultConnection.json`. When set, replaces the default path entirely.
+Override path for the folder containing `.env`, `.env.local`, and `defaultConnection.json`. When set, replaces the default path entirely.
 
-At startup, the container writes its settings to this folder: always `.env`, and `defaultConnection.json` too when a default connection is configured. The folder must be writable by the container, or it refuses to start. See [Graph Explorer can't start because it can't write .env](../../guides/troubleshooting/#graph-explorer-cant-start-because-it-cant-write-env) if you hit this.
-
-Mounting `config.json` read-only at `/graph-explorer/config.json` (see [JSON Configuration Approach](#json-configuration-approach)) is unaffected, since that file lives outside the configuration folder.
+Set it in the environment only. Graph Explorer only reads this folder, so you can mount it read-only.
 
 - Optional
 - Default: `<client root>` (`packages/graph-explorer`)
@@ -194,18 +215,7 @@ The server builds the default connection when it starts and serves it at `/defau
 >
 > `PUBLIC_OR_PROXY_ENDPOINT` is a legacy alias for the database URL of a direct default connection. Prefer `GRAPH_CONNECTION_URL`, and set `USING_PROXY_SERVER=false` only when the default connection should connect from the browser.
 
-### Precedence
-
-The default connection settings are `GRAPH_CONNECTION_URL`, `PUBLIC_OR_PROXY_ENDPOINT`, `USING_PROXY_SERVER`, `GRAPH_TYPE`, `SERVICE_TYPE`, `IAM`, `AWS_REGION`, `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`, and `GRAPH_EXP_NODE_EXPANSION_LIMIT`. Each comes from the first of these that sets it, one setting at a time:
-
-1. The environment, such as `docker run -e` flags
-2. `.env.local` in the configuration folder
-3. `config.json`
-4. `.env` in the configuration folder
-
-In the environment, `.env.local`, and `.env`, an empty value, such as `-e GRAPH_CONNECTION_URL=`, counts as unset, so the next source applies. In `config.json`, leave the key out instead, since an empty value stops startup.
-
-Because settings combine one at a time, a setting from a lower source still applies when a higher one leaves it out. For example, with `-e GRAPH_CONNECTION_URL`, a `PUBLIC_OR_PROXY_ENDPOINT` in `.env`, and `USING_PROXY_SERVER` unset, the default connection is a direct connection to the `.env` endpoint. Set `USING_PROXY_SERVER=true`, or remove `PUBLIC_OR_PROXY_ENDPOINT` from `.env`, to keep it proxied.
+The default connection settings are `GRAPH_CONNECTION_URL`, `PUBLIC_OR_PROXY_ENDPOINT`, `USING_PROXY_SERVER`, `GRAPH_TYPE`, `SERVICE_TYPE`, `IAM`, `AWS_REGION`, `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`, and `GRAPH_EXP_NODE_EXPANSION_LIMIT`. Each comes from the first source that sets it, as [Precedence](#precedence) describes. For example, with `-e GRAPH_CONNECTION_URL`, a `PUBLIC_OR_PROXY_ENDPOINT` in `.env`, and `USING_PROXY_SERVER` unset, the default connection is a direct connection to the `.env` endpoint. Set `USING_PROXY_SERVER=true` to keep it proxied.
 
 ### Environment Variables
 
@@ -243,15 +253,16 @@ First, create a `config.json` file containing values for the connection attribut
 }
 ```
 
-The file must be plain JSON, without comments or trailing commas. A file that isn't, including an empty one, stops startup with an error that names the file. A default connection setting set more than once takes its last value. Set `PROXY_SERVER_HTTPS_CONNECTION` only once in `config.json`.
+The file must be plain JSON, without comments or trailing commas. A file that isn't, including an empty one, stops startup with an error that names the file. A setting set more than once takes its last value.
 
 Each setting takes one type of value:
 
-- `IAM`, `USING_PROXY_SERVER`, and `PROXY_SERVER_HTTPS_CONNECTION`: `true` or `false`, or the text `"true"` or `"false"` in any letter case. The legacy key `GRAPH_EXP_HTTPS_CONNECTION` takes the same values and is accepted for earlier deployments, but has no effect. In the Docker image, write it as `"PROXY_SERVER_HTTPS_CONNECTION": true` (or `false`), unquoted, in lowercase, and on one line, because the image's certificate step reads it from the file's text.
+- `IAM`, `USING_PROXY_SERVER`, and `PROXY_SERVER_HTTPS_CONNECTION`: `true` or `false`, or the text `"true"` or `"false"` in any letter case. The legacy key `GRAPH_EXP_HTTPS_CONNECTION` takes the same values and is accepted for earlier deployments, but has no effect.
 - `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT`: a URL, such as `"https://example.com:8182"`.
 - `GRAPH_TYPE`: `"gremlin"`, `"openCypher"`, or `"sparql"`.
 - `SERVICE_TYPE`: `"neptune-db"` or `"neptune-graph"`.
 - `AWS_REGION`: text that isn't empty, such as `"us-west-2"`.
+- `HOST`: a hostname without a port, such as `"graph.example.com"`.
 - `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`: a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes. For example, 240000 is 4 minutes.
 - `GRAPH_EXP_NODE_EXPANSION_LIMIT`: a whole number greater than 0, without quotes.
 
