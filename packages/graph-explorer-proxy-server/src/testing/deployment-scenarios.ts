@@ -337,10 +337,16 @@ function servingConnection(body: unknown, base: ServerStart = https) {
   return served(base, { defaultConnection: { status: 200, body } });
 }
 
-/** A start that serves `text`, which isn't JSON, as the Default Connection. */
-function servingInvalidConnection(text: string, base: ServerStart = https) {
+/** A start that serves text containing `containedText`, which isn't JSON, as the Default Connection. */
+function servingInvalidConnection(
+  containedText: string,
+  base: ServerStart = https,
+) {
   return served(base, {
-    defaultConnection: { status: 200, invalidJson: text },
+    defaultConnection: {
+      status: 200,
+      invalidJson: expect.stringContaining(containedText),
+    },
   });
 }
 
@@ -1021,9 +1027,7 @@ export const deployments: Deployment[] = [
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "True" },
     // The script writes the IAM value as it is, so anything but a JSON
     // boolean makes the file invalid.
-    expected: servingInvalidConnection(
-      expect.stringContaining('"GRAPH_EXP_IAM":True,'),
-    ),
+    expected: servingInvalidConnection('"GRAPH_EXP_IAM":True,'),
   },
   {
     name: "a mounted defaultConnection.json",
@@ -1538,9 +1542,7 @@ export const deployments: Deployment[] = [
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: value },
     // The script writes the IAM value as it is, so anything but a JSON
     // boolean makes the file invalid.
-    expected: servingInvalidConnection(
-      expect.stringContaining(`"GRAPH_EXP_IAM":${value},`),
-    ),
+    expected: servingInvalidConnection(`"GRAPH_EXP_IAM":${value},`),
   })),
   ...[" true", "true\n"].map((value): Deployment => ({
     name: `-e IAM=${JSON.stringify(value)} with GRAPH_CONNECTION_URL`,

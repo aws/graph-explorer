@@ -76,6 +76,7 @@ export default defineConfig({
       "typescript/no-floating-promises": "error",
       "typescript/no-unsafe-call": "error",
       "typescript/no-unsafe-return": "error",
+      "typescript/no-unsafe-argument": "error",
       "no-unused-vars": [
         "error",
         {

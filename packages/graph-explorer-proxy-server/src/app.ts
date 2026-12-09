@@ -103,6 +103,9 @@ const DbQueryHeadersSchema = z.object({
   "db-query-logging-enabled": z.stringbool().optional().default(false),
 });
 
+/** Zod schema for the body of a SPARQL or openCypher query request. */
+const QueryBodySchema = z.object({ query: z.string().min(1) });
+
 const CLIENT_LOG_MESSAGE_MAX_LENGTH = 10_000;
 
 /** Zod schema for the JSON body of a log entry sent by the browser. */
@@ -163,6 +166,13 @@ function onClientDisconnect(res: Response, onDisconnect: () => void) {
     }
   });
 }
+
+/** The fields of an outbound database request that the proxy sets. */
+type DbRequestOptions = {
+  method: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
 
 interface CreateAppOptions {
   configPath: string;
@@ -257,7 +267,7 @@ export function createApp({
   // fields are returned; the fields fed to the signer are signing inputs only.
   async function buildFetchOptions(
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -277,7 +287,7 @@ export function createApp({
           // drop all but the last, diverging from the signed request).
           query: Object.fromEntries(url.searchParams),
           headers: { ...options.headers, host: url.host },
-          body: options.body ?? undefined,
+          body: options.body,
         }),
         { signingRegion: region, signingService: serviceType },
       );
@@ -285,7 +295,7 @@ export function createApp({
     }
     return {
       method: options.method,
-      body: options.body ?? undefined,
+      body: options.body,
       headers,
       compress: false,
       redirect: "error",
@@ -296,7 +306,7 @@ export function createApp({
   // Function to retry fetch requests with exponential backoff.
   const retryFetch = async (
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -356,7 +366,7 @@ export function createApp({
     res: Response,
     next: NextFunction,
     url: string,
-    options: RequestInit,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -444,11 +454,12 @@ export function createApp({
     onClientDisconnect(res, () => void cancelQuery());
 
     // Validate the input before making any external calls.
-    const queryString = req.body.query;
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]SPARQL: Query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[SPARQL] Received database query:\n%s", queryString);
@@ -576,12 +587,13 @@ export function createApp({
       serviceType,
     } = parseDbQueryHeaders(req.headers, allowedDbOrigins);
 
-    const queryString = req.body.query;
     // Validate the input before making any external calls.
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]OpenCypher: query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[openCypher] Received database query:\n%s", queryString);

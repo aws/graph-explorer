@@ -22,7 +22,9 @@ the type as `Map` or `Set` to disambiguate from proper arrays.
 */
 
 /** Serializes JSON data to a form suitable for a file that can be more easily deserialized later. */
-export function serializeData(data: any): any {
+export function serializeData(data: object): object;
+export function serializeData(data: unknown): unknown;
+export function serializeData(data: unknown): unknown {
   if (data instanceof Date) {
     // Wrap dates in an object describing the type and convert to string
     return { __type: "Date", value: data.toISOString() };

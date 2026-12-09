@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import type { TabularInstance } from "./helpers/tableInstanceToTabularInstance";
 
@@ -63,5 +63,22 @@ describe("Tabular", () => {
     rerender(<Parent data={THREE_ROWS} />);
 
     expect(screen.getByTestId("row-count")).toHaveTextContent("3");
+  });
+
+  test("passes a row click to an external row selection handler", () => {
+    const toggleRowSelected = vi.fn();
+    render(
+      <Tabular
+        data={TWO_ROWS}
+        columns={COLUMNS}
+        rowSelectionMode="row"
+        selectedRowIds={{}}
+        toggleRowSelected={toggleRowSelected}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("cell", { name: "b" }));
+
+    expect(toggleRowSelected).toHaveBeenCalledWith("0", undefined);
   });
 });

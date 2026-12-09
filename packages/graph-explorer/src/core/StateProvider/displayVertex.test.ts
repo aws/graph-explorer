@@ -181,17 +181,16 @@ describe("useDisplayVertexFromVertex", () => {
     const vertex = createRandomVertex();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     vertex.attributes = {
       ...vertex.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(vertex, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(vertex.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   it("should not add missing attributes from schema config", () => {
