@@ -103,6 +103,9 @@ const DbQueryHeadersSchema = z.object({
   "db-query-logging-enabled": z.stringbool().optional().default(false),
 });
 
+/** Zod schema for the body of a SPARQL or openCypher query request. */
+const QueryBodySchema = z.object({ query: z.string().min(1) });
+
 const CLIENT_LOG_MESSAGE_MAX_LENGTH = 10_000;
 
 /** Zod schema for the JSON body of a log entry sent by the browser. */
@@ -451,18 +454,19 @@ export function createApp({
     onClientDisconnect(res, () => void cancelQuery());
 
     // Validate the input before making any external calls.
-    const queryString = req.body.query;
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]SPARQL: Query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[SPARQL] Received database query:\n%s", queryString);
     }
 
     const rawUrl = resolveEndpointUrl(graphDbConnectionUrl, "sparql").href;
-    let body = `query=${encodeURIComponent(String(queryString))}`;
+    let body = `query=${encodeURIComponent(queryString)}`;
     if (queryId) {
       body += `&queryId=${encodeURIComponent(queryId)}`;
     }
@@ -583,12 +587,13 @@ export function createApp({
       serviceType,
     } = parseDbQueryHeaders(req.headers, allowedDbOrigins);
 
-    const queryString = req.body.query;
     // Validate the input before making any external calls.
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]OpenCypher: query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[openCypher] Received database query:\n%s", queryString);
@@ -604,7 +609,7 @@ export function createApp({
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
       },
-      body: `query=${encodeURIComponent(String(queryString))}`,
+      body: `query=${encodeURIComponent(queryString)}`,
     };
 
     await fetchData(

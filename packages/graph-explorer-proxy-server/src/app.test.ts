@@ -833,6 +833,30 @@ describe("createApp", () => {
     });
   });
 
+  describe.each([
+    { route: "sparql", error: "[Proxy]SPARQL: Query not provided" },
+    { route: "openCypher", error: "[Proxy]OpenCypher: query not provided" },
+  ])("POST /$route with a query that is not a string", ({ route, error }) => {
+    it.each([
+      { kind: "a number", query: 42 },
+      { kind: "an array", query: ["MATCH (n) RETURN n"] },
+    ])("returns 400 without fetching for $kind", async ({ kind, query }) => {
+      const host = `non-string-${kind.replace(/\W/g, "-")}.example.com`;
+      const app = createTestApp();
+      const response = await request(app)
+        .post(`/${route}`)
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+        .send({ query });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ error });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+  });
+
   // ── Database URLs carrying userinfo ───────────────────────────────
 
   describe("graph-db-connection-url with embedded credentials", () => {
