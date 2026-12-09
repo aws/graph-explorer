@@ -118,7 +118,7 @@ A row with a second start expects a pair.
 
 - A row's `name` describes its inputs only, never its outcome, so it stays true when the outcome changes.
 - A comment directly above `expected` says why the outcome is what it is.
-- A row without a `.env` models an empty mounted configuration folder. The image's default configuration folder ships `packages/graph-explorer/.env`, which sets `SERVICE_TYPE`, a feedback URL, and a fetch timeout, so a row that models the default folder has to say so with `existingEnvFile`.
+- A row without a `.env` models an empty mounted configuration folder. The image's default configuration folder ships `packages/graph-explorer/.env`, which sets a feedback URL, so a row that models the default folder has to say so with `existingEnvFile`.
 - A row's inputs never change once it is added. Its `expected` changes only in the change that changes that behavior, which rewrites the comment to name what changed. So the table's diff shows exactly what a change moved.
 
 `config-pipeline.test.ts` runs every row through the real `docker-entrypoint.sh`, `process-environment.sh`, and `setup-certificates.ts`, with a fake `openssl` that records its calls and writes placeholder files, and copies a certificate generated once with real openssl for `localhost` into `cert-info` for a row's `existingCertificates`, then through dotenv precedence, the Zod schema, `resolveServerConfig`, and `createApp`. A read-only row that refuses to write leaves the folder as mounted, so its `.env` is the one it mounted.
