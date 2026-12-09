@@ -18,6 +18,7 @@ import { cn } from "@/utils";
 import type {
   Config,
   CytoscapeType,
+  ExpandBehavior,
   GraphEdge,
   GraphNode,
   Selection,
@@ -74,6 +75,8 @@ export interface GraphProps<
   layout?: LayoutName;
   additionalLayoutsConfig?: { [key: string]: Partial<cytoscape.LayoutOptions> };
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
+  /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
+  expandBehavior?: ExpandBehavior;
   //callbacks
   // TODO: Update callbacks type
   onGraphClick?: (...args: any) => any;
@@ -197,6 +200,7 @@ export const Graph = ({
   hideDefaultNodeLabels = false,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels = false,
+  expandBehavior,
   ...props
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
@@ -320,6 +324,7 @@ export const Graph = ({
     additionalLayoutsConfig,
     graphStructureVersion,
     mounted,
+    expandBehavior,
   });
 
   // Set the graphRef context value so that the GraphContextProvider can access the graphRef

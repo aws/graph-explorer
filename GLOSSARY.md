@@ -60,7 +60,7 @@ A React-based web application that lets users visually explore graph databases w
 
 **View Layout**: The per-tab state of a view that saves and restores the user's selections for convenience, such as which sidebar panel is active, how wide the sidebar is, which content is toggled on, and which Layout is chosen. A per-tab Storage Scope concept, so it survives a tab's reload but not its close, and a fresh tab starts from the View Layout most recently used. The two are Graph View Layout and Schema View Layout. Never shortened to Layout, which is the positioning algorithm. _Avoid_: Layout (means the algorithm), preferences, settings
 
-**Graph View Layout**: The View Layout for the Graph View, such as the active sidebar panel, sidebar width, active content toggles, table-view height, the details-auto-open preference, and the chosen Layout. _Avoid_: Graph preferences, graph settings
+**Graph View Layout**: The View Layout for the Graph View, such as the active sidebar panel, sidebar width, active content toggles, table-view height, the details-auto-open preference, the highlight-on-expand preference, and the chosen Layout. _Avoid_: Graph preferences, graph settings
 
 **Schema View Layout**: The View Layout for the Schema View, such as the active sidebar panel, sidebar width, the details-auto-open preference, and the chosen Layout. _Avoid_: Schema preferences, schema settings
 
