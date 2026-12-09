@@ -47,9 +47,12 @@ COPY --from=build --chown=0:0 /tmp/node/LICENSE /usr/local/LICENSE
 
 ENV HOME=/graph-explorer
 # The server listens on 127.0.0.1 unless told otherwise. A published port
-# needs it on every interface inside the container. An ENV, unlike the
-# entrypoint, reaches every way node starts here and images built FROM this.
+# needs it on every interface inside the container. An ENV, unlike an
+# entrypoint argument, reaches every way node starts here and images built
+# FROM this.
 ENV PROXY_SERVER_LISTEN_ADDRESS=::
+# Production mode for every way node starts here and images built FROM this.
+ENV NODE_ENV=production
 WORKDIR /graph-explorer
 # Only what the entrypoint and the server read. The server runs its TypeScript
 # source directly and loads @graph-explorer/shared from source through the
@@ -69,4 +72,4 @@ COPY --from=build --chown=0:0 /app/packages/shared/src ./packages/shared/src
 EXPOSE 443
 EXPOSE 80
 EXPOSE 9250
-ENTRYPOINT ["./docker-entrypoint.sh"]
+ENTRYPOINT ["node", "/graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts", "--use-image-defaults"]

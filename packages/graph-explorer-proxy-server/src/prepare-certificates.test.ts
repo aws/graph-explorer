@@ -128,7 +128,7 @@ function unreadableFiles(paths: string[]) {
 
 function missingFiles(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.`,
   );
 }
 
@@ -551,7 +551,7 @@ describe("prepareCertificates", () => {
   it("treats an empty host as no host", () => {
     expect(() => prepare("")).toThrow(
       new CertificateError(
-        `Missing certificate files in ${certDir}: server.key server.crt. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
+        `Missing certificate files in ${certDir}: server.key server.crt. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.`,
       ),
     );
     expect(generate).not.toHaveBeenCalled();

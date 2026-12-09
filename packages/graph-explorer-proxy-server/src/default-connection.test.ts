@@ -9,7 +9,7 @@ import {
   renderDefaultConnection,
 } from "./default-connection.ts";
 import { StartupError } from "./startup-error.ts";
-import { catchError } from "./testing.ts";
+import { catchError, createStartupSources } from "./testing.ts";
 
 type Row = {
   name: string;
@@ -398,19 +398,9 @@ describe("renderDefaultConnection", () => {
   });
 });
 
-function sources(overrides: Partial<StartupSources>): StartupSources {
-  return {
-    environment: {},
-    dotEnvLocal: {},
-    configJson: {},
-    dotEnv: {},
-    ...overrides,
-  };
-}
-
 /** The Default Connection the sources make together, parsed. */
 function loadParsed(given: Partial<StartupSources>): unknown {
-  const loaded = loadDefaultConnection(sources(given));
+  const loaded = loadDefaultConnection(createStartupSources(given));
   if (loaded.kind !== "connection") {
     throw new Error(`Expected a connection, but got ${loaded.kind}`);
   }
@@ -565,7 +555,7 @@ describe("loadDefaultConnection", () => {
     text => {
       const error = catchError(() =>
         loadDefaultConnection(
-          sources({
+          createStartupSources({
             environment: { GRAPH_CONNECTION_URL: "https://db:8182" },
             dotEnvLocal: { GRAPH_EXP_FETCH_REQUEST_TIMEOUT: text },
           }),
@@ -582,7 +572,7 @@ describe("loadDefaultConnection", () => {
   it("leaves the Default Connection to the configuration folder when no source names a URL", () => {
     expect(
       loadDefaultConnection(
-        sources({
+        createStartupSources({
           environment: { AWS_REGION: "us-east-1" },
           configJson: { IAM: true },
         }),
@@ -593,7 +583,7 @@ describe("loadDefaultConnection", () => {
   it("makes no Default Connection when a source names a URL that the settings together don't connect to", () => {
     expect(
       loadDefaultConnection(
-        sources({
+        createStartupSources({
           environment: { USING_PROXY_SERVER: "true" },
           configJson: { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
         }),
@@ -607,7 +597,7 @@ describe("defaultConnectionWarnings", () => {
     expect(
       defaultConnectionWarnings(
         loadDefaultConnection(
-          sources({
+          createStartupSources({
             environment: { USING_PROXY_SERVER: "true" },
             configJson: { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
           }),
@@ -622,7 +612,7 @@ describe("defaultConnectionWarnings", () => {
     expect(
       defaultConnectionWarnings(
         loadDefaultConnection(
-          sources({ environment: { GRAPH_CONNECTION_URL: db } }),
+          createStartupSources({ environment: { GRAPH_CONNECTION_URL: db } }),
         ),
       ),
     ).toStrictEqual([]);
@@ -630,7 +620,9 @@ describe("defaultConnectionWarnings", () => {
 
   it("warns about nothing when no source names a URL", () => {
     expect(
-      defaultConnectionWarnings(loadDefaultConnection(sources({}))),
+      defaultConnectionWarnings(
+        loadDefaultConnection(createStartupSources({})),
+      ),
     ).toStrictEqual([]);
   });
 });

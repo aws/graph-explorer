@@ -1,137 +1,343 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-import { parseEnvironmentValues } from "./env.ts";
+import type { StartupSources } from "./startup-settings.ts";
 
-describe("parseEnvironmentValues", () => {
-  it("returns defaults when env is empty", () => {
-    const result = parseEnvironmentValues({});
+import { ignoredNotebookWarnings, loadServerSettings } from "./env.ts";
+import { StartupError } from "./startup-error.ts";
+import { catchError, createStartupSources } from "./testing.ts";
 
-    expect(result.HOST).toBe("localhost");
-    expect(result.PROXY_SERVER_LISTEN_ADDRESS).toBe("127.0.0.1");
-    expect(result.NEPTUNE_NOTEBOOK).toBe(false);
-    expect(result.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
-    // The port defaults depend on HTTPS, so resolveServerConfig applies them.
-    expect(result.PROXY_SERVER_PORT).toBeUndefined();
-    expect(result.PROXY_SERVER_HTTPS_PORT).toBeUndefined();
-    expect(result.PROXY_SERVER_HTTP_PORT).toBeUndefined();
-    expect(result.LOG_LEVEL).toBe("info");
-    expect(result.LOG_STYLE).toBe("default");
+/** The server settings the sources make, outside the Docker image unless `useImageDefaults` says otherwise. */
+function load(
+  sources: Partial<StartupSources> = {},
+  { useImageDefaults = false }: { useImageDefaults?: boolean } = {},
+) {
+  return loadServerSettings(createStartupSources(sources), {
+    useImageDefaults,
+  });
+}
+
+function fromEnvironment(environment: Record<string, string>) {
+  return load({ environment });
+}
+
+/** The message startup stops with for one setting in the environment it can't use. */
+function refusal(problem: string) {
+  return `Graph Explorer can't start, because it can't use these settings:\n- ${problem} It's set in the environment.`;
+}
+
+function refusalOf(environment: Record<string, string>) {
+  const error = catchError(() => fromEnvironment(environment));
+  expect(error).toBeInstanceOf(StartupError);
+  return error.message;
+}
+
+function conflictMessage(place: string) {
+  return `Graph Explorer can't start, because NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. The Neptune Notebook preset serves Graph Explorer over HTTP and doesn't generate TLS certificates. PROXY_SERVER_HTTPS_CONNECTION is set in ${place}. Set it to false or remove it to run under the notebook preset, or set NEPTUNE_NOTEBOOK to false to run with TLS.`;
+}
+
+describe("loadServerSettings", () => {
+  it("returns the defaults when no source sets anything", () => {
+    expect(load()).toStrictEqual({
+      HOST: undefined,
+      PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1",
+      NEPTUNE_NOTEBOOK: false,
+      PROXY_SERVER_HTTPS_CONNECTION: false,
+      // The port defaults depend on HTTPS, so resolveServerConfig applies them.
+      PROXY_SERVER_PORT: undefined,
+      PROXY_SERVER_HTTPS_PORT: undefined,
+      PROXY_SERVER_HTTP_PORT: undefined,
+      LOG_LEVEL: "info",
+      LOG_STYLE: "default",
+      PROXY_SERVER_CORS_ORIGIN: undefined,
+      PROXY_SERVER_ALLOWED_DB_ORIGINS: undefined,
+    });
   });
 
-  // process-environment.sh applies the notebook preset only on an exact
-  // `= "true"` match. The server has to agree, or it would reject a
-  // configuration the shell set up as an ordinary HTTPS server.
-  describe("NEPTUNE_NOTEBOOK matches the shell's exact-match rule", () => {
-    it("is true only for the exact string true", () => {
+  it("turns HTTPS on with the image defaults", () => {
+    expect(
+      load({}, { useImageDefaults: true }).PROXY_SERVER_HTTPS_CONNECTION,
+    ).toBe(true);
+  });
+
+  it("listens on every interface with the image defaults", () => {
+    expect(
+      load({}, { useImageDefaults: true }).PROXY_SERVER_LISTEN_ADDRESS,
+    ).toBe("::");
+  });
+
+  it.for([
+    [
+      "the environment",
+      { environment: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" } },
+    ],
+    [
+      ".env.local",
+      { dotEnvLocal: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" } },
+    ],
+    [".env", { dotEnv: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" } }],
+  ] as const)(
+    "takes PROXY_SERVER_LISTEN_ADDRESS from %s over the image defaults",
+    ([, sources]) => {
       expect(
-        parseEnvironmentValues({ NEPTUNE_NOTEBOOK: "true" }).NEPTUNE_NOTEBOOK,
+        load(sources, { useImageDefaults: true }).PROXY_SERVER_LISTEN_ADDRESS,
+      ).toBe("127.0.0.1");
+    },
+  );
+
+  describe("PROXY_SERVER_HTTPS_CONNECTION precedence", () => {
+    it.for([
+      [
+        "the environment",
+        {
+          environment: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+          dotEnvLocal: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+          configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+          dotEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        },
+      ],
+      [
+        ".env.local",
+        {
+          dotEnvLocal: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
+          configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+          dotEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        },
+      ],
+      [
+        "config.json",
+        {
+          configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
+          dotEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        },
+      ],
+      [".env", { dotEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" } }],
+    ] as const)(
+      "takes the value in %s over the sources below it and the image default",
+      ([, sources]) => {
+        expect(
+          load(sources, { useImageDefaults: true })
+            .PROXY_SERVER_HTTPS_CONNECTION,
+        ).toBe(false);
+      },
+    );
+
+    it("counts an empty value in the environment as unset, so config.json applies", () => {
+      expect(
+        load(
+          {
+            environment: { PROXY_SERVER_HTTPS_CONNECTION: "" },
+            configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
+          },
+          { useImageDefaults: true },
+        ).PROXY_SERVER_HTTPS_CONNECTION,
+      ).toBe(false);
+    });
+
+    it("counts an empty value in the environment as unset, so the image default applies", () => {
+      expect(
+        load(
+          { environment: { PROXY_SERVER_HTTPS_CONNECTION: "" } },
+          { useImageDefaults: true },
+        ).PROXY_SERVER_HTTPS_CONNECTION,
       ).toBe(true);
     });
 
-    it("is false when unset", () => {
-      expect(parseEnvironmentValues({}).NEPTUNE_NOTEBOOK).toBe(false);
+    it("reads the value in any letter case", () => {
+      expect(
+        fromEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: "TRUE" })
+          .PROXY_SERVER_HTTPS_CONNECTION,
+      ).toBe(true);
+      expect(
+        fromEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: "False" })
+          .PROXY_SERVER_HTTPS_CONNECTION,
+      ).toBe(false);
     });
-
-    // `-e NEPTUNE_NOTEBOOK=` arrives set but empty.
-    it.each(["", "false", "TRUE", "True", "1", "yes", "on", " true"])(
-      "is false for %j without failing the parse",
-      value => {
-        const exit = vi
-          .spyOn(process, "exit")
-          .mockImplementation(() => undefined as never);
-
-        const result = parseEnvironmentValues({ NEPTUNE_NOTEBOOK: value });
-
-        expect(result.NEPTUNE_NOTEBOOK).toBe(false);
-        expect(exit).not.toHaveBeenCalled();
-      },
-    );
   });
 
-  describe("NEPTUNE_NOTEBOOK conflicts with an explicit HTTPS request", () => {
-    const conflictMessage =
-      "NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. " +
-      "The Neptune Notebook preset serves Graph Explorer over HTTP and does " +
-      "not generate TLS certificates, so this combination cannot start. " +
-      "Either set PROXY_SERVER_HTTPS_CONNECTION to false or remove it " +
-      "(from -e flags or config.json) to run under the notebook preset, " +
-      "or set NEPTUNE_NOTEBOOK to false to run with TLS.";
+  it("reads NEPTUNE_NOTEBOOK from the environment only", () => {
+    const fileValues = { NEPTUNE_NOTEBOOK: "true" };
 
-    function captureParseFailure(env: Record<string, string>) {
-      const exit = vi
-        .spyOn(process, "exit")
-        .mockImplementation(() => undefined as never);
-      const error = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+    const settings = load({ dotEnvLocal: fileValues, dotEnv: fileValues });
 
-      parseEnvironmentValues(env);
+    expect(settings.NEPTUNE_NOTEBOOK).toBe(false);
+    expect(settings.LOG_STYLE).toBe("default");
+  });
 
-      return {
-        exited: exit.mock.calls.length > 0,
-        output: error.mock.calls.map(args => args.join(" ")).join("\n"),
-      };
-    }
+  it("reads HOST from every source, the environment first, then .env.local, config.json, and .env", () => {
+    expect(load({ dotEnv: { HOST: "dotenv.example.com" } }).HOST).toBe(
+      "dotenv.example.com",
+    );
+    expect(
+      load({
+        configJson: { HOST: "config.example.com" },
+        dotEnv: { HOST: "dotenv.example.com" },
+      }).HOST,
+    ).toBe("config.example.com");
+    expect(
+      load({
+        dotEnvLocal: { HOST: "local.example.com" },
+        configJson: { HOST: "config.example.com" },
+      }).HOST,
+    ).toBe("local.example.com");
+    expect(
+      load({
+        environment: { HOST: "env.example.com" },
+        dotEnvLocal: { HOST: "local.example.com" },
+        configJson: { HOST: "config.example.com" },
+        dotEnv: { HOST: "dotenv.example.com" },
+      }).HOST,
+    ).toBe("env.example.com");
+  });
 
-    // Failing the parse stops the server before it looks for certificates, so
-    // the operator sees the conflict rather than a missing-certificate error.
-    it("fails the parse at PROXY_SERVER_HTTPS_CONNECTION with the conflict", () => {
-      const { exited, output } = captureParseFailure({
-        NEPTUNE_NOTEBOOK: "true",
-        PROXY_SERVER_HTTPS_CONNECTION: "true",
-      });
+  it("leaves HOST unset when no source sets it, or when it's empty", () => {
+    expect(load({}).HOST).toBeUndefined();
+    expect(load({ environment: { HOST: "" } }).HOST).toBeUndefined();
+  });
 
-      expect(exited).toBe(true);
-      expect(output).toContain(
-        `✖ ${conflictMessage}\n  → at PROXY_SERVER_HTTPS_CONNECTION`,
+  it("reads HOST from the environment", () => {
+    expect(fromEnvironment({ HOST: "my-server" }).HOST).toBe("my-server");
+  });
+
+  describe("the Neptune Notebook preset", () => {
+    // `-e NEPTUNE_NOTEBOOK=` arrives set but empty.
+    it.for(["", "false", "TRUE", "True", "1", "yes", "on", " true"])(
+      "doesn't apply for NEPTUNE_NOTEBOOK=%j",
+      value => {
+        const settings = load(
+          { environment: { NEPTUNE_NOTEBOOK: value } },
+          { useImageDefaults: true },
+        );
+
+        expect(settings.NEPTUNE_NOTEBOOK).toBe(false);
+        expect(settings.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
+        expect(settings.PROXY_SERVER_PORT).toBeUndefined();
+        expect(settings.LOG_STYLE).toBe("default");
+      },
+    );
+
+    it("serves HTTP on port 9250 with CloudWatch logs, even with the image defaults", () => {
+      const settings = load(
+        { environment: { NEPTUNE_NOTEBOOK: "true" } },
+        { useImageDefaults: true },
       );
+
+      expect(settings.NEPTUNE_NOTEBOOK).toBe(true);
+      expect(settings.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+      expect(settings.PROXY_SERVER_PORT).toBe(9250);
+      expect(settings.PROXY_SERVER_HTTP_PORT).toBeUndefined();
+      expect(settings.LOG_STYLE).toBe("cloudwatch");
     });
 
-    it("fails the parse for HTTPS in any case", () => {
-      const { exited, output } = captureParseFailure({
-        NEPTUNE_NOTEBOOK: "true",
-        PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
-      });
-
-      expect(exited).toBe(true);
-      expect(output).toContain(conflictMessage);
+    it("keeps a LOG_STYLE that .env sets", () => {
+      expect(
+        load({
+          environment: { NEPTUNE_NOTEBOOK: "true" },
+          dotEnv: { LOG_STYLE: "default" },
+        }).LOG_STYLE,
+      ).toBe("default");
     });
 
-    it("allows the notebook preset on its own", () => {
-      const result = parseEnvironmentValues({
+    it("keeps a PROXY_SERVER_PORT that .env sets", () => {
+      expect(
+        load({
+          environment: { NEPTUNE_NOTEBOOK: "true" },
+          dotEnv: { PROXY_SERVER_PORT: "8081" },
+        }).PROXY_SERVER_PORT,
+      ).toBe(8081);
+    });
+
+    const notebook = { NEPTUNE_NOTEBOOK: "true" };
+    const httpPort = { PROXY_SERVER_HTTP_PORT: "8080" };
+
+    it.for([
+      ["the environment", { environment: { ...notebook, ...httpPort } }],
+      [".env.local", { environment: notebook, dotEnvLocal: httpPort }],
+      [".env", { environment: notebook, dotEnv: httpPort }],
+    ] as const)(
+      "leaves the port to a PROXY_SERVER_HTTP_PORT in %s",
+      ([, sources]) => {
+        const settings = load(sources);
+
+        expect(settings.PROXY_SERVER_PORT).toBeUndefined();
+        expect(settings.PROXY_SERVER_HTTP_PORT).toBe(8080);
+      },
+    );
+
+    it("starts with HTTPS false from a source", () => {
+      const settings = fromEnvironment({
         NEPTUNE_NOTEBOOK: "true",
         PROXY_SERVER_HTTPS_CONNECTION: "false",
       });
 
-      expect(result.NEPTUNE_NOTEBOOK).toBe(true);
-      expect(result.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
+      expect(settings.NEPTUNE_NOTEBOOK).toBe(true);
+      expect(settings.PROXY_SERVER_HTTPS_CONNECTION).toBe(false);
     });
 
-    it("allows HTTPS on its own", () => {
-      const result = parseEnvironmentValues({
-        NEPTUNE_NOTEBOOK: "false",
-        PROXY_SERVER_HTTPS_CONNECTION: "true",
-      });
+    it.for([
+      [
+        "the environment",
+        { environment: { ...notebook, PROXY_SERVER_HTTPS_CONNECTION: "true" } },
+      ],
+      [
+        "the environment",
+        { environment: { ...notebook, PROXY_SERVER_HTTPS_CONNECTION: "TRUE" } },
+      ],
+      [
+        ".env.local",
+        {
+          environment: notebook,
+          dotEnvLocal: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        },
+      ],
+      [
+        "config.json",
+        {
+          environment: notebook,
+          configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+        },
+      ],
+      [
+        ".env",
+        {
+          environment: notebook,
+          dotEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+        },
+      ],
+    ] as const)(
+      "stops startup when HTTPS is true in %s, naming it",
+      ([place, sources]) => {
+        const error = catchError(() => load(sources));
 
-      expect(result.NEPTUNE_NOTEBOOK).toBe(false);
-      expect(result.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
+        expect(error).toBeInstanceOf(StartupError);
+        expect(error.message).toBe(conflictMessage(place));
+      },
+    );
+  });
+
+  it("allows HTTPS without the preset", () => {
+    const settings = fromEnvironment({
+      NEPTUNE_NOTEBOOK: "false",
+      PROXY_SERVER_HTTPS_CONNECTION: "true",
     });
+
+    expect(settings.NEPTUNE_NOTEBOOK).toBe(false);
+    expect(settings.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
   });
 
   it("parses provided values", () => {
-    const result = parseEnvironmentValues({
+    const settings = fromEnvironment({
       HOST: "my-server",
       PROXY_SERVER_HTTP_PORT: "8080",
       LOG_LEVEL: "error",
     });
 
-    expect(result.HOST).toBe("my-server");
-    expect(result.PROXY_SERVER_HTTP_PORT).toBe(8080);
-    expect(result.LOG_LEVEL).toBe("error");
+    expect(settings.HOST).toBe("my-server");
+    expect(settings.PROXY_SERVER_HTTP_PORT).toBe(8080);
+    expect(settings.LOG_LEVEL).toBe("error");
   });
 
   it("overrides all defaults", () => {
-    const result = parseEnvironmentValues({
+    const settings = fromEnvironment({
       HOST: "my-server.example.com",
       PROXY_SERVER_LISTEN_ADDRESS: "192.0.2.10",
       PROXY_SERVER_HTTPS_CONNECTION: "true",
@@ -141,336 +347,356 @@ describe("parseEnvironmentValues", () => {
       LOG_STYLE: "cloudwatch",
     });
 
-    expect(result.HOST).toBe("my-server.example.com");
-    expect(result.PROXY_SERVER_LISTEN_ADDRESS).toBe("192.0.2.10");
-    expect(result.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
-    expect(result.PROXY_SERVER_HTTPS_PORT).toBe(8443);
-    expect(result.PROXY_SERVER_HTTP_PORT).toBe(8080);
-    expect(result.LOG_LEVEL).toBe("error");
-    expect(result.LOG_STYLE).toBe("cloudwatch");
+    expect(settings.HOST).toBe("my-server.example.com");
+    expect(settings.PROXY_SERVER_LISTEN_ADDRESS).toBe("192.0.2.10");
+    expect(settings.PROXY_SERVER_HTTPS_CONNECTION).toBe(true);
+    expect(settings.PROXY_SERVER_HTTPS_PORT).toBe(8443);
+    expect(settings.PROXY_SERVER_HTTP_PORT).toBe(8080);
+    expect(settings.LOG_LEVEL).toBe("error");
+    expect(settings.LOG_STYLE).toBe("cloudwatch");
   });
 
-  it("handles boolean values case-insensitively", () => {
-    expect(
-      parseEnvironmentValues({ PROXY_SERVER_HTTPS_CONNECTION: "TRUE" })
-        .PROXY_SERVER_HTTPS_CONNECTION,
-    ).toBe(true);
+  it("reads every server setting from .env", () => {
+    const settings = load({
+      dotEnv: {
+        PROXY_SERVER_LISTEN_ADDRESS: "::",
+        PROXY_SERVER_HTTPS_CONNECTION: "false",
+        PROXY_SERVER_PORT: "8443",
+        PROXY_SERVER_HTTPS_PORT: "9443",
+        PROXY_SERVER_HTTP_PORT: "9080",
+        LOG_LEVEL: "debug",
+        LOG_STYLE: "cloudwatch",
+        PROXY_SERVER_CORS_ORIGIN: "https://app.example.com",
+        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://db.example.com:8182",
+      },
+    });
 
-    expect(
-      parseEnvironmentValues({ PROXY_SERVER_HTTPS_CONNECTION: "False" })
-        .PROXY_SERVER_HTTPS_CONNECTION,
-    ).toBe(false);
+    expect(settings).toStrictEqual({
+      HOST: undefined,
+      NEPTUNE_NOTEBOOK: false,
+      PROXY_SERVER_LISTEN_ADDRESS: "::",
+      PROXY_SERVER_HTTPS_CONNECTION: false,
+      PROXY_SERVER_PORT: 8443,
+      PROXY_SERVER_HTTPS_PORT: 9443,
+      PROXY_SERVER_HTTP_PORT: 9080,
+      LOG_LEVEL: "debug",
+      LOG_STYLE: "cloudwatch",
+      PROXY_SERVER_CORS_ORIGIN: ["https://app.example.com"],
+      PROXY_SERVER_ALLOWED_DB_ORIGINS: new Set(["https://db.example.com:8182"]),
+    });
   });
 
   it("coerces port strings to numbers", () => {
-    const result = parseEnvironmentValues({
+    const settings = fromEnvironment({
       PROXY_SERVER_HTTP_PORT: "3000",
       PROXY_SERVER_HTTPS_PORT: "3443",
     });
 
-    expect(result.PROXY_SERVER_HTTP_PORT).toBe(3000);
-    expect(result.PROXY_SERVER_HTTPS_PORT).toBe(3443);
+    expect(settings.PROXY_SERVER_HTTP_PORT).toBe(3000);
+    expect(settings.PROXY_SERVER_HTTPS_PORT).toBe(3443);
   });
 
   it("parses PROXY_SERVER_PORT", () => {
     expect(
-      parseEnvironmentValues({ PROXY_SERVER_PORT: "9250" }).PROXY_SERVER_PORT,
+      fromEnvironment({ PROXY_SERVER_PORT: "9250" }).PROXY_SERVER_PORT,
     ).toBe(9250);
   });
 
-  describe("validation failures", () => {
-    beforeEach(() => {
-      vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
-    });
-
-    it("exits process on invalid PROXY_SERVER_HTTPS_CONNECTION", () => {
-      parseEnvironmentValues({ PROXY_SERVER_HTTPS_CONNECTION: "yes" });
-      expect(process.exit).toHaveBeenCalledWith(1);
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining('Must be "true" or "false"'),
-      );
-    });
-
-    it("exits process on an empty PROXY_SERVER_HTTPS_CONNECTION", () => {
-      parseEnvironmentValues({ PROXY_SERVER_HTTPS_CONNECTION: "" });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    // "tcp://…" is the value a Kubernetes Service named proxy-server injects.
-    it.for(["", "abc", "0", "65536", "80.5", "-1", "tcp://10.43.0.5:80"])(
-      "exits process on PROXY_SERVER_PORT=%j",
-      value => {
-        parseEnvironmentValues({ PROXY_SERVER_PORT: value });
-        expect(process.exit).toHaveBeenCalledWith(1);
-        expect(console.error).toHaveBeenCalledWith(
-          expect.stringContaining("Must be a port number from 1 to 65535"),
-        );
-        expect(console.error).toHaveBeenCalledWith(
-          expect.stringContaining("PROXY_SERVER_PORT"),
-        );
-      },
-    );
-
-    it("exits process on invalid LOG_LEVEL", () => {
-      parseEnvironmentValues({ LOG_LEVEL: "verbose" });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("exits process on invalid LOG_STYLE", () => {
-      parseEnvironmentValues({ LOG_STYLE: "json" });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("exits process when PROXY_SERVER_CORS_ORIGIN is missing the scheme", () => {
-      parseEnvironmentValues({
-        PROXY_SERVER_CORS_ORIGIN: "my-app.example.com",
-      });
-      expect(process.exit).toHaveBeenCalledWith(1);
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("Must be an HTTP or HTTPS URL"),
-      );
-    });
-
-    it("exits process when PROXY_SERVER_CORS_ORIGIN is a wildcard", () => {
-      parseEnvironmentValues({ PROXY_SERVER_CORS_ORIGIN: "*" });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("exits process when PROXY_SERVER_CORS_ORIGIN has a trailing comma", () => {
-      parseEnvironmentValues({
-        PROXY_SERVER_CORS_ORIGIN: "https://example.com,",
-      });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("logs error details on validation failure", () => {
-      parseEnvironmentValues({ LOG_LEVEL: "verbose" });
-      expect(console.error).toHaveBeenCalledWith(
-        "Failed to parse environment values",
-      );
-    });
-  });
-
-  it("ignores unknown env vars", () => {
-    const result = parseEnvironmentValues({
+  it("ignores unknown variables", () => {
+    const settings = fromEnvironment({
       HOST: "my-server",
       SOME_OTHER_VAR: "ignored",
     });
 
-    expect(result.HOST).toBe("my-server");
-    expect(result).not.toHaveProperty("SOME_OTHER_VAR");
+    expect(settings.HOST).toBe("my-server");
+    expect(settings).not.toHaveProperty("SOME_OTHER_VAR");
   });
 
-  it("parses PROXY_SERVER_CORS_ORIGIN when provided", () => {
-    const result = parseEnvironmentValues({
-      PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com",
+  describe("values it can't use", () => {
+    it("stops on an invalid PROXY_SERVER_HTTPS_CONNECTION", () => {
+      expect(refusalOf({ PROXY_SERVER_HTTPS_CONNECTION: "yes" })).toBe(
+        refusal(
+          'PROXY_SERVER_HTTPS_CONNECTION must be "true" or "false", in any letter case.',
+        ),
+      );
     });
 
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toStrictEqual([
-      "https://my-app.example.com",
-    ]);
-  });
+    // "tcp://…" is the value a Kubernetes Service named proxy-server injects.
+    it.for(["", "abc", "0", "65536", "80.5", "-1", "tcp://10.43.0.5:80"])(
+      "stops on PROXY_SERVER_PORT=%j",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_PORT: value })).toBe(
+          refusal("PROXY_SERVER_PORT must be a port number from 1 to 65535."),
+        );
+      },
+    );
 
-  it("parses comma-separated PROXY_SERVER_CORS_ORIGIN values", () => {
-    const result = parseEnvironmentValues({
-      PROXY_SERVER_CORS_ORIGIN:
-        "https://app-a.example.com,https://app-b.example.com",
+    it.for(["PROXY_SERVER_HTTPS_PORT", "PROXY_SERVER_HTTP_PORT"])(
+      "stops on a %s that isn't a number",
+      name => {
+        expect(refusalOf({ [name]: "abc" })).toBe(
+          refusal(`${name} must be a number.`),
+        );
+      },
+    );
+
+    it("stops on an invalid LOG_LEVEL", () => {
+      expect(refusalOf({ LOG_LEVEL: "verbose" })).toBe(
+        refusal(
+          'LOG_LEVEL must be "fatal", "error", "warn", "info", "debug", "trace", or "silent".',
+        ),
+      );
     });
 
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toStrictEqual([
-      "https://app-a.example.com",
-      "https://app-b.example.com",
-    ]);
-  });
-
-  it("trims whitespace around comma-separated PROXY_SERVER_CORS_ORIGIN values", () => {
-    const result = parseEnvironmentValues({
-      PROXY_SERVER_CORS_ORIGIN:
-        "https://app-a.example.com , https://app-b.example.com",
+    it("stops on an invalid LOG_STYLE", () => {
+      expect(refusalOf({ LOG_STYLE: "json" })).toBe(
+        refusal('LOG_STYLE must be "cloudwatch" or "default".'),
+      );
     });
 
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toStrictEqual([
-      "https://app-a.example.com",
-      "https://app-b.example.com",
-    ]);
+    it.for(["my-app.example.com", "*", "https://example.com,"])(
+      "stops on PROXY_SERVER_CORS_ORIGIN=%j",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_CORS_ORIGIN: value })).toBe(
+          refusal(
+            "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
+          ),
+        );
+      },
+    );
   });
 
-  it("defaults PROXY_SERVER_CORS_ORIGIN to undefined when not provided", () => {
-    const result = parseEnvironmentValues({});
-
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toBeUndefined();
-  });
-
-  it("treats empty PROXY_SERVER_CORS_ORIGIN as unset", () => {
-    const result = parseEnvironmentValues({ PROXY_SERVER_CORS_ORIGIN: "" });
-
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toBeUndefined();
-  });
-
-  it("strips trailing slash from PROXY_SERVER_CORS_ORIGIN", () => {
-    const result = parseEnvironmentValues({
-      PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com/",
+  describe("PROXY_SERVER_CORS_ORIGIN", () => {
+    it("parses one origin", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com",
+        }).PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual(["https://my-app.example.com"]);
     });
 
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toStrictEqual([
-      "https://my-app.example.com",
-    ]);
-  });
-
-  it("strips path from PROXY_SERVER_CORS_ORIGIN", () => {
-    const result = parseEnvironmentValues({
-      PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com/app",
+    it("parses comma-separated origins", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_CORS_ORIGIN:
+            "https://app-a.example.com,https://app-b.example.com",
+        }).PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual([
+        "https://app-a.example.com",
+        "https://app-b.example.com",
+      ]);
     });
 
-    expect(result.PROXY_SERVER_CORS_ORIGIN).toStrictEqual([
-      "https://my-app.example.com",
-    ]);
+    it("trims whitespace around comma-separated origins", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_CORS_ORIGIN:
+            "https://app-a.example.com , https://app-b.example.com",
+        }).PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual([
+        "https://app-a.example.com",
+        "https://app-b.example.com",
+      ]);
+    });
+
+    it("is undefined when not provided", () => {
+      expect(fromEnvironment({}).PROXY_SERVER_CORS_ORIGIN).toBeUndefined();
+    });
+
+    it("treats an empty value as unset", () => {
+      expect(
+        fromEnvironment({ PROXY_SERVER_CORS_ORIGIN: "" })
+          .PROXY_SERVER_CORS_ORIGIN,
+      ).toBeUndefined();
+    });
+
+    it("strips a trailing slash", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com/",
+        }).PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual(["https://my-app.example.com"]);
+    });
+
+    it("strips a path", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com/app",
+        }).PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual(["https://my-app.example.com"]);
+    });
   });
 
   describe("PROXY_SERVER_LISTEN_ADDRESS", () => {
-    it.each([
-      "127.0.0.1",
-      "0.0.0.0",
-      "192.0.2.10",
-      "::",
-      "::1",
-      "2001:db8::10",
-    ])("accepts the IP literal %s", address => {
-      expect(
-        parseEnvironmentValues({ PROXY_SERVER_LISTEN_ADDRESS: address })
-          .PROXY_SERVER_LISTEN_ADDRESS,
-      ).toBe(address);
-    });
-  });
+    it.for(["127.0.0.1", "0.0.0.0", "192.0.2.10", "::", "::1", "2001:db8::10"])(
+      "accepts the IP literal %s",
+      address => {
+        expect(
+          fromEnvironment({ PROXY_SERVER_LISTEN_ADDRESS: address })
+            .PROXY_SERVER_LISTEN_ADDRESS,
+        ).toBe(address);
+      },
+    );
 
-  describe("PROXY_SERVER_LISTEN_ADDRESS validation failures", () => {
-    beforeEach(() => {
-      vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
-    });
-
-    it.each([
+    it.for([
       "",
       "localhost",
       "graph-explorer.example.com",
       "[::1]",
       "127.0.0.1:8080",
-    ])("exits naming the variable for %j", value => {
-      parseEnvironmentValues({ PROXY_SERVER_LISTEN_ADDRESS: value });
-
-      expect(process.exit).toHaveBeenCalledWith(1);
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("→ at PROXY_SERVER_LISTEN_ADDRESS"),
-      );
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining(
-          "Must be an IP address such as 127.0.0.1 or ::. An empty value and a hostname are not accepted. Remove the variable to use the default.",
+    ])("stops on %j, naming the setting", value => {
+      expect(refusalOf({ PROXY_SERVER_LISTEN_ADDRESS: value })).toBe(
+        refusal(
+          "PROXY_SERVER_LISTEN_ADDRESS must be an IP address such as 127.0.0.1 or ::. An empty value and a hostname are not accepted. Remove the setting to use the default.",
         ),
       );
     });
   });
 
   describe("PROXY_SERVER_ALLOWED_DB_ORIGINS", () => {
-    it("defaults to undefined when not provided", () => {
-      const result = parseEnvironmentValues({});
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toBeUndefined();
+    it("is undefined when not provided", () => {
+      expect(
+        fromEnvironment({}).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toBeUndefined();
     });
 
-    it("treats empty string as unset", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toBeUndefined();
+    it("treats an empty value as unset", () => {
+      expect(
+        fromEnvironment({ PROXY_SERVER_ALLOWED_DB_ORIGINS: "" })
+          .PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toBeUndefined();
     });
 
-    it("parses a single origin into a Set", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
-        new Set(["https://neptune:8182"]),
-      );
+    it("parses one origin into a Set", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(new Set(["https://neptune:8182"]));
     });
 
     it("parses comma-separated origins into a Set", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS:
-          "https://neptune:8182,https://other-db:8182",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS:
+            "https://neptune:8182,https://other-db:8182",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(
         new Set(["https://neptune:8182", "https://other-db:8182"]),
       );
     });
 
     it("trims whitespace around values", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS:
-          " https://neptune:8182 , https://other:8182 ",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
-        new Set(["https://neptune:8182", "https://other:8182"]),
-      );
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS:
+            " https://neptune:8182 , https://other:8182 ",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(new Set(["https://neptune:8182", "https://other:8182"]));
     });
 
-    it("accepts a trailing slash (treated as no path)", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182/",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
-        new Set(["https://neptune:8182"]),
-      );
+    it("accepts a trailing slash as no path", () => {
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182/",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(new Set(["https://neptune:8182"]));
     });
 
     it("normalizes case to lowercase", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "HTTPS://Neptune:8182",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
-        new Set(["https://neptune:8182"]),
-      );
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS: "HTTPS://Neptune:8182",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(new Set(["https://neptune:8182"]));
     });
 
     it("deduplicates entries", () => {
-      const result = parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS:
-          "https://neptune:8182,https://neptune:8182",
-      });
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS).toEqual(
-        new Set(["https://neptune:8182"]),
+      expect(
+        fromEnvironment({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS:
+            "https://neptune:8182,https://neptune:8182",
+        }).PROXY_SERVER_ALLOWED_DB_ORIGINS,
+      ).toStrictEqual(new Set(["https://neptune:8182"]));
+    });
+
+    it.for(["not-a-url", "https://neptune:8182,"])("stops on %j", value => {
+      expect(refusalOf({ PROXY_SERVER_ALLOWED_DB_ORIGINS: value })).toBe(
+        refusal(
+          "PROXY_SERVER_ALLOWED_DB_ORIGINS must be HTTP or HTTPS URLs separated by commas, such as https://neptune:8182.",
+        ),
       );
-      expect(result.PROXY_SERVER_ALLOWED_DB_ORIGINS!.size).toBe(1);
-    });
-  });
-
-  describe("PROXY_SERVER_ALLOWED_DB_ORIGINS validation failures", () => {
-    beforeEach(() => {
-      vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
     });
 
-    it("exits process when value is not a valid URL", () => {
-      parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "not-a-url",
-      });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("exits process when value has a trailing comma", () => {
-      parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182,",
-      });
-      expect(process.exit).toHaveBeenCalledWith(1);
-    });
-
-    it("exits process when value contains a path", () => {
-      parseEnvironmentValues({
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182/some/path",
-      });
-      expect(process.exit).toHaveBeenCalledWith(1);
-      expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("origin only"),
+    it("stops on a value with a path", () => {
+      expect(
+        refusalOf({
+          PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://neptune:8182/some/path",
+        }),
+      ).toBe(
+        refusal(
+          "PROXY_SERVER_ALLOWED_DB_ORIGINS must be origins only, such as https://neptune:8182, without a path.",
+        ),
       );
     });
   });
+});
+
+describe("ignoredNotebookWarnings", () => {
+  it("warns about a NEPTUNE_NOTEBOOK in .env.local or .env", () => {
+    expect(
+      ignoredNotebookWarnings(
+        createStartupSources({
+          dotEnvLocal: { NEPTUNE_NOTEBOOK: "true" },
+          dotEnv: { NEPTUNE_NOTEBOOK: "true" },
+        }),
+      ),
+    ).toStrictEqual([
+      "NEPTUNE_NOTEBOOK in .env.local is ignored. Set NEPTUNE_NOTEBOOK in the environment instead, such as --env NEPTUNE_NOTEBOOK=true with docker run.",
+      "NEPTUNE_NOTEBOOK in .env is ignored. Set NEPTUNE_NOTEBOOK in the environment instead, such as --env NEPTUNE_NOTEBOOK=true with docker run.",
+    ]);
+  });
+
+  it("gives no warning when NEPTUNE_NOTEBOOK is only in the environment", () => {
+    expect(
+      ignoredNotebookWarnings(
+        createStartupSources({ environment: { NEPTUNE_NOTEBOOK: "true" } }),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("gives no warning for NEPTUNE_NOTEBOOK=true in .env when the environment sets it too", () => {
+    expect(
+      ignoredNotebookWarnings(
+        createStartupSources({
+          environment: { NEPTUNE_NOTEBOOK: "true" },
+          dotEnv: { NEPTUNE_NOTEBOOK: "true" },
+        }),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("warns about NEPTUNE_NOTEBOOK=true in .env when the environment sets it to false", () => {
+    expect(
+      ignoredNotebookWarnings(
+        createStartupSources({
+          environment: { NEPTUNE_NOTEBOOK: "false" },
+          dotEnv: { NEPTUNE_NOTEBOOK: "true" },
+        }),
+      ),
+    ).toStrictEqual([
+      "NEPTUNE_NOTEBOOK in .env is ignored. Set NEPTUNE_NOTEBOOK in the environment instead, such as --env NEPTUNE_NOTEBOOK=true with docker run.",
+    ]);
+  });
+
+  it.for(["false", "TRUE", ""])(
+    "gives no warning for NEPTUNE_NOTEBOOK=%s in .env, which would change nothing",
+    value => {
+      expect(
+        ignoredNotebookWarnings(
+          createStartupSources({ dotEnv: { NEPTUNE_NOTEBOOK: value } }),
+        ),
+      ).toStrictEqual([]);
+    },
+  );
 });

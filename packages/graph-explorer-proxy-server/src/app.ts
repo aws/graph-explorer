@@ -23,7 +23,7 @@ import {
 } from "./blocked-addresses.ts";
 import { errorHandlingMiddleware } from "./error-handler.ts";
 import { HttpError, RequestValidationError } from "./errors.ts";
-import { hostCheckMiddleware } from "./host-check.ts";
+import { type HostCheck, hostCheckMiddleware } from "./host-check.ts";
 import {
   type AppLogger,
   CLIENT_LOG_PATH,
@@ -185,8 +185,8 @@ interface CreateAppOptions {
   version?: string;
   corsOrigin?: string[];
   allowedDbOrigins?: Set<string>;
-  /** When set, a request whose Host is not localhost, a .localhost name, an IP address, or this name gets a 403. */
-  allowedHost?: string;
+  /** When set, a request whose Host is not localhost, a .localhost name, an IP address, or its `allowedHost` gets a 403. */
+  hostCheck?: HostCheck;
 }
 
 export function createApp({
@@ -197,13 +197,13 @@ export function createApp({
   version,
   corsOrigin,
   allowedDbOrigins,
-  allowedHost,
+  hostCheck,
 }: CreateAppOptions): express.Express {
   const app = express();
 
   app.use(requestLoggingMiddleware());
-  if (allowedHost !== undefined) {
-    app.use(hostCheckMiddleware(allowedHost));
+  if (hostCheck !== undefined) {
+    app.use(hostCheckMiddleware(hostCheck));
   }
   app.use(compression());
   if (corsOrigin) {

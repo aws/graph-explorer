@@ -440,7 +440,7 @@ function canRead(filePath: string) {
 
 function missingFilesError(certDir: string, missing: string[]) {
   return new CertificateError(
-    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
+    `Missing certificate files in ${certDir}: ${missing.join(" ")}. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.`,
   );
 }
 

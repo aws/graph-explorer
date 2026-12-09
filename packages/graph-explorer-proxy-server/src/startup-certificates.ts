@@ -7,19 +7,17 @@ import {
 } from "./certificates.ts";
 
 /**
- * Makes sure `certDir` holds the certificate the server serves when HTTPS is on, reusing or generating one for `host`, and logs that it skipped the step when HTTPS is off. Throws a `CertificateError` when it can't.
+ * Makes sure `certDir` holds the certificate the server serves when HTTPS is on, reusing or generating one for `HOST`, and logs that it skipped the step when HTTPS is off. Throws a `CertificateError` when it can't.
  */
 export function setUpCertificates({
   env,
-  host,
   certDir,
   logger,
 }: {
   env: Pick<
     EnvironmentValues,
-    "NEPTUNE_NOTEBOOK" | "PROXY_SERVER_HTTPS_CONNECTION"
+    "HOST" | "NEPTUNE_NOTEBOOK" | "PROXY_SERVER_HTTPS_CONNECTION"
   >;
-  host: string | undefined;
   certDir: string;
   logger: { info(message: string): void; warn(message: string): void };
 }): void {
@@ -32,8 +30,9 @@ export function setUpCertificates({
     return;
   }
 
+  const host = env.HOST;
   if (!host) {
-    logger.info("No HOST environment variable specified.");
+    logger.info("HOST isn't set, so no self-signed certificate is generated.");
   }
 
   prepareCertificates({

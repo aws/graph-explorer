@@ -9,6 +9,7 @@ import {
   type ConfigJsonSettings,
   readConfigJson,
 } from "./config-json.ts";
+import { type LineRange, stripLegacyStartupBlocks } from "./env-file.ts";
 import {
   isFileSystemError,
   isMissingFileError,
@@ -33,6 +34,8 @@ export type StartupSources = {
   configJson: ConfigJsonSettings;
   /** The variables in the configuration folder's `.env`, or none without one. */
   dotEnv: Record<string, string>;
+  /** The lines of `.env` that earlier versions appended, which no setting reads. */
+  ignoredDotEnvLines: LineRange[];
 };
 
 /** How a group of settings is read. */
@@ -97,7 +100,7 @@ function configJsonTier<S extends Record<string, unknown>>(
   };
 }
 
-function placeOf(source: SettingSource) {
+export function placeOf(source: SettingSource) {
   return source === "environment" ? "the environment" : source;
 }
 
@@ -114,13 +117,20 @@ export function readStartupSources({
   configPath: string;
   configJsonPath: string;
 }): StartupSources {
+  const dotEnvLocal = dotenv.parse(
+    readTextFile(path.join(configPath, ".env.local")) ?? "",
+  );
+  const configJson = readConfigJson(configJsonPath) ?? {};
+  // Only .env, since earlier versions appended to no other file.
+  const dotEnv = stripLegacyStartupBlocks(
+    readTextFile(path.join(configPath, ".env")) ?? "",
+  );
   return {
     environment: { ...environment },
-    dotEnvLocal: dotenv.parse(
-      readTextFile(path.join(configPath, ".env.local")) ?? "",
-    ),
-    configJson: readConfigJson(configJsonPath) ?? {},
-    dotEnv: dotenv.parse(readTextFile(path.join(configPath, ".env")) ?? ""),
+    dotEnvLocal,
+    configJson,
+    dotEnv: dotenv.parse(dotEnv.text),
+    ignoredDotEnvLines: dotEnv.ignoredLines,
   };
 }
 
