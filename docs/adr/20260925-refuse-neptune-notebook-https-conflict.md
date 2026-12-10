@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-09-25
 - **Updated:** 2026-12-08: a `NEPTUNE_NOTEBOOK` key in `config.json` stops startup, so the preset comes only from the environment. See ADR `plain-json-config-with-one-type-per-setting`.
-- **Updated:** 2026-12-08: the server applies the preset itself after merging every source, refuses an HTTPS true from any of them, and the shell scripts are gone. See ADR `one-precedence-order-for-every-setting`.
+- **Updated:** 2026-12-08: the server applies the preset itself after merging every source, refuses an HTTPS true from any of them, and the shell scripts' steps are gone, with `docker-entrypoint.sh` kept only as a shim that starts the server. See ADR `one-precedence-order-for-every-setting`.
 - **Related:** #2252. Affects `loadServerSettings` in `packages/graph-explorer-proxy-server/src/env.ts`.
 
 ## Context

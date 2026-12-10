@@ -84,7 +84,7 @@ When running from source, set it in `.env.local` in your configuration folder, w
 >
 > - **Published ports:** leave it unset. `127.0.0.1` makes the container unreachable through any port you publish. To keep it private to its host, publish on `127.0.0.1` instead, such as `-p 127.0.0.1:443:443`.
 > - **Host networking (`--network host`):** set `127.0.0.1` to keep it private, since the container shares the host's interfaces.
-> - **Your own `--entrypoint`:** set `::`, since it skips the image's defaults and listens on `127.0.0.1`.
+> - **Your own `--entrypoint`:** set `::` unless it runs the image's own start command, since any other start listens on `127.0.0.1`.
 
 Example: `0.0.0.0`
 
