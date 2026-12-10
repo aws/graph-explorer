@@ -1,5 +1,5 @@
 /** The page sizes a table offers when the caller passes none. */
-export const DEFAULT_PAGE_OPTIONS = [10, 20, 50];
+export const DEFAULT_PAGE_OPTIONS = [10, 20, 50, 100];
 
 /**
  * The offered page size nearest to the given one. A size halfway between

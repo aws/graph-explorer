@@ -3,14 +3,13 @@ import { describe, expect, test } from "vite-plus/test";
 import { nearestPageOption } from "./pageOptions";
 
 describe("nearestPageOption", () => {
-  test.each([10, 20, 50])("keeps %d, which the table offers", pageSize => {
+  test.each([10, 20, 50, 100])("keeps %d, which the table offers", pageSize => {
     expect(nearestPageOption(pageSize)).toBe(pageSize);
   });
 
   test.each([
-    [51, 50],
-    [100, 50],
-    [1000, 50],
+    [101, 100],
+    [1000, 100],
   ])("reads %d as the largest size, %d", (pageSize, expected) => {
     expect(nearestPageOption(pageSize)).toBe(expected);
   });
@@ -28,6 +27,9 @@ describe("nearestPageOption", () => {
     [18, 20],
     [30, 20],
     [40, 50],
+    [51, 50],
+    [60, 50],
+    [80, 100],
   ])("reads %d as the nearer size, %d", (pageSize, expected) => {
     expect(nearestPageOption(pageSize)).toBe(expected);
   });
@@ -35,6 +37,7 @@ describe("nearestPageOption", () => {
   test.each([
     [15, 20],
     [35, 50],
+    [75, 100],
   ])(
     "reads %d, halfway between two sizes, as the larger, %d",
     (pageSize, expected) => {
