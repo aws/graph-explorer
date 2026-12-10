@@ -60,7 +60,7 @@ description: Visualize the schema of your graph database.
 
 A new page in Features, Guides, or References gets a `LinkCard` with its `description` in its section's `index.mdx`.
 
-Starlight generates each page's table of contents, so don't hand-write a list of links to headings on the same page.
+Starlight generates each page's table of contents, so don't hand-write a list of links to headings on the same page. A lookup table that maps what the reader sees, such as an error message, to the section that fixes it is not a table of contents, as on `guides/troubleshooting.mdx`.
 
 Tag every code fence with a language: `bash` only for commands a reader runs, and `ini` for environment settings. Write image alt text that says what the image shows.
 
