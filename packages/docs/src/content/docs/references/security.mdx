@@ -144,7 +144,7 @@ A new container's `cert-info` starts with only the openssl templates, so with `H
 To keep one certificate across replacements, mount `cert-info` as a named volume. With `HOST` set, a new container reuses the volume's certificate while it is the one Graph Explorer generated for `HOST` and neither `server.crt` nor `rootCA.crt` has expired, so every container can run the same command:
 
 ```bash
-docker run -p 443:443 \
+docker run -p 127.0.0.1:443:443 \
   --env HOST=localhost \
   -v graph-explorer-certs:/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
   public.ecr.aws/neptune/graph-explorer
@@ -166,6 +166,8 @@ docker run -p 443:443 \
   -v /path/to/your/server.crt:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.crt \
   public.ecr.aws/neptune/graph-explorer
 ```
+
+This publishes Graph Explorer on every network interface of the host. Limit who can reach it as described in [Access Control](#access-control).
 
 ### Serving HTTP Behind a Reverse Proxy
 
