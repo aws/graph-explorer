@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { z } from "zod";
 
 import {
@@ -32,7 +37,7 @@ import {
 } from "@/components";
 import {
   type ColumnDefinition,
-  DEFAULT_PAGE_OPTIONS,
+  nearestPageOption,
   PaginationControl,
   TabularEmptyBodyControls,
   TabularFooterControls,
@@ -77,6 +82,8 @@ export default function DataExplorer() {
   const { vertexType } = useParams();
   const navigate = useNavigate();
   const vtConfigs = useDisplayVertexTypeConfigs();
+  const [searchParams] = useSearchParams();
+  const pagingSearch = normalizedPagingSearch(searchParams);
 
   useEffect(() => {
     if (vertexType) {
@@ -106,9 +113,13 @@ export default function DataExplorer() {
 
   return (
     <Layout>
-      <PanelGroup className="grid">
-        <DataExplorerContent vertexType={createVertexType(vertexType)} />
-      </PanelGroup>
+      {pagingSearch !== null ? (
+        <Navigate to={{ search: pagingSearch }} replace />
+      ) : (
+        <PanelGroup className="grid">
+          <DataExplorerContent vertexType={createVertexType(vertexType)} />
+        </PanelGroup>
+      )}
     </Layout>
   );
 }
@@ -358,20 +369,39 @@ const DEFAULT_PAGE_SIZE = 20;
 const pagingSearchParamsSchema = z.object({
   page: digitStringSchema.pipe(positiveWholeNumberSchema).catch(DEFAULT_PAGE),
   pageSize: digitStringSchema
-    .pipe(z.number().refine(size => DEFAULT_PAGE_OPTIONS.includes(size)))
+    .refine(size => size >= 1)
+    .transform(nearestPageOption)
     .catch(DEFAULT_PAGE_SIZE),
 });
 
 /**
  * Reads the page and page size from the URL. A page that is not a whole
- * number of at least 1, or a page size the table does not offer, reads as
- * the default.
+ * number of at least 1 reads as the first page. A page size of digits worth
+ * at least 1 reads as the nearest size the table offers, however large, and
+ * any other reads as the default.
  */
 function parsePagingSearchParams(searchParams: URLSearchParams) {
   return pagingSearchParamsSchema.parse({
     page: searchParams.get("page"),
     pageSize: searchParams.get("pageSize"),
   });
+}
+
+/**
+ * The URL's search string with its page and page size written as they read,
+ * or null when the URL already says what it reads as. A paging param the URL
+ * leaves out stays out.
+ */
+function normalizedPagingSearch(searchParams: URLSearchParams): string | null {
+  const paging = parsePagingSearchParams(searchParams);
+  const normalized = new URLSearchParams(searchParams);
+  for (const key of ["page", "pageSize"] as const) {
+    if (searchParams.has(key)) {
+      normalized.set(key, String(paging[key]));
+    }
+  }
+  const search = normalized.toString();
+  return search === searchParams.toString() ? null : search;
 }
 
 function usePagingOptions() {
