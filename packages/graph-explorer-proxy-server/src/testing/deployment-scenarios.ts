@@ -1,10 +1,7 @@
-import fs from "fs";
-import path from "path";
 import { expect } from "vite-plus/test";
 
 import type { EnvironmentValues } from "../env.ts";
 
-import { clientRoot } from "../paths.ts";
 import { legacyStartupBlock, withoutBlankLines } from "../testing.ts";
 
 /** What `GET /defaultConnection` returned. */
@@ -253,8 +250,9 @@ const notebookContainerBlock = {
   graphExpHttps: "false",
 } as const;
 
-/** The `.env` the image ships in its configuration folder. */
-const imageEnvFile = fs.readFileSync(path.join(clientRoot, ".env"), "utf-8");
+/** The `.env` earlier images shipped in their configuration folder, which set only the feedback URL. */
+const earlierImageEnvFile =
+  "## Feedback URL\nGRAPH_EXP_FEEDBACK_URL=https://github.com/aws/graph-explorer/issues/new/choose\n";
 
 const clusterUrl = "https://my-cluster.us-west-2.neptune.amazonaws.com:8182";
 
@@ -1215,6 +1213,13 @@ export const deployments: Deployment[] = [
     }),
   },
   {
+    name: "the .env an earlier image shipped, after two starts of an HTTPS container",
+    existingEnvFile: `${earlierImageEnvFile}${legacyStartupBlock(httpsContainerBlock).repeat(2)}`,
+    // The server ignores the two appended blocks, lines 3-14, and keeps the
+    // feedback lines. HTTPS is on by the image default.
+    expected: served(https, { warnings: [ignoredLines("3-14")] }),
+  },
+  {
     name: "-e NEPTUNE_NOTEBOOK=true with PROXY_SERVER_PORT and LOG_STYLE in .env.local",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     existingEnvLocalFile: "PROXY_SERVER_PORT=8082\nLOG_STYLE=default\n",
@@ -1343,11 +1348,10 @@ export const deployments: Deployment[] = [
     ),
   },
   {
-    name: "the image's own .env with -e GRAPH_CONNECTION_URL",
-    existingEnvFile: imageEnvFile,
+    name: "the .env an earlier image shipped, with -e GRAPH_CONNECTION_URL",
+    existingEnvFile: earlierImageEnvFile,
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
-    // The image's .env holds no Default Connection settings, so the server
-    // builds it from -e alone.
+    // That .env holds no Default Connection settings, so the server builds it from -e alone.
     expected: servingConnection(proxiedConnection()),
   },
   {

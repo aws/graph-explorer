@@ -63,6 +63,16 @@ jobs:
             (command -v dnf && echo "FAIL: dnf found" && exit 1) || echo "✓ dnf absent"
           '
 
+      - name: Verify the image ships no .env
+        run: |
+          docker run --rm --entrypoint="" test-image sh -c '
+            if test -e /graph-explorer/packages/graph-explorer/.env; then
+              echo "FAIL: /graph-explorer/packages/graph-explorer/.env found"
+              exit 1
+            fi
+            echo "✓ .env absent"
+          '
+
       # One run per way the image starts the server: plain HTTP on 80,
       # notebook mode on 9250, and HTTPS on 443, where HOST makes the server
       # generate a self-signed certificate. The ports are published on

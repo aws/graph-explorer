@@ -86,6 +86,11 @@ declare global {
 
   /** Graph explorer version extracted from package.json */
   const __GRAPH_EXP_VERSION__: string;
+
+  interface ImportMetaEnv {
+    /** The page the Feedback link in Settings opens, set at build time. */
+    readonly GRAPH_EXP_FEEDBACK_URL?: string;
+  }
 }
 
 declare module "rc-dock" {

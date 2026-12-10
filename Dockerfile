@@ -55,7 +55,6 @@ WORKDIR /graph-explorer
 COPY --from=deps --chown=0:0 /app/node_modules ./node_modules
 COPY --from=deps --chown=0:0 /app/packages/graph-explorer-proxy-server/node_modules ./packages/graph-explorer-proxy-server/node_modules
 COPY --from=build --chown=0:0 /app/LICENSE /app/NOTICE /app/THIRD_PARTY_LICENSES.txt ./
-COPY --from=build --chown=0:0 /app/packages/graph-explorer/.env ./packages/graph-explorer/
 COPY --from=build --chown=0:0 /app/packages/graph-explorer/dist ./packages/graph-explorer/dist
 COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/package.json ./packages/graph-explorer-proxy-server/
 COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/cert-info ./packages/graph-explorer-proxy-server/cert-info

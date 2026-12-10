@@ -111,7 +111,7 @@ A row with a second start expects a pair.
 
 - A row's `name` describes its inputs only, never its outcome, so it stays true when the outcome changes.
 - A comment directly above `expected` says why the outcome is what it is.
-- A row without a `.env` models an empty mounted configuration folder. The image's default configuration folder ships `packages/graph-explorer/.env`, which sets a feedback URL, so a row that models the default folder has to say so with `existingEnvFile`.
+- A row without a `.env` models a configuration folder that has none, which is what an empty mount and the image's default folder both are. Earlier images shipped a `.env` that set only a feedback URL; a row that models a folder an earlier image left uses `earlierImageEnvFile`.
 - A row's inputs never change once it is added. Its `expected` changes only in the change that changes that behavior, which rewrites the comment to name what changed. So the table's diff shows exactly what a change moved.
 
 `config-pipeline.test.ts` runs every row through `loadStartup` with `useImageDefaults: true`, the environment being `HOST` plus the row's `-e` flags, then `setUpCertificates()` with the certificate folder at `./cert-info`, then `createApp`, which serves `/defaultConnection`. A fake `openssl` records its calls and copies in the files of a certificate generated once with real openssl for `localhost`, so a later start can reuse what an earlier one generated. A row's `existingCertificates` copies that certificate into `cert-info` before the first start. After every start it checks that the configuration folder is exactly as mounted.

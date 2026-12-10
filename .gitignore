@@ -3,6 +3,7 @@
 **/.vs/
 **/.idea/
 **/dist/
+**/.env
 **/.env.local
 
 # IntelliJ IDEA module files

@@ -230,7 +230,7 @@ If `pnpm install` fails due to one of these checks, evaluate whether the depende
 
 ## Local environment overrides
 
-Create a `.env.local` file in `packages/graph-explorer/` to override environment variables without modifying tracked files. This file is gitignored and will not be committed.
+Create a `.env.local` file in `packages/graph-explorer/` to set environment variables on your machine. Git ignores it.
 
 Example `packages/graph-explorer/.env.local`:
 
