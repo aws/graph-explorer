@@ -12,9 +12,12 @@ import {
   resolveSettings,
   type SettingsDefinition,
   settingValues,
-  type StartupSources,
 } from "./startup-settings.ts";
-import { catchError } from "./testing.ts";
+import {
+  catchError,
+  createStartupSources,
+  legacyStartupBlock,
+} from "./testing.ts";
 
 type TestSettings = {
   AWS_REGION: string;
@@ -41,22 +44,21 @@ const definition: SettingsDefinition<TestSettings> = {
   }),
 };
 
-function sources(overrides: Partial<StartupSources>): StartupSources {
-  return {
-    environment: {},
-    dotEnvLocal: {},
-    configJson: {},
-    dotEnv: {},
-    ...overrides,
-  };
-}
-
 describe("resolveSettings", () => {
   it.for([
-    ["environment", sources({ environment: { AWS_REGION: "eu-west-1" } })],
-    [".env.local", sources({ dotEnvLocal: { AWS_REGION: "eu-west-1" } })],
-    ["config.json", sources({ configJson: { AWS_REGION: "eu-west-1" } })],
-    [".env", sources({ dotEnv: { AWS_REGION: "eu-west-1" } })],
+    [
+      "environment",
+      createStartupSources({ environment: { AWS_REGION: "eu-west-1" } }),
+    ],
+    [
+      ".env.local",
+      createStartupSources({ dotEnvLocal: { AWS_REGION: "eu-west-1" } }),
+    ],
+    [
+      "config.json",
+      createStartupSources({ configJson: { AWS_REGION: "eu-west-1" } }),
+    ],
+    [".env", createStartupSources({ dotEnv: { AWS_REGION: "eu-west-1" } })],
   ] as const)("resolves a setting from the %s alone", ([source, given]) => {
     expect(resolveSettings(given, definition)).toStrictEqual({
       AWS_REGION: { value: "eu-west-1", source },
@@ -65,7 +67,7 @@ describe("resolveSettings", () => {
 
   it("takes a setting set in every source from the environment", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         environment: { AWS_REGION: "from-environment" },
         dotEnvLocal: { AWS_REGION: "from-env-local" },
         configJson: { AWS_REGION: "from-config-json" },
@@ -81,7 +83,7 @@ describe("resolveSettings", () => {
 
   it("takes a setting the environment leaves unset from .env.local over config.json and .env", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         dotEnvLocal: { AWS_REGION: "from-env-local" },
         configJson: { AWS_REGION: "from-config-json" },
         dotEnv: { AWS_REGION: "from-env" },
@@ -96,7 +98,7 @@ describe("resolveSettings", () => {
 
   it("takes a setting from config.json over .env", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         configJson: { AWS_REGION: "from-config-json" },
         dotEnv: { AWS_REGION: "from-env" },
       }),
@@ -110,7 +112,7 @@ describe("resolveSettings", () => {
 
   it("resolves each setting from its own source in the same call", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         environment: { LOG_STYLE: "cloudwatch" },
         configJson: { GRAPH_EXP_NODE_EXPANSION_LIMIT: 500 },
         dotEnv: { AWS_REGION: "eu-west-1" },
@@ -127,7 +129,7 @@ describe("resolveSettings", () => {
 
   it("treats an empty value for a setting config.json can hold as unset", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         environment: { AWS_REGION: "" },
         dotEnvLocal: { AWS_REGION: "eu-west-1" },
       }),
@@ -141,7 +143,7 @@ describe("resolveSettings", () => {
 
   it("reads an empty value for a setting config.json can't hold", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         environment: { LOG_STYLE: "" },
         dotEnv: { LOG_STYLE: "cloudwatch" },
       }),
@@ -156,7 +158,9 @@ describe("resolveSettings", () => {
   it("throws for a value it refuses, naming where it is set", () => {
     const error = catchError(() =>
       resolveSettings(
-        sources({ dotEnv: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "-5" } }),
+        createStartupSources({
+          dotEnv: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "-5" },
+        }),
         definition,
       ),
     );
@@ -169,7 +173,7 @@ describe("resolveSettings", () => {
 
   it("ignores a refused value under one that takes effect", () => {
     const resolved = resolveSettings(
-      sources({
+      createStartupSources({
         environment: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "500" },
         dotEnv: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "-5" },
       }),
@@ -194,7 +198,7 @@ describe("resolveSettings", () => {
 
     const error = catchError(() =>
       resolveSettings(
-        sources({
+        createStartupSources({
           environment: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "many" },
           dotEnvLocal: { AWS_REGION: "Not a region" },
         }),
@@ -250,6 +254,7 @@ describe("readStartupSources", () => {
       dotEnvLocal: {},
       configJson: {},
       dotEnv: {},
+      ignoredDotEnvLines: [],
     });
   });
 
@@ -268,6 +273,43 @@ describe("readStartupSources", () => {
       dotEnvLocal: { AWS_REGION: "from-env-local" },
       configJson: { AWS_REGION: "from-config-json" },
       dotEnv: { AWS_REGION: "from-env" },
+      ignoredDotEnvLines: [],
+    });
+  });
+
+  it("leaves out the lines earlier versions appended to .env, and lists them", () => {
+    fs.writeFileSync(
+      path.join(configPath, ".env"),
+      `LOG_LEVEL=debug\n${legacyStartupBlock({ neptuneNotebook: "false", https: "true", graphExpHttps: "true" })}`,
+    );
+
+    const sources = readStartupSources({
+      environment: {},
+      configPath,
+      configJsonPath,
+    });
+
+    expect(sources.dotEnv).toStrictEqual({ LOG_LEVEL: "debug" });
+    expect(sources.ignoredDotEnvLines).toStrictEqual([{ first: 2, last: 7 }]);
+  });
+
+  it("reads every line of .env.local, even those earlier versions appended to .env", () => {
+    fs.writeFileSync(
+      path.join(configPath, ".env.local"),
+      legacyStartupBlock({
+        neptuneNotebook: "false",
+        https: "false",
+        graphExpHttps: "true",
+      }),
+    );
+
+    expect(
+      readStartupSources({ environment: {}, configPath, configJsonPath })
+        .dotEnvLocal,
+    ).toStrictEqual({
+      NEPTUNE_NOTEBOOK: "false",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      GRAPH_EXP_HTTPS_CONNECTION: "true",
     });
   });
 

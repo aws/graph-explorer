@@ -121,11 +121,15 @@ describe("node-server.ts", () => {
    * `config.json` path, and stops it after the test, even one that fails or
    * times out.
    */
-  function startServer(env: Record<string, string>) {
-    const child = spawn(process.execPath, [serverPath, configJsonPath], {
-      cwd: import.meta.dirname,
-      env: { PATH: process.env.PATH, ...env },
-    });
+  function startServer(env: Record<string, string>, args: string[] = []) {
+    const child = spawn(
+      process.execPath,
+      [serverPath, configJsonPath, ...args],
+      {
+        cwd: import.meta.dirname,
+        env: { PATH: process.env.PATH, ...env },
+      },
+    );
     children.push(child);
     return child;
   }
@@ -301,25 +305,88 @@ describe("node-server.ts", () => {
     expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
   }, 20_000);
 
-  it("doesn't name the certificate with a HOST from .env", async () => {
+  it("names the certificate with a HOST from .env", async () => {
     fs.writeFileSync(
       path.join(configDir, ".env"),
       "HOST=my host\nPROXY_SERVER_HTTPS_CONNECTION=true\n",
     );
+    const before = fs.readdirSync(certificateDir);
 
-    // The repo's cert-info may or may not hold a certificate, so the start may
-    // stop on missing files or go on to listen. Either way the HOST in .env
-    // never reaches the certificate step.
-    const { output } = await runServer(
+    const { code, output } = await runServer(
       {
         CONFIGURATION_FOLDER_PATH: configDir,
         PROXY_SERVER_HTTPS_PORT: "0",
       },
-      /No HOST environment variable specified\./,
+      /Proxy server listening/,
       configJsonPath,
     );
 
-    expect(output).toContain("No HOST environment variable specified.");
-    expect(output).not.toContain("can't name the self-signed certificate");
+    expect(code).toBe(1);
+    expect(output).toContain(
+      'HOST "my host" can\'t name the self-signed certificate.',
+    );
+    expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
+  }, 20_000);
+
+  it("names the certificate with a HOST from config.json", async () => {
+    fs.writeFileSync(
+      configJsonPath,
+      JSON.stringify({ HOST: "my host", PROXY_SERVER_HTTPS_CONNECTION: true }),
+    );
+    const before = fs.readdirSync(certificateDir);
+
+    const { code, output } = await runServer(
+      {
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTPS_PORT: "0",
+      },
+      /Proxy server listening/,
+      configJsonPath,
+    );
+
+    expect(code).toBe(1);
+    expect(output).toContain(
+      'HOST "my host" can\'t name the self-signed certificate.',
+    );
+    expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
+  }, 20_000);
+
+  it("stops with one line naming an argument it doesn't take", async () => {
+    const child = startServer({ CONFIGURATION_FOLDER_PATH: configDir }, [
+      "serve",
+    ]);
+
+    const { exitCode, stderr } = await exitOf(child);
+
+    expect(exitCode).toBe(1);
+    expect(stderr.trim()).toBe(
+      `Graph Explorer doesn't take the argument "serve". Remove it from the container's command or args, and set settings with -e, .env, or config.json instead.`,
+    );
+  }, 20_000);
+
+  it("serves HTTP with --use-image-defaults when .env turns HTTPS off", async () => {
+    fs.writeFileSync(
+      path.join(configDir, ".env"),
+      "PROXY_SERVER_HTTPS_CONNECTION=false\n",
+    );
+    const child = startServer(
+      {
+        CONFIGURATION_FOLDER_PATH: configDir,
+        // --use-image-defaults would listen on every interface of this machine.
+        PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1",
+        PROXY_SERVER_HTTP_PORT: "0",
+        LOG_STYLE: "cloudwatch",
+      },
+      ["--use-image-defaults"],
+    );
+
+    const output = await waitForOutput(
+      child,
+      /Proxy server listening on 127\.0\.0\.1:\d+/,
+      15_000,
+    );
+    const port = output.match(/listening on 127\.0\.0\.1:(\d+)/)?.[1];
+
+    expect(await statusFor(port, "localhost")).toBe(200);
   }, 20_000);
 });

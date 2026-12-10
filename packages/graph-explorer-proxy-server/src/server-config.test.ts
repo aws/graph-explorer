@@ -1,14 +1,14 @@
 import path from "path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { type EnvironmentValues, parseEnvironmentValues } from "./env.ts";
+import { type EnvironmentValues, loadServerSettings } from "./env.ts";
 import { clientRoot, proxyServerRoot } from "./paths.ts";
 import {
   buildBaseUrl,
   logStartupWarnings,
   resolveServerConfig,
 } from "./server-config.ts";
-import { createTestEnvironment } from "./testing.ts";
+import { createStartupSources, createTestEnvironment } from "./testing.ts";
 
 const expectedKeyPath = path.join(proxyServerRoot, "cert-info/server.key");
 const expectedCertPath = path.join(proxyServerRoot, "cert-info/server.crt");
@@ -191,7 +191,10 @@ describe("resolveServerConfig", () => {
   describe("backward compatibility: deprecated PROXY_SERVER_HTTP_PORT / PROXY_SERVER_HTTPS_PORT", () => {
     function startWith(env: Record<string, string>) {
       const { port, startupWarnings, baseUrl } = resolveServerConfig(
-        parseEnvironmentValues({ HOST: "my-host", ...env }),
+        loadServerSettings(
+          createStartupSources({ environment: { HOST: "my-host", ...env } }),
+          { useImageDefaults: false },
+        ),
       );
       return { port, startupWarnings, baseUrl };
     }
@@ -319,15 +322,26 @@ describe("resolveServerConfig", () => {
     expect(config.useHttps).toBe(true);
   });
 
-  it("sets allowedHost to HOST over HTTP on a loopback listen address", () => {
+  it("checks the host for HOST over HTTP on a loopback listen address", () => {
     const config = resolveServerConfig(
       createTestEnvironment({ HOST: "graph.example.test" }),
     );
 
-    expect(config.allowedHost).toBe("graph.example.test");
+    expect(config.hostCheck).toStrictEqual({
+      allowedHost: "graph.example.test",
+    });
   });
 
-  it("leaves allowedHost unset on a non-loopback listen address", () => {
+  it("still checks the host when HOST is unset, allowing no extra name", () => {
+    const config = resolveServerConfig(
+      createTestEnvironment({ HOST: undefined }),
+    );
+
+    expect(config.hostCheck).toStrictEqual({ allowedHost: undefined });
+    expect(config.baseUrl).toBe("http://localhost");
+  });
+
+  it("skips the host check on a non-loopback listen address", () => {
     const config = resolveServerConfig(
       createTestEnvironment({
         HOST: "graph.example.test",
@@ -335,7 +349,7 @@ describe("resolveServerConfig", () => {
       }),
     );
 
-    expect(config.allowedHost).toBeUndefined();
+    expect(config.hostCheck).toBeUndefined();
   });
 });
 

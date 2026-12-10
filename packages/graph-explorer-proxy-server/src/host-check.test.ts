@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isAllowedHost, resolveAllowedHost } from "./host-check.ts";
+import { isAllowedHost, resolveHostCheck } from "./host-check.ts";
 import { createTestEnvironment } from "./testing.ts";
 
 const allowedHost = "graph.example.test";
@@ -71,14 +71,23 @@ describe("isAllowedHost", () => {
     },
   );
 
-  it("refuses a bare port when HOST is empty", () => {
-    expect(isAllowedHost(":8080", "")).toBe(false);
+  it("refuses a bare port", () => {
+    expect(isAllowedHost(":8080", undefined)).toBe(false);
+  });
+
+  it("allows only localhost, .localhost names, and IP addresses when HOST is unset", () => {
+    expect(isAllowedHost("localhost:8080", undefined)).toBe(true);
+    expect(isAllowedHost("graph.localhost", undefined)).toBe(true);
+    expect(isAllowedHost("127.0.0.1", undefined)).toBe(true);
+    expect(isAllowedHost("graph.example.test", undefined)).toBe(false);
   });
 });
 
-describe("resolveAllowedHost", () => {
-  it("returns the default localhost when HOST is left unset", () => {
-    expect(resolveAllowedHost(createTestEnvironment({}))).toBe("localhost");
+describe("resolveHostCheck", () => {
+  it("checks the host with no extra name when HOST is unset", () => {
+    expect(
+      resolveHostCheck(createTestEnvironment({ HOST: undefined })),
+    ).toStrictEqual({ allowedHost: undefined });
   });
 
   it.each([
@@ -89,42 +98,42 @@ describe("resolveAllowedHost", () => {
     "::ffff:7f00:1",
     "0:0:0:0:0:0:0:1",
     "::1%lo0",
-  ])("returns HOST over HTTP on %s", address => {
+  ])("checks for HOST over HTTP on %s", address => {
     const env = createTestEnvironment({
       HOST: allowedHost,
       PROXY_SERVER_LISTEN_ADDRESS: address,
     });
 
-    expect(resolveAllowedHost(env)).toBe(allowedHost);
+    expect(resolveHostCheck(env)).toStrictEqual({ allowedHost });
   });
 
-  it("returns undefined when HTTPS is on", () => {
+  it("skips the check when HTTPS is on", () => {
     const env = createTestEnvironment({
       HOST: allowedHost,
       PROXY_SERVER_HTTPS_CONNECTION: true,
     });
 
-    expect(resolveAllowedHost(env)).toBeUndefined();
+    expect(resolveHostCheck(env)).toBeUndefined();
   });
 
-  it("returns undefined under the Neptune Notebook preset", () => {
+  it("skips the check under the Neptune Notebook preset", () => {
     const env = createTestEnvironment({
       HOST: allowedHost,
       NEPTUNE_NOTEBOOK: true,
     });
 
-    expect(resolveAllowedHost(env)).toBeUndefined();
+    expect(resolveHostCheck(env)).toBeUndefined();
   });
 
   it.each(["::", "0.0.0.0", "192.0.2.10", "::ffff:192.0.2.10"])(
-    "returns undefined on the non-loopback listen address %s",
+    "skips the check on the non-loopback listen address %s",
     address => {
       const env = createTestEnvironment({
         HOST: allowedHost,
         PROXY_SERVER_LISTEN_ADDRESS: address,
       });
 
-      expect(resolveAllowedHost(env)).toBeUndefined();
+      expect(resolveHostCheck(env)).toBeUndefined();
     },
   );
 });

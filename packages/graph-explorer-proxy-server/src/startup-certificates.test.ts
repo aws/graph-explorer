@@ -45,10 +45,10 @@ describe("setUpCertificates", () => {
   }) {
     setUpCertificates({
       env: {
+        HOST: host,
         NEPTUNE_NOTEBOOK: neptuneNotebook,
         PROXY_SERVER_HTTPS_CONNECTION: https,
       },
-      host,
       certDir,
       logger,
     });
@@ -99,11 +99,11 @@ describe("setUpCertificates", () => {
   it("stops naming server.key and server.crt when HTTPS is on without HOST and they are missing", () => {
     expect(() => setUp({ https: true, host: undefined })).toThrow(
       new CertificateError(
-        `Missing certificate files in ${certDir}: server.key server.crt. Set HOST in the environment to generate a self-signed certificate, such as --env HOST=<hostname> with docker run or HOST=<hostname> pnpm start.`,
+        `Missing certificate files in ${certDir}: server.key server.crt. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.`,
       ),
     );
     expect(logger.info).toHaveBeenCalledWith(
-      "No HOST environment variable specified.",
+      "HOST isn't set, so no self-signed certificate is generated.",
     );
   });
 });

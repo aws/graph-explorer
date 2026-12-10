@@ -4,8 +4,10 @@ import path from "path";
 import type { EnvironmentValues } from "./env.ts";
 import type { AppLogger } from "./logging.ts";
 
-import { resolveAllowedHost } from "./host-check.ts";
+import { resolveHostCheck } from "./host-check.ts";
 import { certificateDir, clientRoot } from "./paths.ts";
+
+export type ServerConfig = ReturnType<typeof resolveServerConfig>;
 
 export function resolveServerConfig(env: EnvironmentValues) {
   const certificateKeyFilePath = path.join(certificateDir, "server.key");
@@ -15,13 +17,12 @@ export function resolveServerConfig(env: EnvironmentValues) {
   const { port, warnings } = resolvePort(env, useHttps);
 
   return {
-    host: env.HOST,
     listenAddress: env.PROXY_SERVER_LISTEN_ADDRESS,
-    allowedHost: resolveAllowedHost(env),
+    hostCheck: resolveHostCheck(env),
     port,
     startupWarnings: warnings,
     useHttps,
-    baseUrl: buildBaseUrl(useHttps, env.HOST, port),
+    baseUrl: buildBaseUrl(useHttps, env.HOST ?? "localhost", port),
     certificateKeyFilePath,
     certificateFilePath,
     staticFilesVirtualPath: STATIC_MOUNT_PATH,

@@ -159,7 +159,7 @@ On macOS, set [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/referen
 
 Serving HTTPS from source works with `pnpm start`. `pnpm dev` forwards API requests to the proxy server over HTTP, so keep HTTPS off for `pnpm dev`. Generating the certificate needs the `openssl` CLI on your `PATH`, which `openssl version` checks.
 
-With [`PROXY_SERVER_HTTPS_CONNECTION`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_https_connection) set to `true` in `packages/graph-explorer/.env.local`, the proxy server sets up a self-signed certificate in `packages/graph-explorer-proxy-server/cert-info` when it starts, as the Docker image does. Set `HOST` in the environment to name it, such as `HOST=localhost pnpm start`. A `HOST` in `.env` or `.env.local` doesn't name the certificate. Later starts reuse it while it names `HOST` and hasn't expired, as described in [HTTPS Connections](https://aws.github.io/graph-explorer/references/security/#https-connections), and your own `server.key` and `server.crt` in `cert-info` are served as they are. Git ignores the generated files. On macOS, also set [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_port) to `1024` or higher.
+With [`PROXY_SERVER_HTTPS_CONNECTION`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_https_connection) set to `true` in `packages/graph-explorer/.env.local`, the proxy server sets up a self-signed certificate in `packages/graph-explorer-proxy-server/cert-info` when it starts, as the Docker image does. Set `HOST` to name it, such as `HOST=localhost` in `packages/graph-explorer/.env.local` or `HOST=localhost pnpm start`. Later starts reuse it while it names `HOST` and hasn't expired, as described in [HTTPS Connections](https://aws.github.io/graph-explorer/references/security/#https-connections), and your own `server.key` and `server.crt` in `cert-info` are served as they are. Git ignores the generated files. On macOS, also set [`PROXY_SERVER_PORT`](https://aws.github.io/graph-explorer/references/configuration/#proxy_server_port) to `1024` or higher.
 
 ## Build and run with Docker
 
@@ -239,7 +239,7 @@ GRAPH_EXP_DEV_PORT=5174
 PROXY_SERVER_PORT=8082
 ```
 
-`pnpm dev` and `pnpm start` also read a `config.json` at the repository root for the Default Connection, as the Docker image reads `/graph-explorer/config.json`. Git ignores it. See [Default Connection](https://aws.github.io/graph-explorer/references/configuration/#default-connection) for its settings and how they combine with `.env.local` and `.env`.
+`pnpm dev` and `pnpm start` also read a `config.json` at the repository root for the Default Connection settings and `PROXY_SERVER_HTTPS_CONNECTION`, as the Docker image reads `/graph-explorer/config.json`. Git ignores it. See [Precedence](https://aws.github.io/graph-explorer/references/configuration/#precedence) for how it combines with `.env.local` and `.env`.
 
 ## Environment variables
 

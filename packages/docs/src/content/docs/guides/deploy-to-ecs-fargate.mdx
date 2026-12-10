@@ -172,7 +172,7 @@ After the request is processed, the console will return you to your certificate 
 
 > [!IMPORTANT]
 >
-> Don't set `readonlyRootFilesystem: true` or a non-root `user` on this container. Graph Explorer writes its settings into its configuration folder at startup and needs write access to do that. See [Graph Explorer can't start because it can't write .env](../troubleshooting/#graph-explorer-cant-start-because-it-cant-write-env).
+> With HTTPS on, Graph Explorer generates its self-signed certificate into `cert-info` at startup, so `cert-info` must be writable. With `readonlyRootFilesystem: true`, mount a writable volume on `cert-info` that holds the image's `csr.conf` and `cert.conf`, or your own `server.key` and `server.crt`. Don't set a non-root `user` on this container. See [HTTPS Connections](../../references/security/#https-connections).
 
 ## Create a Security Group
 

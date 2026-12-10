@@ -16,6 +16,8 @@ import {
 } from "vite-plus/test";
 import { z } from "zod";
 
+import type { HostCheck } from "./host-check.ts";
+
 import { createApp, resolveEndpointUrl } from "./app.ts";
 import { blockedLookupErrorCode, dbAgentFor } from "./blocked-addresses.ts";
 import { RejectedRequestBodyError } from "./errors.ts";
@@ -35,7 +37,7 @@ function createTestApp(
   configPath = ".",
   corsOrigin?: string[],
   allowedDbOrigins?: Set<string>,
-  allowedHost?: string,
+  hostCheck?: HostCheck,
 ) {
   const app = createApp({
     configPath,
@@ -45,7 +47,7 @@ function createTestApp(
     version: testVersion,
     corsOrigin,
     allowedDbOrigins,
-    allowedHost,
+    hostCheck,
   });
   app.locals.logger = createLogger(createTestEnvironment());
   return app;
@@ -389,19 +391,23 @@ describe("createApp", () => {
 
   describe("host check", () => {
     it("refuses a request addressed to another hostname", async () => {
-      const app = createTestApp(".", undefined, undefined, "localhost");
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
       const response = await request(app)
         .get("/status")
         .set("Host", "other.example.test");
 
       expect(response.status).toBe(403);
       expect(response.body.error.message).toContain(
-        "set the HOST environment variable to the hostname you use, without a port, and restart the server",
+        "This server answers only requests addressed to localhost, a .localhost name, or an IP address. Open Graph Explorer at localhost, or set HOST to the hostname you use, without a port, and restart the server.",
       );
     });
 
     it("refuses another hostname before serving the default connection", async () => {
-      const app = createTestApp(".", undefined, undefined, "localhost");
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
       const response = await request(app)
         .get("/defaultConnection")
         .set("Host", "other.example.test");
@@ -410,7 +416,9 @@ describe("createApp", () => {
     });
 
     it("answers a request addressed to localhost", async () => {
-      const app = createTestApp(".", undefined, undefined, "localhost");
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
       const response = await request(app)
         .get("/status")
         .set("Host", "localhost:8080");
@@ -420,12 +428,9 @@ describe("createApp", () => {
     });
 
     it("answers a request addressed to the HOST name", async () => {
-      const app = createTestApp(
-        ".",
-        undefined,
-        undefined,
-        "graph.example.test",
-      );
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: "graph.example.test",
+      });
       const response = await request(app)
         .get("/status")
         .set("Host", "graph.example.test:8080");

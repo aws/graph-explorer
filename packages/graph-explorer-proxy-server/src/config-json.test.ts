@@ -217,11 +217,32 @@ describe("parseConfigJson", () => {
           ),
         ).toThrow(
           rejected(
-            "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead. In the Docker image, the preset applies only without a config.json, so move its other settings to -e flags or .env.",
+            "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.",
           ),
         );
       },
     );
+  });
+
+  describe("HOST", () => {
+    it("reads a hostname", () => {
+      expect(
+        parseConfigJson(
+          JSON.stringify({ HOST: "graph.example.com" }),
+          filePath,
+        ),
+      ).toStrictEqual({ HOST: "graph.example.com" });
+    });
+
+    it.for(["", 8080, true])("refuses %j", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ HOST: value }), filePath),
+      ).toThrow(
+        rejected(
+          "HOST must be a hostname that isn't empty, such as graph.example.com, in quotes.",
+        ),
+      );
+    });
   });
 
   describe("GRAPH_EXP_FETCH_REQUEST_TIMEOUT", () => {

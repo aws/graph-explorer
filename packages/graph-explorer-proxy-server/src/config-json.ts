@@ -32,7 +32,7 @@ function flag(error: string) {
 const alternatives = new Intl.ListFormat("en", { type: "disjunction" });
 
 /** One of `options`, named in the error a value outside them gets. */
-function oneOf<const T extends readonly [string, ...string[]]>(
+export function oneOf<const T extends readonly [string, ...string[]]>(
   setting: string,
   options: T,
 ) {
@@ -54,6 +54,13 @@ function url(error: string) {
  * them stops startup.
  */
 export const ConfigJsonSchema = z.strictObject({
+  HOST: z
+    .string({
+      error:
+        "HOST must be a hostname that isn't empty, such as graph.example.com, in quotes.",
+    })
+    .min(1)
+    .optional(),
   PUBLIC_OR_PROXY_ENDPOINT: url(
     "PUBLIC_OR_PROXY_ENDPOINT must be a URL, such as https://example.com:8182.",
   ).optional(),
@@ -115,7 +122,7 @@ function problemsOf(error: z.ZodError): string[] {
 /** What to tell an operator whose `config.json` has `key`, which isn't a setting. */
 function unknownKeyProblem(key: string): string {
   if (key === "NEPTUNE_NOTEBOOK") {
-    return "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead. In the Docker image, the preset applies only without a config.json, so move its other settings to -e flags or .env.";
+    return "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
   }
   return `${key} isn't a config.json setting. Set other settings with -e flags or in .env.`;
 }
