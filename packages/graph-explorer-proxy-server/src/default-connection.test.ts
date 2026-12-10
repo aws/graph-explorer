@@ -2,9 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { StartupSources } from "./startup-settings.ts";
 
+import { parseConfigJson } from "./config-json.ts";
 import {
   type DefaultConnectionSettings,
-  defaultConnectionWarnings,
   loadDefaultConnection,
   renderDefaultConnection,
 } from "./default-connection.ts";
@@ -21,6 +21,9 @@ type Row = {
   /** The Default Connection the text parses to, or `undefined` when no connection is configured. */
   expected: Record<string, unknown> | undefined;
 };
+
+const noConnectionWarning =
+  "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
 
 const dbUrl = "https://db:8182";
 const db = defaultConnectionUrlOf(dbUrl);
@@ -431,7 +434,9 @@ describe("renderDefaultConnection", () => {
 
 /** The Default Connection the sources make together, parsed. */
 function loadParsed(given: Partial<StartupSources>): unknown {
-  const loaded = loadDefaultConnection(createStartupSources(given));
+  const loaded = loadDefaultConnection(
+    createStartupSources(given),
+  ).defaultConnection;
   if (loaded.kind !== "connection") {
     throw new Error(`Expected a connection, but got ${loaded.kind}`);
   }
@@ -704,23 +709,155 @@ describe("loadDefaultConnection", () => {
     },
   );
 
-  it("stops on a PUBLIC_OR_PROXY_ENDPOINT with user info that a proxied connection leaves unused", () => {
+  it.for<{
+    name: string;
+    settings: Record<string, string>;
+    ignored: string;
+    url: string;
+    problem: string;
+  }>([
+    {
+      name: "PUBLIC_OR_PROXY_ENDPOINT under a proxied connection",
+      settings: {
+        USING_PROXY_SERVER: "true",
+        GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+        PUBLIC_OR_PROXY_ENDPOINT: "https://ops:4321@public.example.com",
+      },
+      ignored: "PUBLIC_OR_PROXY_ENDPOINT",
+      url: "https://db.example.com:8182",
+      problem:
+        "PUBLIC_OR_PROXY_ENDPOINT must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.",
+    },
+    {
+      name: "GRAPH_CONNECTION_URL under a direct connection to PUBLIC_OR_PROXY_ENDPOINT",
+      settings: {
+        GRAPH_CONNECTION_URL: "localhost:8182",
+        PUBLIC_OR_PROXY_ENDPOINT: "https://public.example.com",
+      },
+      ignored: "GRAPH_CONNECTION_URL",
+      url: "https://public.example.com",
+      problem:
+        "GRAPH_CONNECTION_URL must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    },
+  ])(
+    "warns about and ignores an unusable $name, which the connection doesn't use",
+    ({ settings, ignored, url, problem }) => {
+      const loaded = loadDefaultConnection(
+        createStartupSources({ dotEnvLocal: settings }),
+      );
+
+      expect(loaded.warnings).toStrictEqual([
+        `Graph Explorer ignores ${ignored}, set in .env.local, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: ${problem}`,
+      ]);
+      expect(loaded.defaultConnection.kind).toBe("connection");
+      expect(loadParsed({ dotEnvLocal: settings })).toMatchObject({
+        GRAPH_EXP_CONNECTION_URL: url,
+      });
+    },
+  );
+
+  it("warns about an unusable config.json PUBLIC_OR_PROXY_ENDPOINT that a proxied connection doesn't use", () => {
+    const loaded = loadDefaultConnection(
+      createStartupSources({
+        environment: { USING_PROXY_SERVER: "true" },
+        configJson: parseConfigJson(
+          JSON.stringify({
+            GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+            PUBLIC_OR_PROXY_ENDPOINT: "javascript:alert(1)",
+          }),
+          "config.json",
+        ),
+      }),
+    );
+
+    expect(loaded.warnings).toStrictEqual([
+      "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in config.json, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    ]);
+    expect(loaded.defaultConnection.kind).toBe("connection");
+  });
+
+  it("ignores an unusable config.json GRAPH_CONNECTION_URL under an environment one, without a warning", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { GRAPH_CONNECTION_URL: "https://db.example.com:8182" },
+          configJson: parseConfigJson(
+            JSON.stringify({
+              GRAPH_CONNECTION_URL: "https://ops:4321@db.example.com",
+            }),
+            "config.json",
+          ),
+        }),
+      ),
+    ).toStrictEqual({
+      defaultConnection: {
+        kind: "connection",
+        json: JSON.stringify({
+          GRAPH_EXP_CONNECTION_URL: "https://db.example.com:8182",
+          GRAPH_EXP_SERVICE_TYPE: "neptune-db",
+          GRAPH_EXP_IAM: false,
+          GRAPH_EXP_AWS_REGION: "",
+          GRAPH_EXP_USING_PROXY_SERVER: true,
+        }),
+      },
+      warnings: [],
+    });
+  });
+
+  it("warns about a config.json PUBLIC_OR_PROXY_ENDPOINT that isn't text and that a proxied connection doesn't use", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: {
+            USING_PROXY_SERVER: "true",
+            GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+          },
+          configJson: parseConfigJson(
+            JSON.stringify({ PUBLIC_OR_PROXY_ENDPOINT: 8182 }),
+            "config.json",
+          ),
+        }),
+      ).warnings,
+    ).toStrictEqual([
+      "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in config.json, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    ]);
+  });
+
+  it("stops on an unusable config.json GRAPH_CONNECTION_URL that the connection uses, naming config.json", () => {
     const error = catchError(() =>
       loadDefaultConnection(
         createStartupSources({
-          dotEnvLocal: {
-            USING_PROXY_SERVER: "true",
-            GRAPH_CONNECTION_URL: "https://db.example.com:8182",
-            PUBLIC_OR_PROXY_ENDPOINT: "https://ops:4321@public.example.com",
-          },
+          configJson: parseConfigJson(
+            JSON.stringify({ GRAPH_CONNECTION_URL: "localhost:8182" }),
+            "config.json",
+          ),
         }),
       ),
     );
 
     expect(error).toBeInstanceOf(StartupError);
     expect(error.message).toBe(
-      "Graph Explorer can't start, because it can't use these settings:\n- PUBLIC_OR_PROXY_ENDPOINT must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40. It's set in .env.local.",
+      "Graph Explorer can't start, because it can't use these settings:\n- GRAPH_CONNECTION_URL must be an HTTP or HTTPS URL, such as https://example.com:8182. It's set in config.json.",
     );
+  });
+
+  it("warns about an unusable URL without a connection, and still says why there's none", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          dotEnvLocal: {
+            USING_PROXY_SERVER: "true",
+            PUBLIC_OR_PROXY_ENDPOINT: "localhost:8182",
+          },
+        }),
+      ),
+    ).toStrictEqual({
+      defaultConnection: { kind: "no-connection" },
+      warnings: [
+        "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in .env.local, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+        noConnectionWarning,
+      ],
+    });
   });
 
   it("leaves the Default Connection to the configuration folder when no source names a URL", () => {
@@ -730,7 +867,7 @@ describe("loadDefaultConnection", () => {
           environment: { AWS_REGION: "us-east-1" },
           configJson: { IAM: true },
         }),
-      ),
+      ).defaultConnection,
     ).toStrictEqual({ kind: "not-configured" });
   });
 
@@ -745,46 +882,38 @@ describe("loadDefaultConnection", () => {
             ),
           },
         }),
-      ),
+      ).defaultConnection,
     ).toStrictEqual({ kind: "no-connection" });
   });
 });
 
-describe("defaultConnectionWarnings", () => {
+describe("loadDefaultConnection warnings", () => {
   it("says why there's no Default Connection and how to make one", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(
-          createStartupSources({
-            environment: { USING_PROXY_SERVER: "true" },
-            configJson: {
-              PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
-                "https://public:9250",
-              ),
-            },
-          }),
-        ),
-      ),
-    ).toStrictEqual([
-      "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.",
-    ]);
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { USING_PROXY_SERVER: "true" },
+          configJson: {
+            PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+              "https://public:9250",
+            ),
+          },
+        }),
+      ).warnings,
+    ).toStrictEqual([noConnectionWarning]);
   });
 
   it("warns about nothing when the settings make a connection", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(
-          createStartupSources({ environment: { GRAPH_CONNECTION_URL: db } }),
-        ),
-      ),
+      loadDefaultConnection(
+        createStartupSources({ environment: { GRAPH_CONNECTION_URL: db } }),
+      ).warnings,
     ).toStrictEqual([]);
   });
 
   it("warns about nothing when no source names a URL", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(createStartupSources({})),
-      ),
+      loadDefaultConnection(createStartupSources({})).warnings,
     ).toStrictEqual([]);
   });
 });

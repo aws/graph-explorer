@@ -13,7 +13,7 @@ import {
   unreadableFileMessage,
 } from "./paths.ts";
 import { StartupError } from "./startup-error.ts";
-import { defaultConnectionUrlSetting } from "./url-settings.ts";
+import { defaultConnectionUrlJsonReading } from "./url-settings.ts";
 
 /** The `config.json` can't be read, which stops startup. The message names the file. */
 export class ConfigJsonError extends StartupError {
@@ -56,7 +56,7 @@ export const ConfigJsonSchema = z.strictObject({
     })
     .min(1)
     .optional(),
-  PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlSetting(
+  PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlJsonReading(
     "PUBLIC_OR_PROXY_ENDPOINT",
   ).optional(),
   GRAPH_TYPE: oneOf("GRAPH_TYPE", queryEngineOptions).optional(),
@@ -65,7 +65,7 @@ export const ConfigJsonSchema = z.strictObject({
     "USING_PROXY_SERVER must be true or false.",
   ).optional(),
   IAM: flag("IAM must be true or false.").optional(),
-  GRAPH_CONNECTION_URL: defaultConnectionUrlSetting(
+  GRAPH_CONNECTION_URL: defaultConnectionUrlJsonReading(
     "GRAPH_CONNECTION_URL",
   ).optional(),
   AWS_REGION: z

@@ -331,24 +331,33 @@ describe("parseConfigJson", () => {
         "ftp://db.example.com",
         "http:db.example.com",
         "",
-        null,
-        8182,
-        true,
-      ])("refuses %j, saying it must be an HTTP or HTTPS URL", value => {
-        expect(() =>
-          parseConfigJson(JSON.stringify({ [key]: value }), filePath),
-        ).toThrow(rejected(urlMessage(key)));
-      });
+      ])(
+        "reads %j as refused, saying it must be an HTTP or HTTPS URL",
+        value => {
+          expect(
+            parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+          ).toStrictEqual({ [key]: { refused: urlMessage(key) } });
+        },
+      );
 
       it.for([
         "https://ops:4321@db.example.com:8182",
         "https://ops@db.example.com",
         "https://ops:4321?x@db.example.com",
-      ])("refuses %j, saying it must not hold an @", value => {
-        expect(() =>
+      ])("reads %j as refused, saying it must not hold an @", value => {
+        expect(
           parseConfigJson(JSON.stringify({ [key]: value }), filePath),
-        ).toThrow(rejected(urlWithAtMessage(key)));
+        ).toStrictEqual({ [key]: { refused: urlWithAtMessage(key) } });
       });
+
+      it.for([null, 8182, true])(
+        "reads %j, which isn't text, as refused, saying it must be an HTTP or HTTPS URL",
+        value => {
+          expect(
+            parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+          ).toStrictEqual({ [key]: { refused: urlMessage(key) } });
+        },
+      );
     },
   );
 

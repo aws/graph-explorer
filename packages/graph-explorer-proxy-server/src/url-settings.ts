@@ -66,7 +66,7 @@ export const allowedDbOriginsSetting = originList(
     .brand<"Origin">(),
 ).transform(origins => origins && new Set(origins));
 
-/** Reads the Default Connection URL `setting`. Text sources and `config.json` both read it with this rule. */
+/** The rule for the Default Connection URL `setting`, which {@link defaultConnectionUrlReading} applies. */
 export function defaultConnectionUrlSetting(
   setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
 ) {
@@ -84,4 +84,41 @@ export function defaultConnectionUrlSetting(
       },
     )
     .pipe(z.string().brand<"DefaultConnectionUrl">());
+}
+
+/** A Default Connection URL its rule refused, holding the rule's message and none of the value. */
+export type RefusedDefaultConnectionUrl = { refused: string };
+
+/** A Default Connection URL as a source sets it: a URL its rule accepts, or the refusal. */
+export type DefaultConnectionUrlReading =
+  | DefaultConnectionUrl
+  | RefusedDefaultConnectionUrl;
+
+/** Reads `value` with the rule for `setting`, keeping only the message of a refusal. */
+function readingOf(
+  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+  value: unknown,
+): DefaultConnectionUrlReading {
+  const parsed = defaultConnectionUrlSetting(setting).safeParse(value);
+  return parsed.success
+    ? parsed.data
+    : { refused: parsed.error.issues[0].message };
+}
+
+/**
+ * Reads the Default Connection URL `setting` from a text source. A value its
+ * rule refuses still reads, as the refusal, so the caller can decide whether
+ * the Default Connection uses it.
+ */
+export function defaultConnectionUrlReading(
+  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+) {
+  return z.string().transform(value => readingOf(setting, value));
+}
+
+/** Reads the Default Connection URL `setting` from `config.json` as {@link defaultConnectionUrlReading} does, with a value that isn't text refused too. */
+export function defaultConnectionUrlJsonReading(
+  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+) {
+  return z.unknown().transform(value => readingOf(setting, value));
 }

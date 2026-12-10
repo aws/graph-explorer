@@ -172,12 +172,17 @@ export function resolveSettings<S extends Record<string, unknown>>(
   }
 
   if (problems.length > 0) {
-    throw new StartupError(
-      "Graph Explorer can't start, because it can't use these settings:\n" +
-        problems.join("\n"),
-    );
+    throw unusableSettingsError(problems);
   }
   return resolved;
+}
+
+/** The {@link StartupError} for settings startup can't use, one `- <problem> It's set in <place>.` line each. */
+export function unusableSettingsError(problems: string[]) {
+  return new StartupError(
+    "Graph Explorer can't start, because it can't use these settings:\n" +
+      problems.join("\n"),
+  );
 }
 
 /** Each resolved setting's value, without its source. */
