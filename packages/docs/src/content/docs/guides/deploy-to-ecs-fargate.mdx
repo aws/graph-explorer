@@ -220,9 +220,9 @@ After the request is processed, the console will return you to your certificate 
    - **Certificate**: Select **Choose from ACM certificates**, then select the domain name created in step "Request an ACM Public Certificate".
    - **Target group**: Select **Create new target group**, with the options set to:
      - **Target group name**: `tg-graphexplorer-demo` with **Protocol** as `HTTPS`.
-     - **Health check path**: `/explorer/` with **Health check protocol** as `HTTPS`.
+     - **Health check path**: `/status` with **Health check protocol** as `HTTPS`.
 
-     ![Load balancing settings for a new Application Load Balancer with an HTTPS listener on port 443 and an HTTPS target group whose health check path is /explorer/](./_assets/target-group.png)
+     ![Load balancing settings for a new Application Load Balancer with an HTTPS listener on port 443 and an HTTPS target group](./_assets/target-group.png)
 
 10. (Optional) Under section **Service auto scaling**, specify the desired scaling configuration.
 11. (Optional) To help identify your service and tasks, expand the **Tags** section, then configure your desired tags.
