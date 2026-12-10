@@ -5,68 +5,49 @@ description: Environment variables for application settings and default connecti
 
 import { Badge } from "@astrojs/starlight/components";
 
-All environment variables for configuring Graph Explorer, organized by concern.
+The settings Graph Explorer reads at startup, grouped by what they control.
 
 ## Precedence
 
-Graph Explorer reads each setting from the first of these that sets it, one setting at a time:
+Graph Explorer reads each setting from the first of these sources that sets it:
 
 1. The environment, such as `docker run -e` flags
-2. `.env.local` in the configuration folder
-3. `config.json`, for the settings it can hold, from the folder [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path) names, or the repository root
+2. `.env.local` in the [configuration folder](#configuration_folder_path)
+3. `config.json`, for [the settings it can hold](#json-configuration-approach)
 4. `.env` in the configuration folder
-5. In the Docker image, `PROXY_SERVER_HTTPS_CONNECTION` defaults to `true` and `PROXY_SERVER_LISTEN_ADDRESS` to `::`
-6. The setting's default
+5. The setting's default. The Docker image changes two defaults: `PROXY_SERVER_HTTPS_CONNECTION` is `true` and `PROXY_SERVER_LISTEN_ADDRESS` is `::`.
 
-A lower source still applies to any setting a higher one leaves out.
+Graph Explorer picks a source for each setting on its own, so a lower source still applies to any setting a higher one leaves out. `CONFIGURATION_FOLDER_PATH` itself comes from the environment only.
 
-An empty value counts as unset for `HOST`, `PROXY_SERVER_HTTPS_CONNECTION`, and the [Default Connection](#default-connection) settings, so the next source applies. In `config.json`, leave the key out instead, since an empty value stops startup.
+For every setting `config.json` can hold, an empty value in the environment, `.env.local`, or `.env` counts as unset, so the next source applies. In `config.json`, leave the key out instead, since an empty value there stops startup.
 
-Lines that earlier versions added to `.env` at every start are ignored, and startup logs which lines so you can delete them.
+## Application configuration
 
-## Application Configuration
-
-These variables control server behavior, networking, and security.
+These settings control the server's networking, security, and logs.
 
 ### `HOST`
 
 <Badge text="string" />
 
-The hostname you open Graph Explorer at, such as `localhost` or `graph.example.com`, without a port. The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does.
+The hostname you open Graph Explorer at, without a port.
 
-`HOST` has no default. When it's unset, the UI URL says `localhost`.
+Example: `graph.example.com`
 
-**With HTTPS**, `HOST` names the self-signed certificate. See [HTTPS Connections](../security/#https-connections) for when the server reuses or generates it, and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements).
+The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does. When `HOST` is unset, the UI URL says `localhost`.
 
-When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+**With HTTPS**, `HOST` names the self-signed certificate, and it's required unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume. See [HTTPS connections](../security/#https-connections) for when the server reuses or generates it, and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements). When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
-**Hostnames the server answers.** In some setups the server answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`, and refuses others with a 403 response. Find your setup:
-
-| Setup | Hostnames answered |
-| --- | --- |
-| HTTP on a loopback address, such as the default `127.0.0.1` from source or `::1` | Local names and `HOST` |
-| Docker, HTTP on host networking with `127.0.0.1` | Local names and `HOST` |
-| Amazon SageMaker sample lifecycle script, including host networking | Every hostname |
-| Docker, HTTP on the default listen address | Every hostname |
-| HTTP on a listen address that isn't loopback | Every hostname |
-| Any setup serving HTTPS | Every hostname |
-
-The check runs when the server serves plain HTTP on a loopback listen address, except in the container the Amazon SageMaker sample lifecycle script starts. To open Graph Explorer through another name in a "Local names and `HOST`" setup, such as an alias in `/etc/hosts` or a reverse proxy that forwards its own hostname, set `HOST` to that name and restart the server. See [Hostname refused over HTTP](../../guides/troubleshooting/#hostname-refused-over-http).
-
-Example: `localhost`
-
-- Required with HTTPS on, unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume
-- Default: none. The startup URL uses `localhost`.
+**Hostnames the server answers.** When the server serves plain HTTP on a loopback listen address, such as `127.0.0.1` or `::1`, it answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`. It refuses others with a 403 response. That covers running from source with the default listen address, and Docker over HTTP on host networking with `127.0.0.1`. Over HTTPS, on any other listen address, and in the container the Amazon SageMaker sample lifecycle script starts, it answers every hostname. To open Graph Explorer through another name over loopback HTTP, such as an alias in `/etc/hosts` or a reverse proxy that forwards its own hostname, set `HOST` to that name and restart the server. See [Hostname refused over HTTP](../../guides/troubleshooting/#hostname-refused-over-http).
 
 ### `PROXY_SERVER_PORT`
 
-The port the proxy server listens on. The server runs one listener, HTTPS or HTTP depending on [`PROXY_SERVER_HTTPS_CONNECTION`](#proxy_server_https_connection), and this port applies to whichever one runs.
+<Badge text="number" />
+
+The port the server listens on, from `1` to `65535`.
 
 Example: `9250`
 
-- Optional
-- Default: `443` with HTTPS, `80` with HTTP
-- Type: `number` from `1` to `65535`
+The server runs one listener, HTTPS or HTTP depending on [`PROXY_SERVER_HTTPS_CONNECTION`](#proxy_server_https_connection), and this port applies to it. It defaults to `443` with HTTPS and `80` with HTTP.
 
 > [!NOTE]
 >
@@ -74,129 +55,93 @@ Example: `9250`
 
 ### `PROXY_SERVER_LISTEN_ADDRESS`
 
-The IP address the proxy server listens on. `127.0.0.1` accepts connections from this machine only. `::` or `0.0.0.0` listens on every network interface, over both IPv6 and IPv4 where the host supports them. Any other address listens on the one network interface that has it. Hostnames aren't accepted, and an empty value stops the server at startup.
+<Badge text="string" />
 
-When running from source, set it in `.env.local` in your configuration folder, which is `packages/graph-explorer` unless you set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path). `pnpm dev` reaches the proxy server at `localhost`, so use `127.0.0.1`, `0.0.0.0`, or `::` there. Other machines that can reach the server get plain HTTP unless it serves HTTPS. Graph Explorer has no authentication, so limit who can reach the port. See [Access Control](../security/#access-control) and [Supported Hosting](../security/#supported-hosting).
-
-> [!WARNING]
->
-> In the Docker image, it defaults to `::`, every interface inside the container, which a published port needs.
->
-> - **Published ports:** leave it unset. `127.0.0.1` makes the container unreachable through any port you publish. To keep it private to its host, publish on `127.0.0.1` instead, such as `-p 127.0.0.1:443:443`.
-> - **Host networking (`--network host`):** set `127.0.0.1` to keep it private, since the container shares the host's interfaces.
-> - **Your own `--entrypoint`:** set `::` unless it runs the image's own start command, since any other start listens on `127.0.0.1`.
+The IP address the server listens on.
 
 Example: `0.0.0.0`
 
-- Optional
-- Default `127.0.0.1` in code, every interface (`::`) in Docker via the image
-- Type: `string` (an IP address, not a hostname)
+`127.0.0.1` accepts connections from this machine only. `::` or `0.0.0.0` listens on every network interface, over both IPv6 and IPv4 where the host supports them. Any other address listens on the one network interface that has it. Hostnames aren't accepted, and an empty value stops startup.
 
-### `PROXY_SERVER_HTTPS_PORT`
+It defaults to `127.0.0.1`, and to `::` in the Docker image.
 
-<Badge text="number" /> <Badge text="default: 443" variant="note" />
+When running from source, set it in `.env.local` in your configuration folder, which is `packages/graph-explorer` unless you set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path). `pnpm dev` reaches the server at `localhost`, so use `127.0.0.1`, `0.0.0.0`, or `::` there. With `0.0.0.0` or `::`, other machines reach it over plain HTTP unless HTTPS is on, and [Supported hosting](../security/#supported-hosting) doesn't support plain HTTP that other machines can reach. Graph Explorer has no authentication, so limit who can reach the port, as [Access control](../security/#access-control) describes.
 
-> [!NOTE]
->
-> Deprecated. Use [`PROXY_SERVER_PORT`](#proxy_server_port) instead. This variable will be removed in a future release.
+In Docker, set it by how the container reaches the network:
 
-The port to use for the HTTPS server. Ignored when `PROXY_SERVER_PORT` is set. The server logs a warning at startup whenever this variable is set, unless HTTPS is on and `PROXY_SERVER_PORT` has the same value.
+| Docker setup | `PROXY_SERVER_LISTEN_ADDRESS` |
+| --- | --- |
+| Published ports, such as `-p 127.0.0.1:443:443` | Leave it unset |
+| Host networking, `--network host` | `127.0.0.1` to keep it private |
+| Your own `--entrypoint` | `::`, unless it runs the image's own start command |
 
-- Optional
-
-### `PROXY_SERVER_HTTP_PORT`
-
-<Badge text="number" /> <Badge text="default: 80" variant="note" />
-
-> [!NOTE]
->
-> Deprecated. Use [`PROXY_SERVER_PORT`](#proxy_server_port) instead. This variable will be removed in a future release.
-
-The port to use for the HTTP server. Ignored when `PROXY_SERVER_PORT` is set. The server logs a warning at startup whenever this variable is set, unless HTTPS is off and `PROXY_SERVER_PORT` has the same value.
-
-- Optional
+With published ports, `127.0.0.1` makes the container unreachable through any port you publish. To keep Graph Explorer private to its host, publish on `127.0.0.1` instead, as the first row shows. Host networking shares the host's interfaces, so `::` there listens on every one of them. An `--entrypoint` of your own that runs anything other than the image's own start command skips the image's defaults, so with the setting unset the server listens on `127.0.0.1`.
 
 ### `PROXY_SERVER_HTTPS_CONNECTION`
 
 <Badge text="boolean" />
 
-Serves the proxy server over HTTPS when true, using the certificate files described in [HTTPS Connections](../security/#https-connections). The same value decides whether the server sets up a certificate at startup, wherever the value comes from.
+Serves Graph Explorer over HTTPS when `true`.
 
-Set it to `false` only behind a reverse proxy that terminates TLS, or to try Graph Explorer on your own machine. Plain HTTP that other machines can reach isn't supported, including machines on an internal network or a VPN. See [Serving HTTP Behind a Reverse Proxy](../security/#serving-http-behind-a-reverse-proxy).
+Example: `false`
 
-- Optional
-- Default `false` in code, `true` in the Docker image
+It takes `true` or `false`, in any letter case. It defaults to `false`, and to `true` in the Docker image. The server serves the certificate files described in [HTTPS connections](../security/#https-connections), and sets up a certificate at startup when the value is `true`, wherever the value comes from.
+
+Set it to `false` only behind a reverse proxy that terminates TLS, or to try Graph Explorer on your own machine, as [Supported hosting](../security/#supported-hosting) describes.
 
 ### `PROXY_SERVER_CORS_ORIGIN`
 
-Restricts which origins are allowed to make cross-origin requests to the proxy server. When set, only requests from these exact origins will receive CORS headers. When not set, cross-origin requests are blocked. Each origin must include the scheme and must not have a trailing slash or path. Origins on `localhost` or an IP address, such as `http://localhost:5173`, are accepted. An entry that holds an `@`, such as one with user info before the host, stops startup with an error that names the setting and where it is set. An origin is a scheme, host, and port only.
+<Badge text="string" />
 
-Example: `https://my-app.example.com` or `https://app-a.example.com,https://app-b.example.com`
+The origins allowed to make cross-origin requests to the server, separated by commas.
 
-- Optional
-- Default: cross-origin requests blocked
-- Type: `string` (comma-separated for multiple origins)
+Example: `https://app-a.example.com,https://app-b.example.com`
+
+Only requests from these exact origins receive CORS headers. When it's unset, cross-origin requests are blocked. Each origin is a scheme and host, with an optional port, and no trailing slash or path. Origins on `localhost` or an IP address, such as `http://localhost:5173`, are accepted. An entry that holds an `@`, such as one with user info before the host, stops startup with an error that names the setting and where it's set. See [CORS](../security/#cors).
 
 ### `PROXY_SERVER_ALLOWED_DB_ORIGINS`
 
-Restricts which database origins the proxy server will forward requests to. When set, requests targeting an origin not in the list receive a 403 response. When not set, the proxy forwards to any database URL specified by the client (current default behavior). See [Database Origin Allowlist](../security/#database-origin-allowlist). The [reserved cloud service addresses the proxy server refuses](../security/#reserved-cloud-service-addresses) are refused either way. A host name is refused when one of its DNS answers is one of those reserved addresses, or when every answer is IPv6 link-local, unless [an environment proxy](../security/#with-an-environment-proxy) is on.
+<Badge text="string" />
 
-Values must be origins (scheme + host + optional port). Including a path will cause a startup error. An entry that holds an `@`, such as one with user info before the host, stops startup with an error that names the setting and where it is set. An origin is a scheme, host, and port only.
+The database origins the server forwards requests to, separated by commas.
 
-Examples:
+Example: `https://cluster-a:8182,https://cluster-b:8182`
 
-```ini
-# Single origin
-PROXY_SERVER_ALLOWED_DB_ORIGINS=https://my-neptune-cluster:8182
-
-# Multiple origins
-PROXY_SERVER_ALLOWED_DB_ORIGINS=https://cluster-a:8182,https://cluster-b:8182
-
-# INVALID — paths are not allowed
-PROXY_SERVER_ALLOWED_DB_ORIGINS=https://my-neptune-cluster:8182/sparql
-```
-
-- Optional
-- Default: all origins allowed
-- Type: `string` (comma-separated for multiple origins)
-
-> [!NOTE]
->
-> This check applies only to requests routed through the proxy server. It doesn't apply to direct connections, because the browser sends their requests to the database itself.
+A request to an origin that isn't in the list gets a 403 response. When it's unset, the server forwards to any database URL the browser sends. Either way, it refuses the [reserved cloud service addresses](../security/#reserved-cloud-service-addresses), with the limits that section describes. Each origin is a scheme and host, with an optional port, and nothing else. An entry with a path, such as `https://my-neptune-cluster:8182/sparql`, or one that holds an `@`, stops startup with an error that names the setting and where it's set. The list applies only to proxied connections. See [Database origin allowlist](../security/#database-origin-allowlist).
 
 ### `LOG_STYLE`
 
 <Badge text='"cloudwatch" | "default"' />
 <Badge text="default: default" variant="note" />
 
-Controls the log output format.
+The log output format.
 
-- Optional
-- `cloudwatch` omits timestamps and hostname/pid (these are provided by CloudWatch)
-- `default` uses the standard log format
+Example: `cloudwatch`
+
+`cloudwatch` leaves out the timestamp, which CloudWatch adds, and the hostname and process ID. `default` uses the standard format.
 
 ### `LOG_LEVEL`
 
 <Badge text='"fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent"' />
 <Badge text="default: info" variant="note" />
 
-Sets the minimum severity the proxy server logs. Values from highest to lowest are `fatal`, `error`, `warn`, `info`, `debug`, `trace`, and `silent`, which disables logging. See [Logging](../logging/).
+The lowest severity the server logs.
 
-- Optional
+Example: `debug`
 
-> [!WARNING]
->
-> At `debug` and `trace`, when **Enable database query logging on proxy server** is turned on in **Settings** > **General**, the query text sent to your database is written to the logs. Queries can contain sensitive data, so keep those levels for troubleshooting and restrict access to wherever the logs end up.
+From highest to lowest, the levels are `fatal`, `error`, `warn`, `info`, `debug`, and `trace`. `silent` turns logging off. See [Logging](../logging/) for what each level logs, including when query text reaches the logs.
 
 ### `CONFIGURATION_FOLDER_PATH`
 
 <Badge text="string" />
 
-Override path for the folder containing `.env`, `.env.local`, and `defaultConnection.json`. When set, replaces the default path entirely. The folder can also hold `config.json`, as described below.
+The folder Graph Explorer reads `.env`, `.env.local`, and `defaultConnection.json` from, and `config.json` when it holds one.
 
-Set it in the environment only. Graph Explorer only reads this folder, so you can mount it read-only.
+Example: `/config`
 
-When `CONFIGURATION_FOLDER_PATH` is set, Graph Explorer reads `config.json` from that folder when it has one, and otherwise from the repository root, `/graph-explorer/config.json` in the image. When both hold different files, startup stops with an error that names both. Without the variable, Graph Explorer reads only the repository root's `config.json`, never one in the default folder.
+It defaults to `packages/graph-explorer`, which is `/graph-explorer/packages/graph-explorer` in the Docker image. Set it in the environment only. Graph Explorer only reads this folder, so you can mount it read-only.
+
+With `CONFIGURATION_FOLDER_PATH` set, Graph Explorer reads `config.json` from that folder when it has one, and otherwise from the repository root, `/graph-explorer/config.json` in the image. When both hold different files, startup stops with an error that names both. Without it, Graph Explorer reads only the repository root's `config.json`, never one in the default folder.
 
 To supply your configuration files with Docker, put them in one folder, mount it read-only, and point `CONFIGURATION_FOLDER_PATH` at it:
 
@@ -208,56 +153,45 @@ docker run -p 127.0.0.1:443:443 \
  public.ecr.aws/neptune/graph-explorer
 ```
 
-This publishes Graph Explorer on the loopback interface, so only this machine can reach it. To serve other machines, see [Access Control](../security/#access-control).
+This publishes Graph Explorer on the loopback interface, so only this machine can reach it. To serve other machines, see [Access control](../security/#access-control).
 
 > [!WARNING]
 >
 > Don't mount a folder over the default configuration folder, `/graph-explorer/packages/graph-explorer`. That folder also holds the app the server serves, so the mount hides it. Mount your folder elsewhere and set `CONFIGURATION_FOLDER_PATH` to it.
 
-- Optional
-- Default: `<client root>` (`packages/graph-explorer`)
-
 ## Default Connection
 
-To provide a default connection such that initial loads of Graph Explorer always result with the same starting connection, set the settings below with `docker run -e` flags, in a `config.json`, or in the `.env` or `.env.local` of the [configuration folder](#configuration_folder_path).
+Set these to give Graph Explorer the same starting connection in every browser that has no connections yet. Set them with `docker run -e` flags, in a `config.json`, or in the `.env` or `.env.local` of the [configuration folder](#configuration_folder_path). Each comes from the first source that sets it, as [Precedence](#precedence) describes.
 
-The server builds the default connection when it starts and serves it at `/defaultConnection`. When no source sets `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT`, it serves a `defaultConnection.json` from the configuration folder if one is there, so you can mount your own. When a source sets one but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no default connection. The server logs a warning at startup that names the setting to change.
+The server builds the Default Connection when it starts and serves it at `/defaultConnection`:
 
-> [!NOTE]
->
-> The legacy `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER` variables are still honored:
->
-> - `USING_PROXY_SERVER=true` (case-insensitive): the default connection goes through the proxy server to `GRAPH_CONNECTION_URL`, and `PUBLIC_OR_PROXY_ENDPOINT` is ignored.
-> - `USING_PROXY_SERVER` set to `false` in `config.json`, set to any other value in the environment, `.env.local`, or `.env`, or unset with `PUBLIC_OR_PROXY_ENDPOINT` provided: the default connection is a direct connection to `PUBLIC_OR_PROXY_ENDPOINT`, or to `GRAPH_CONNECTION_URL` when `PUBLIC_OR_PROXY_ENDPOINT` is unset. The browser sends its requests to the database itself, so the served connection leaves out `IAM`, `AWS_REGION`, and `SERVICE_TYPE`. `SERVICE_TYPE=neptune-graph` still sets the default query language to openCypher when `GRAPH_TYPE` is unset.
-> - `USING_PROXY_SERVER` and `PUBLIC_OR_PROXY_ENDPOINT` both unset: the default connection goes through the proxy server to `GRAPH_CONNECTION_URL`.
->
-> `PUBLIC_OR_PROXY_ENDPOINT` is a legacy alias for the database URL of a direct default connection. Prefer `GRAPH_CONNECTION_URL`, and set `USING_PROXY_SERVER=false` only when the default connection should connect from the browser.
+- When no source sets `GRAPH_CONNECTION_URL` or the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint), it serves a `defaultConnection.json` from the configuration folder if one is there, so you can mount your own.
+- When the settings make a connection, it serves that connection.
+- When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change.
 
-The default connection settings are `GRAPH_CONNECTION_URL`, `PUBLIC_OR_PROXY_ENDPOINT`, `USING_PROXY_SERVER`, `GRAPH_TYPE`, `SERVICE_TYPE`, `IAM`, `AWS_REGION`, `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`, and `GRAPH_EXP_NODE_EXPANSION_LIMIT`. Each comes from the first source that sets it, as [Precedence](#precedence) describes. For example, with `-e GRAPH_CONNECTION_URL`, a `PUBLIC_OR_PROXY_ENDPOINT` in `.env`, and `USING_PROXY_SERVER` unset, the default connection is a direct connection to the `.env` endpoint. Set `USING_PROXY_SERVER=true` to keep it proxied.
+`GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without an `@`. Only the value from the source that takes effect is checked. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it's set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it's set, and ignores the value. Write an `@` that belongs in a path, query, or fragment as `%40`.
 
-`GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without an `@`. Each is checked from the source where it takes effect, as [Precedence](#precedence) describes. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it is set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it is set, and ignores the value. Write an `@` that belongs in a path, query, or fragment as `%40`.
+### Environment variables
 
-### Environment Variables
+| Setting | Takes | Default |
+| --- | --- | --- |
+| `GRAPH_CONNECTION_URL` | The database URL | None |
+| `GRAPH_TYPE` | `gremlin`, `openCypher`, or `sparql` | One connection per query language |
+| `IAM` | `true` or `false`, in any letter case | `false` |
+| `AWS_REGION` | An AWS Region, such as `us-west-2`. Required when `IAM` is `true`. | None |
+| `SERVICE_TYPE` | `neptune-db` for Neptune Database, or `neptune-graph` for Neptune Analytics | `neptune-db` |
+| `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` | Milliseconds, a whole number from 1 to 86400000 (24 hours) | `240000` (4 minutes) |
+| `GRAPH_EXP_NODE_EXPANSION_LIMIT` | The neighbor expansion limit, a whole number greater than 0 | The app's neighbor expansion limit, 10 at first |
 
-These are the valid environment variables used for the default connection, their defaults, and their descriptions.
+Without `GRAPH_CONNECTION_URL`, the settings make no Default Connection, unless the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint) makes a direct one. With neither URL set, the server serves a mounted `defaultConnection.json` instead, as [Default Connection](#default-connection) describes.
 
-- Required:
-  - `GRAPH_CONNECTION_URL` - `None` - The URL of the graph database endpoint.
-- Optional
-  - `GRAPH_TYPE` - `None` - If not specified, multiple connections will be created for every available query language, unless `SERVICE_TYPE=neptune-graph`, which makes it openCypher.
-  - `IAM` - `false` - `true` or `false`, in any letter case.
-  - `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` - `240000` - Controls the timeout for the fetch request. Measured in milliseconds, a whole number from 1 to 86400000 (24 hours). For example, 240000 is 4 minutes.
-  - `GRAPH_EXP_NODE_EXPANSION_LIMIT` - `None` - Controls the limit for node counts and expansion queries. A whole number greater than 0.
-  - `SERVICE_TYPE` - `neptune-db` - Set this as `neptune-db` for Neptune database or `neptune-graph` for Neptune Analytics.
-- Conditionally Required:
-  - Required if `IAM=true`
-    - `AWS_REGION` - `None`
+With `SERVICE_TYPE=neptune-graph` and no `GRAPH_TYPE`, the query language is openCypher.
 
-A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't such a whole number stops startup, with an error that names the setting and where it is set.
+A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't such a whole number stops startup, with an error that names the setting and where it's set.
 
-### JSON Configuration Approach
+### JSON configuration approach
 
-First, create a `config.json` file containing values for the connection attributes:
+Create a `config.json` with the settings you need:
 
 ```json
 {
@@ -266,56 +200,106 @@ First, create a `config.json` file containing values for the connection attribut
   "SERVICE_TYPE": "neptune-db",
   "AWS_REGION": "us-west-2",
   "GRAPH_TYPE": "gremlin",
-  "PROXY_SERVER_HTTPS_CONNECTION": true,
   "GRAPH_EXP_FETCH_REQUEST_TIMEOUT": 240000,
   "GRAPH_EXP_NODE_EXPANSION_LIMIT": 500
 }
 ```
 
-The file must be plain JSON, without comments or trailing commas. A file that isn't, including an empty one, stops startup with an error that names the file. A setting set more than once takes its last value.
+`config.json` can hold the settings in the table above, plus `HOST`, `PROXY_SERVER_HTTPS_CONNECTION`, and the legacy `USING_PROXY_SERVER`, `PUBLIC_OR_PROXY_ENDPOINT`, and `GRAPH_EXP_HTTPS_CONNECTION`. Set other settings with `-e` flags or in `.env`.
 
-Each setting takes one type of value:
+Write each value as the JSON type its setting takes:
 
-- `IAM`, `USING_PROXY_SERVER`, and `PROXY_SERVER_HTTPS_CONNECTION`: `true` or `false`, or the text `"true"` or `"false"` in any letter case. The legacy key `GRAPH_EXP_HTTPS_CONNECTION` takes the same values and is accepted for earlier deployments, but has no effect.
-- `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT`: an HTTP or HTTPS URL without an `@`, such as `"https://example.com:8182"`.
-- `GRAPH_TYPE`: `"gremlin"`, `"openCypher"`, or `"sparql"`.
-- `SERVICE_TYPE`: `"neptune-db"` or `"neptune-graph"`.
-- `AWS_REGION`: text that isn't empty, such as `"us-west-2"`.
-- `HOST`: a hostname without a port, such as `"graph.example.com"`.
-- `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`: a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes. For example, 240000 is 4 minutes.
-- `GRAPH_EXP_NODE_EXPANSION_LIMIT`: a whole number greater than 0, without quotes.
+- `IAM`, `USING_PROXY_SERVER`, `PROXY_SERVER_HTTPS_CONNECTION`, and the legacy `GRAPH_EXP_HTTPS_CONNECTION`: `true` or `false`, or the text `"true"` or `"false"` in any letter case.
+- `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` and `GRAPH_EXP_NODE_EXPANSION_LIMIT`: a number, without quotes.
+- Every other setting: text in quotes, such as `"us-west-2"`.
 
-A key that isn't a `config.json` setting, a value of the wrong type, or a value outside what a setting takes stops startup, with an error that lists every problem in the file. Set other settings with `-e` flags or in `.env`.
+The file must be plain JSON, without comments or trailing commas. A file that isn't, including an empty one, stops startup with an error that names the file. A setting set more than once takes its last value. A key that isn't a `config.json` setting, a value of the wrong type, or a value outside what a setting takes stops startup, with an error that lists every problem in the file.
 
-Pass the `config.json` file path to the `docker run` command.
+Mount the file at `/graph-explorer/config.json`:
 
 ```bash
-docker run -p 443:443 \
- --env HOST={hostname-or-ip-address} \
+docker run -p 127.0.0.1:443:443 \
+ --env HOST=localhost \
  -v /path/to/config.json:/graph-explorer/config.json \
  public.ecr.aws/neptune/graph-explorer
 ```
 
-This publishes Graph Explorer on every network interface of the host. Limit who can reach it as described in [Access Control](../security/#access-control).
-
 To keep `config.json` with your `.env` and `.env.local`, put them in one folder and set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path) to it.
 
-### Environment Variable Approach
+### Environment variable approach
 
-Provide the desired connection variables directly to the `docker run` command, as follows:
+Pass the settings to `docker run`:
 
 ```bash
-docker run -p 443:443 \
- --env HOST={hostname-or-ip-address} \
+docker run -p 127.0.0.1:443:443 \
+ --env HOST=localhost \
  --env GRAPH_CONNECTION_URL=https://{your-cluster-id}.us-west-2.neptune.amazonaws.com:8182 \
  --env GRAPH_TYPE=gremlin \
  --env IAM=true \
  --env AWS_REGION=us-west-2 \
  --env SERVICE_TYPE=neptune-db \
- --env PROXY_SERVER_HTTPS_CONNECTION=true \
  --env GRAPH_EXP_FETCH_REQUEST_TIMEOUT=240000 \
  --env GRAPH_EXP_NODE_EXPANSION_LIMIT=500 \
  public.ecr.aws/neptune/graph-explorer
 ```
 
-This publishes Graph Explorer on every network interface of the host. Limit who can reach it as described in [Access Control](../security/#access-control).
+## Legacy and deprecated settings
+
+Graph Explorer still reads these so that earlier deployments keep working. Prefer the settings above.
+
+### `PROXY_SERVER_HTTPS_PORT`
+
+<Badge text="number" />
+
+> [!NOTE]
+>
+> Deprecated. Use [`PROXY_SERVER_PORT`](#proxy_server_port) instead. This variable will be removed in a future release.
+
+The port of the HTTPS listener. It applies only while HTTPS is on, and `PROXY_SERVER_PORT` overrides it. Startup logs a warning whenever it's set, unless HTTPS is on and `PROXY_SERVER_PORT` has the same value.
+
+### `PROXY_SERVER_HTTP_PORT`
+
+<Badge text="number" />
+
+> [!NOTE]
+>
+> Deprecated. Use [`PROXY_SERVER_PORT`](#proxy_server_port) instead. This variable will be removed in a future release.
+
+The port of the HTTP listener. It applies only while HTTPS is off, and `PROXY_SERVER_PORT` overrides it. Startup logs a warning whenever it's set, unless HTTPS is off and `PROXY_SERVER_PORT` has the same value.
+
+### `USING_PROXY_SERVER`
+
+<Badge text="boolean" />
+
+Chooses whether the Default Connection goes through the proxy server or connects directly, where the browser sends its requests to the database itself.
+
+The table applies when `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT` is set. With neither, the server serves a mounted `defaultConnection.json`, as [Default Connection](#default-connection) describes.
+
+| `USING_PROXY_SERVER` | `PUBLIC_OR_PROXY_ENDPOINT` | Default Connection |
+| --- | --- | --- |
+| `true`, in any letter case | Ignored | Proxied to `GRAPH_CONNECTION_URL`, or none from the settings without it |
+| Unset | Unset | Proxied to `GRAPH_CONNECTION_URL` |
+| Unset | Set | Direct to `PUBLIC_OR_PROXY_ENDPOINT` |
+| Any other value | Set or unset | Direct to `PUBLIC_OR_PROXY_ENDPOINT`, else `GRAPH_CONNECTION_URL` |
+
+In `config.json`, it takes the flag values [JSON configuration approach](#json-configuration-approach) lists, and any other value stops startup.
+
+A direct Default Connection leaves out `IAM`, `AWS_REGION`, and `SERVICE_TYPE`, since nothing signs the browser's requests. `SERVICE_TYPE=neptune-graph` still sets the query language to openCypher when `GRAPH_TYPE` is unset.
+
+Watch for mixed sources, since each setting comes from its own source. With `-e GRAPH_CONNECTION_URL`, a `PUBLIC_OR_PROXY_ENDPOINT` in `.env`, and `USING_PROXY_SERVER` unset, the Default Connection is a direct connection to the `.env` endpoint. Set `USING_PROXY_SERVER=true` to keep it proxied.
+
+### `PUBLIC_OR_PROXY_ENDPOINT`
+
+<Badge text="string" />
+
+The database URL of a direct Default Connection, an HTTP or HTTPS URL without an `@`. The table under [`USING_PROXY_SERVER`](#using_proxy_server) shows when it applies. Prefer `GRAPH_CONNECTION_URL`, and set `USING_PROXY_SERVER=false` only when the Default Connection should connect from the browser.
+
+### `GRAPH_EXP_HTTPS_CONNECTION`
+
+<Badge text="boolean" />
+
+A `config.json` key from earlier versions. It takes the same values as `PROXY_SERVER_HTTPS_CONNECTION`, so a file that has it still starts, but it has no effect. Use [`PROXY_SERVER_HTTPS_CONNECTION`](#proxy_server_https_connection) instead.
+
+### Lines earlier versions added to `.env`
+
+Earlier versions added lines to `.env` at every start. Graph Explorer ignores those lines, and startup logs which ones, such as `Ignored lines 4-9 of .env`, so you can delete them.
