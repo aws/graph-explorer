@@ -39,7 +39,7 @@ function rejected(...problems: string[]) {
 
 const flagMessage = (key: string) => `${key} must be true or false.`;
 const urlMessage = (key: string) =>
-  `${key} must be a URL, such as https://example.com:8182.`;
+  `${key} must be an HTTP or HTTPS URL, such as https://example.com:8182.`;
 const urlWithAtMessage = (key: string) =>
   `${key} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.`;
 const timeoutMessage =
@@ -322,14 +322,23 @@ describe("parseConfigJson", () => {
         ).toStrictEqual({ [key]: value });
       });
 
-      it.for(["not a url", "ops@db.example.com", "", null, 8182, true])(
-        "refuses %j, saying it must be a URL",
-        value => {
-          expect(() =>
-            parseConfigJson(JSON.stringify({ [key]: value }), filePath),
-          ).toThrow(rejected(urlMessage(key)));
-        },
-      );
+      it.for([
+        "not a url",
+        "ops@db.example.com",
+        "localhost:8182",
+        "javascript:alert(1)",
+        "file:///etc/hosts",
+        "ftp://db.example.com",
+        "http:db.example.com",
+        "",
+        null,
+        8182,
+        true,
+      ])("refuses %j, saying it must be an HTTP or HTTPS URL", value => {
+        expect(() =>
+          parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+        ).toThrow(rejected(urlMessage(key)));
+      });
 
       it.for([
         "https://ops:4321@db.example.com:8182",

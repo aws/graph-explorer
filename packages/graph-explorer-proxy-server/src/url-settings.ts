@@ -7,7 +7,7 @@ import { z } from "zod";
 /** An origin read from a startup setting, as `URL.origin` writes it. */
 export type Origin = string & z.$brand<"Origin">;
 
-/** A Default Connection URL read from a startup setting: a value `URL.canParse` accepts, holding no `@`. */
+/** A Default Connection URL read from a startup setting: an HTTP or HTTPS URL holding no `@`. */
 export type DefaultConnectionUrl = string & z.$brand<"DefaultConnectionUrl">;
 
 /** A list of origins separated by commas, where an empty value is unset. */
@@ -19,10 +19,10 @@ function originList<Item extends z.ZodType<unknown, string>>(item: Item) {
     .pipe(z.array(item).optional());
 }
 
-/** One HTTP or HTTPS URL entry of an origin list. */
-function originEntry(urlError: string) {
+/** An HTTP or HTTPS URL, refused with `error`. */
+function httpUrl(error: string) {
   // Zod refuses `http:host` only while this regex reads exactly /^https?$/.
-  return z.url({ protocol: /^https?$/, error: urlError, abort: true });
+  return z.url({ protocol: /^https?$/, error, abort: true });
 }
 
 /** The rule refusing an origin entry of `setting` that holds an `@`. */
@@ -37,7 +37,7 @@ function withoutAt(setting: string) {
 
 /** Reads `PROXY_SERVER_CORS_ORIGIN`. */
 export const corsOriginSetting = originList(
-  originEntry(
+  httpUrl(
     "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
   )
     .refine(...withoutAt("PROXY_SERVER_CORS_ORIGIN"))
@@ -47,7 +47,7 @@ export const corsOriginSetting = originList(
 
 /** Reads `PROXY_SERVER_ALLOWED_DB_ORIGINS`. */
 export const allowedDbOriginsSetting = originList(
-  originEntry(
+  httpUrl(
     "PROXY_SERVER_ALLOWED_DB_ORIGINS must be HTTP or HTTPS URLs separated by commas, such as https://neptune:8182.",
   )
     .refine(
@@ -70,12 +70,11 @@ export const allowedDbOriginsSetting = originList(
 export function defaultConnectionUrlSetting(
   setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
 ) {
-  const error = `${setting} must be a URL, such as https://example.com:8182.`;
   // A brand on the outermost schema doesn't satisfy z.ZodType of the branded
   // type, which a settings rule must; one inside a pipe does.
-  return z
-    .string({ error })
-    .refine(value => URL.canParse(value), { error, abort: true })
+  return httpUrl(
+    `${setting} must be an HTTP or HTTPS URL, such as https://example.com:8182.`,
+  )
     .refine(
       // Refusing every @ covers user info and an @ in a path, query, or
       // fragment.

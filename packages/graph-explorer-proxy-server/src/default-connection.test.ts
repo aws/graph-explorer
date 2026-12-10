@@ -505,6 +505,15 @@ describe("loadDefaultConnection", () => {
     });
   });
 
+  it.for(["http://localhost:8182", "https://10.0.0.5:8182"])(
+    "accepts the GRAPH_CONNECTION_URL %s",
+    url => {
+      expect(
+        loadParsed({ dotEnvLocal: { GRAPH_CONNECTION_URL: url } }),
+      ).toStrictEqual({ GRAPH_EXP_CONNECTION_URL: url, ...proxied });
+    },
+  );
+
   it("takes GRAPH_CONNECTION_URL from config.json when the environment's is empty", () => {
     expect(
       loadParsed({
@@ -660,11 +669,19 @@ describe("loadDefaultConnection", () => {
         },
       );
 
-      it.for(["not a url", "ops@db.example.com"])(
-        "stops on %j in .env.local, saying it must be a URL",
+      it.for([
+        "not a url",
+        "ops@db.example.com",
+        "localhost:8182",
+        "javascript:alert(1)",
+        "file:///etc/hosts",
+        "ftp://db.example.com",
+        "http:db.example.com",
+      ])(
+        "stops on %j in .env.local, saying it must be an HTTP or HTTPS URL",
         value => {
           expect(refusalOf({ dotEnvLocal: { [key]: value } })).toBe(
-            `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be a URL, such as https://example.com:8182. It's set in .env.local.`,
+            `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be an HTTP or HTTPS URL, such as https://example.com:8182. It's set in .env.local.`,
           );
         },
       );

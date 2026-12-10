@@ -1376,7 +1376,7 @@ export const deployments: Deployment[] = [
     configJson: { GRAPH_CONNECTION_URL: "" },
     // The server reads config.json itself and refuses an empty URL.
     expected: configJsonRefusal(
-      "GRAPH_CONNECTION_URL must be a URL, such as https://example.com:8182.",
+      "GRAPH_CONNECTION_URL must be an HTTP or HTTPS URL, such as https://example.com:8182.",
     ),
   },
   {
