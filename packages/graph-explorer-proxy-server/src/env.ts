@@ -95,7 +95,8 @@ const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
     LOG_STYLE: oneOf("LOG_STYLE", logStyles),
     PROXY_SERVER_CORS_ORIGIN: originList(
       z
-        .httpUrl({
+        .url({
+          protocol: /^https?$/,
           error:
             "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
         })

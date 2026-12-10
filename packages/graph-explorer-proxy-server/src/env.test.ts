@@ -475,6 +475,17 @@ describe("loadServerSettings", () => {
       ).toStrictEqual(["https://my-app.example.com"]);
     });
 
+    it.for([
+      "http://localhost:5173",
+      "http://127.0.0.1:8080",
+      "http://[::1]:3000",
+    ])("accepts the localhost or IP address origin %s", value => {
+      expect(
+        fromEnvironment({ PROXY_SERVER_CORS_ORIGIN: value })
+          .PROXY_SERVER_CORS_ORIGIN,
+      ).toStrictEqual([value]);
+    });
+
     it("parses comma-separated origins", () => {
       expect(
         fromEnvironment({
