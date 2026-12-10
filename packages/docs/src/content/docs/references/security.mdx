@@ -294,7 +294,3 @@ The policy is the stronger control, because Neptune enforces it no matter what s
 Graph Explorer doesn't limit which databases it signs for by default. Many deployments serve one person who chooses their own databases, and refusing would break them for a risk the identity's policy already controls. This default is an accepted risk, not a guarantee. Whoever runs a shared deployment decides how far to limit it.
 
 For the minimum Neptune permissions Graph Explorer needs, see [Sample IAM Policies](../../guides/iam-policies/#choose-a-policy). The sample SageMaker lifecycle script sets the allowlist to your Neptune endpoint. That doesn't replace the notebook instance's IAM role policy, which Neptune checks on every signed request, so scope it as described in [Minimum Database Permissions](../../guides/deploy-to-sagemaker/#minimum-database-permissions).
-
-> [!CAUTION]
->
-> By default, a Neptune Notebook will have full read & write access to Neptune data.
