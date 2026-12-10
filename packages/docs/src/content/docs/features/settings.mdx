@@ -31,6 +31,8 @@ Loading opens a preview so you can see what each type looks like now next to wha
 
 Only the types you select change. Anything not in the file stays as it is, and any type that already looks the way the file describes is left out of the preview, so you only ever review real changes.
 
+If a value in the file isn't valid, such as a color Graph Explorer can't read, loading leaves that value out and keeps the rest of the type's style. A type you load uses the default for each value left out, which replaces any current value. If an icon's image type isn't valid, Graph Explorer reads it from the icon instead. A warning lists each value left out and the type it belongs to. It shows in the preview, or in the dialog that says there's nothing to load when nothing else in the file is left. A file that isn't a styling file, or uses a newer styling file format than your version of Graph Explorer reads, doesn't load at all.
+
 For larger files, filter the preview by **All**, **Nodes**, **Edges**, **New** (types you haven't styled yet), or **Existing** (types that already have a style the file would replace), or search by type name. **Select all** toggles just the types currently shown. Filtering only changes what you see. Your selections are preserved, so **Load N selected** always applies every type you kept checked, across every tab.
 
 ### Reset your styles
