@@ -7,12 +7,15 @@ import { createEdgeType, createVertexType } from "@/core/entities";
 import { stubDocumentUrl } from "@/utils/testing";
 import { exportConnectionFileText } from "@/utils/testing/exportConnectionFileText";
 
+import exportGoldenFromV332 from "./__fixtures__/connection-file-export-golden-from-v3.3.2.txt?raw";
 import exportGoldenLegacyUrlDirect from "./__fixtures__/connection-file-export-golden-legacy-url-direct.txt?raw";
 import exportGoldenLegacyUrlProxy from "./__fixtures__/connection-file-export-golden-legacy-url-proxy.txt?raw";
 import exportGoldenSchemaTypes from "./__fixtures__/connection-file-export-golden-schema-types.txt?raw";
 import exportGoldenWithoutUrl from "./__fixtures__/connection-file-export-golden.txt?raw";
 import legacyUrlDirect from "./__fixtures__/connection-file-legacy-url-direct.json?raw";
 import legacyUrlProxy from "./__fixtures__/connection-file-legacy-url-proxy.json?raw";
+import v332MergedStyles from "./__fixtures__/connection-file-v3.3.2-merged-styles.json?raw";
+import { transformLegacyConnection } from "./legacyConnection";
 import { parseConnectionFile } from "./parseConnectionFile";
 import {
   type ConnectionWithSchema,
@@ -40,6 +43,10 @@ import { createConnectionId } from "./types";
  * `connection-file-export-golden-schema-types.txt` pins the whole export path,
  * from saved connection and schema to file, since schema types stopped
  * carrying the app default style fields.
+ * `connection-file-v3.3.2-merged-styles.json` is a file v3.3.2 wrote, each
+ * schema type carrying its merged app default and user style fields.
+ * `connection-file-export-golden-from-v3.3.2.txt` pins that file's re-export,
+ * with each schema type reduced to its schema fields.
  *
  * DO NOT edit a fixture to make a test pass. A fixture is a historical
  * artifact; if a current build can no longer read one, that is a
@@ -115,6 +122,15 @@ describe("golden Exported Connection Files import on the current build", () => {
     expect(parsed?.schema.vertices[0].attributes).toStrictEqual([
       { name: "code", dataType: "String" },
     ]);
+  });
+
+  test("v3.3.2 file with each type's merged style fields", () => {
+    const file = JSON.parse(v332MergedStyles);
+    const parsed = parseConnectionFile(file);
+
+    // The merged style fields survive parsing untouched.
+    expect(parsed?.schema.vertices).toStrictEqual(file.schema.vertices);
+    expect(parsed?.schema.edges).toStrictEqual(file.schema.edges);
   });
 });
 
@@ -207,6 +223,27 @@ describe("golden Exported Connection File export is stable", () => {
         prepareConnectionForExport(savedConnection, schema),
       ),
     ).toBe(exportGoldenSchemaTypes);
+  });
+
+  test("a v3.3.2 file with merged style fields re-exports with only schema fields", async () => {
+    const parsed = parseConnectionFile(JSON.parse(v332MergedStyles));
+    if (!parsed) {
+      throw new Error("the v3.3.2 fixture did not parse");
+    }
+
+    expect(
+      await exportConnectionFileText(
+        prepareConnectionForExport(
+          {
+            // Import assigns a new id, so the re-export carries one the file never had.
+            id: createConnectionId("99999999-9999-4999-8999-999999999999"),
+            displayLabel: parsed.displayLabel,
+            connection: transformLegacyConnection(parsed.connection),
+          },
+          parsed.schema,
+        ),
+      ),
+    ).toBe(exportGoldenFromV332);
   });
 });
 

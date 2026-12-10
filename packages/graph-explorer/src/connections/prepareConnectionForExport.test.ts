@@ -10,6 +10,7 @@ import {
   createRandomSavedConnection,
   createRandomSchema,
   createRandomVertexTypeConfig,
+  createSvgIconDataUrl,
 } from "@/utils/testing";
 
 import type { SavedConnection } from "./types";
@@ -92,12 +93,74 @@ describe("prepareConnectionForExport", () => {
     };
 
     const result = prepareConnectionForExport(createRandomSavedConnection(), {
-      vertices: [{ type, displayLabel: "Stale", attributes: [attribute] }],
+      vertices: [
+        {
+          type,
+          displayLabel: "Stale",
+          attributes: [attribute],
+          color: "#e66412",
+        },
+      ],
       edges: [],
     });
 
     expect(result.schema.vertices).toStrictEqual([
       { type, attributes: [{ name: "name", dataType: "String" }] },
+    ]);
+  });
+
+  test("writes each schema type with only its type, attributes, and total", () => {
+    const airport = createVertexType("airport");
+    const route = createEdgeType("route");
+    // A 3.3 export carried each type's merged style, and an older cached attribute can carry a display label or keys this build doesn't know.
+    const codeAttribute = {
+      name: "code",
+      dataType: "String",
+      displayLabel: "Code",
+      searchable: true,
+    };
+
+    const result = prepareConnectionForExport(createRandomSavedConnection(), {
+      vertices: [
+        {
+          type: airport,
+          displayLabel: "Airport",
+          attributes: [codeAttribute, { name: "untyped" }],
+          total: 3,
+          displayNameAttribute: "code",
+          longDisplayNameAttribute: "types",
+          iconUrl: createSvgIconDataUrl("<svg></svg>"),
+          iconImageType: "image/svg+xml",
+          color: "#e66412",
+          shape: "ellipse",
+        },
+      ],
+      edges: [
+        {
+          type: route,
+          displayLabel: "Route",
+          attributes: [{ name: "dist", dataType: "Int" }],
+          total: 0,
+          displayNameAttribute: "types",
+          lineColor: "#e66412",
+          targetArrowStyle: "triangle",
+        },
+      ],
+    });
+
+    expect(result.schema.vertices).toStrictEqual([
+      {
+        type: airport,
+        attributes: [{ name: "code", dataType: "String" }, { name: "untyped" }],
+        total: 3,
+      },
+    ]);
+    expect(result.schema.edges).toStrictEqual([
+      {
+        type: route,
+        attributes: [{ name: "dist", dataType: "Int" }],
+        total: 0,
+      },
     ]);
   });
 
