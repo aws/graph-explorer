@@ -105,29 +105,29 @@ The Docker image serves HTTPS by default. Run from source, the server serves HTT
 
 Complete means all five [certificate files](#certificate-files) are present. Unexpired means neither `server.crt` nor `rootCA.crt` has expired. A certificate the server generates expires 365 days after it's made. Startup stops when the server can't use the files, for example when it can't read one or can't tell whose certificate they are. [Startup stops with a certificate error](../../guides/troubleshooting/#startup-stops-with-a-certificate-error) lists the certificate errors Graph Explorer reports.
 
+<span id="removing-the-not-secure-warning-on-chrome"></span>
+
 ### Trusting the self-signed certificate
 
 Trusting the certificate by hand suits a deployment only you use. Every user would have to repeat these steps on their own machine, and a user who clicks through the browser warning can't confirm they reached your server. For a deployment other people use, serve a certificate their browsers already trust, either [your own certificate](#using-your-own-certificates) or one on a reverse proxy that terminates TLS.
 
-When using the default self-signed certificate, your browser will show a security warning. You can bypass this by trusting the certificate:
+Trust the root CA certificate, `rootCA.crt`, rather than the server certificate. Your machine then trusts any certificate this root CA signs, for any site, so keep `rootCA.key` in `cert-info` private, and remove the certificate from Keychain Access when you stop using the deployment. For how Chrome uses certificates you trust in the macOS system keychain, see the [Chrome Root Store FAQ](https://chromium.googlesource.com/chromium/src/+/main/net/data/ssl/chrome_root_store/faq.md#how-does-the-chrome-certificate-verifier-integrate-with-platform-trust-stores-for-local-trust-decisions). On macOS:
 
-1. Download the certificate directly from the browser. For example, if using Google Chrome, click the "Not Secure" section on the left of the URL bar and select "Certificate is not valid" to show the certificate. Then click Details tab and click Export at the bottom.
-2. Once you have the certificate, you will need to trust it on your machine. For MacOS, you can open the Keychain Access app. Select System under System Keychains. Then go to File > Import Items... and import the certificate you downloaded in the previous step.
-3. Once imported, select the certificate and right-click to select "Get Info". Expand the Trust section, and change the value of "When using this certificate" to "Always Trust".
-4. You should now refresh the browser and see that you can proceed to open the application. For Chrome, the application will remain "Not Secure" due to the fact that this is a self-signed certificate. If you have trouble accessing Graph Explorer after completing the previous step and reloading the browser, consider running a docker restart command and refreshing the browser again.
+1. Copy the root CA certificate out of the container. Use your container's name or ID in place of `graph-explorer`:
 
-### Removing the "Not Secure" warning on Chrome
-
-For browsers like Safari and Firefox, trusting the certificate from the browser (steps above) is enough to bypass the "Not Secure" warning. However, Chrome treats self-signed certificates differently. To remove the warning on Chrome, you need to trust the **root CA certificate** rather than the server certificate. See the [Chrome Root Store FAQ](https://chromium.googlesource.com/chromium/src/+/main/net/data/ssl/chrome_root_store/faq.md#how-does-the-chrome-certificate-verifier-integrate-with-platform-trust-stores-for-local-trust-decisions) for details on how Chrome integrates with platform trust stores.
-
-1. Copy the root certificate from the running container to your local machine:
    ```bash
    docker cp graph-explorer:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/rootCA.crt ./rootCA.crt
    ```
-   If Graph Explorer is running on a remote host (e.g., EC2), copy the file to the remote host first, then use `scp` to transfer it to your local machine.
-2. Trust the root certificate on your machine. For macOS, open the Keychain Access app, select System under System Keychains, then go to File > Import Items... and import `rootCA.crt`.
-3. Once imported, select the certificate and right-click to select "Get Info". Expand the Trust section, and change the value of "When using this certificate" to "Always Trust".
-4. Refresh the browser. The "Not Secure" warning should be gone.
+
+   When Graph Explorer runs on a remote host, such as EC2, run this command in a shell on that host, then copy the file to your local machine. Over SSH, use `scp`. In a Session Manager shell, print the file with `cat rootCA.crt` and save the output to a file named `rootCA.crt` on your machine.
+
+   Running from source with `pnpm start`, the file is `packages/graph-explorer-proxy-server/cert-info/rootCA.crt` in your checkout.
+
+2. Open Keychain Access, select **System** under **System Keychains**, choose **File** > **Import Items**, and import `rootCA.crt`.
+3. Select the imported certificate, choose **Get Info**, expand **Trust**, and set **When using this certificate** to **Always Trust**.
+4. Reload Graph Explorer. If the browser still warns, check the reason the warning gives. An untrusted issuer means `rootCA.crt` isn't in the certificate store that browser uses, as the next paragraph describes. When the warning says the name doesn't match, serve a certificate that names the host in the URL, as [Using your own certificates](#using-your-own-certificates) describes.
+
+A browser that keeps its own certificate store, rather than the system's, needs `rootCA.crt` imported there instead.
 
 ### Keeping the certificate across container replacements
 

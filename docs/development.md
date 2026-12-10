@@ -314,7 +314,7 @@ Example: `5174`
 
 ## Using self-signed certificates on Chrome
 
-See [Removing the "Not Secure" warning on Chrome](https://aws.github.io/graph-explorer/references/security/#removing-the-not-secure-warning-on-chrome) in the security reference.
+See [Trusting the self-signed certificate](https://aws.github.io/graph-explorer/references/security/#trusting-the-self-signed-certificate) in the security reference.
 
 ## Troubleshooting
 
