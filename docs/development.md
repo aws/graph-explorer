@@ -204,6 +204,8 @@ pnpm add react --filter graph-explorer
 pnpm add -D supertest --filter graph-explorer-proxy-server
 ```
 
+## Releases
+
 ### Preparation of a release
 
 The root `package.json` and each package under `packages/` have their own `version` property, and a release keeps them all the same. The UI shows the version from `packages/graph-explorer/package.json`, and the release image is tagged from the root `package.json`.
@@ -215,6 +217,50 @@ pnpm release:version 1.2.3
 ```
 
 It takes a plain `X.Y.Z` version, changes only the `version` value in each file, and prints the files it updated. A test fails whenever any `package.json` in the repository has a different version from the root.
+
+### Publishing a release image
+
+Once the `v<version>` tag exists, dispatch the release run of `build_docker.yml` on it:
+
+```bash
+gh workflow run build_docker.yml --ref v1.2.3 -f image_tag=release
+```
+
+The run pushes `sagemaker-1.2.3` before `1.2.3`, plus `latest` and `sagemaker-latest` when 1.2.3 is the highest version, then checks that every tag of the release points to one image. If a run stops after pushing some of the tags, dispatch it again. The rerun pushes only the tags that don't point to the image already published, retagging that image, since a new build would get a different digest. It refuses when every tag already points to that image, since there is nothing left to push. So when every push worked and only the final check failed, run the check by hand from the repository root instead of dispatching again, leaving out `latest` and `sagemaker-latest` when a newer version is published:
+
+```bash
+IMAGE=public.ecr.aws/neptune/graph-explorer node scripts/releaseImage.ts verify sagemaker-1.2.3 1.2.3 latest sagemaker-latest
+```
+
+The run also refuses when the version's published tags point to different images, since it can't tell which one to finish. To finish by hand, with push access to the repository on ECR Public:
+
+1. Pick the image to keep, usually the one `1.2.3` points to. `docker buildx imagetools inspect public.ecr.aws/neptune/graph-explorer:1.2.3` prints its digest.
+2. Point the version's tags at it, `sagemaker-1.2.3` first. If the loop stops at a tag, fix the error and run the loop again, since retagging a tag that already points to the image changes nothing.
+
+   ```bash
+   aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
+   tags=(sagemaker-1.2.3 1.2.3)
+   for tag in "${tags[@]}"; do
+     docker buildx imagetools create --prefer-index=false --tag "public.ecr.aws/neptune/graph-explorer:$tag" "public.ecr.aws/neptune/graph-explorer@<digest>" || { echo "Stopped at $tag"; break; }
+   done
+   ```
+
+   When 1.2.3 is newer than every other published `X.Y.Z` tag, compared by number so that 1.10.0 is newer than 1.9.0, point `latest` and `sagemaker-latest` at it too, in the same shell:
+
+   ```bash
+   for tag in latest sagemaker-latest; do
+     docker buildx imagetools create --prefer-index=false --tag "public.ecr.aws/neptune/graph-explorer:$tag" "public.ecr.aws/neptune/graph-explorer@<digest>" || { echo "Stopped at $tag"; break; }
+   done
+   tags+=(latest sagemaker-latest)
+   ```
+
+3. In the same shell, from the repository root, check that the tags point to one image:
+
+   ```bash
+   IMAGE=public.ecr.aws/neptune/graph-explorer node scripts/releaseImage.ts verify "${tags[@]}"
+   ```
+
+Once the check prints one digest, the release is finished, so don't dispatch the run again.
 
 ## Supply chain security
 

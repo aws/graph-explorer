@@ -5,10 +5,16 @@ name: Build Docker image and publish to ECR
 #
 #   gh workflow run build_docker.yml --ref v<version> -f image_tag=release
 #
-# The release check fails the run unless the tag matches package.json and the
-# version is new, and it moves latest only for the highest version. Release
-# runs wait for each other, so each one checks after the one before it has
-# pushed.
+# The release check fails the run unless the tag matches package.json, and
+# it moves latest only for the highest version. It pushes
+# sagemaker-<version> before <version>, since SageMaker notebooks pull the
+# sagemaker- tag of the highest version tag. A rerun of a release that
+# stopped partway pushes only the tags that don't point to the image the
+# earlier run published, retagging that image. It fails when the
+# version's published tags point to different images, or when every tag
+# already points to that image. Release runs wait for each other, so each
+# one checks after the one before it has pushed. To finish a release by
+# hand, see "Publishing a release image" in docs/development.md.
 
 on:
   workflow_dispatch:
@@ -82,21 +88,32 @@ jobs:
 
       - name: Build, tag, and push Docker image
         env:
-          # Snapshot runs skip the plan, so they push the snapshot tags.
-          TAGS: ${{ steps.release.outputs.tags || 'latest-SNAPSHOT sagemaker-latest-SNAPSHOT' }}
-        # TAGS is a space-separated list.
+          RELEASE_TAGS: ${{ steps.release.outputs.tags }}
+          PUBLISHED_DIGEST: ${{ steps.release.outputs.published_digest }}
+        # RELEASE_TAGS is a space-separated list. A rerun retags the image
+        # the earlier run published, since a new build gets a new digest.
         run: |
-          read -ra tags <<< "$TAGS"
-          docker build -t "$IMAGE:${tags[0]}" .
-          for tag in "${tags[@]}"; do
-            docker tag "$IMAGE:${tags[0]}" "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
-          done
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            read -ra tags <<< "$RELEASE_TAGS"
+          else
+            tags=(latest-SNAPSHOT sagemaker-latest-SNAPSHOT)
+          fi
+          if [[ -n "$PUBLISHED_DIGEST" ]]; then
+            for tag in "${tags[@]}"; do
+              docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$tag" "$IMAGE@$PUBLISHED_DIGEST"
+            done
+          else
+            docker build -t "$IMAGE:${tags[0]}" .
+            for tag in "${tags[@]}"; do
+              docker tag "$IMAGE:${tags[0]}" "$IMAGE:$tag"
+              docker push "$IMAGE:$tag"
+            done
+          fi
 
-      - name: Check every pushed tag points to one image
+      - name: Check every tag of the release points to one image
         if: ${{ env.IS_RELEASE == 'true' }}
         env:
-          TAGS: ${{ steps.release.outputs.tags }}
+          TAGS: ${{ steps.release.outputs.verify_tags }}
         run: |
           read -ra tags <<< "$TAGS"
           node scripts/releaseImage.ts verify "${tags[@]}"

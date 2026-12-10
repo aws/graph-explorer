@@ -31,19 +31,41 @@ export function parseImage(image: string): {
   };
 }
 
+/** What a release run of build_docker.yml pushes and checks. */
+type ReleasePlan = {
+  /** The tags to push, in push order. */
+  push: string[];
+  /** Every tag of the release, which must all point to one image once the run has pushed. */
+  verify: string[];
+  /** The image an earlier run published for this version, which this run retags instead of building, or `null` to build. */
+  publishedDigest: string | null;
+};
+
+function versionTags(version: string): string[] {
+  return [`sagemaker-${version}`, version];
+}
+
+function releaseTags(version: string): string[] {
+  return [...versionTags(version), "latest", "sagemaker-latest"];
+}
+
 /**
- * Checks a release's inputs and returns the tags to push, in push order.
- * Throws when the run must not publish.
+ * Checks a release's inputs and returns what the run pushes and checks.
+ * `digests` is `fetchDigests` for the version's tags, `latest`, and
+ * `sagemaker-latest`, where `null` means the tag is not published. Throws when
+ * the run must not publish.
  */
 export function planRelease({
   ref,
   version,
   publishedTags,
+  digests,
 }: {
   ref: string;
   version: string;
   publishedTags: readonly string[];
-}): string[] {
+  digests: ReadonlyMap<string, string | null>;
+}): ReleasePlan {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
     throw new Error(`The package.json version "${version}" is not X.Y.Z.`);
   }
@@ -53,19 +75,57 @@ export function planRelease({
     );
   }
 
-  const tags = [version, `sagemaker-${version}`];
-  const published = new Set(publishedTags);
-  for (const tag of tags) {
-    if (published.has(tag)) {
-      throw new Error(`${tag} is already published.`);
-    }
-  }
-
+  const tags = versionTags(version);
   const key = notebookSortKey(version);
   const isNewest = publishedTags.every(
-    tag => compareSortKeys(key, notebookSortKey(tag)) > 0,
+    tag => tag === version || compareSortKeys(key, notebookSortKey(tag)) > 0,
   );
-  return isNewest ? [...tags, "latest", "sagemaker-latest"] : tags;
+  const verify = isNewest ? releaseTags(version) : tags;
+  for (const tag of releaseTags(version)) {
+    if (!digests.has(tag)) {
+      throw new Error(`The registry digests leave out ${tag}.`);
+    }
+  }
+  const versionDigests = new Map<string, string>();
+  for (const tag of tags) {
+    const digest = digests.get(tag);
+    if (digest != null) {
+      versionDigests.set(tag, digest);
+    } else if (publishedTags.includes(tag)) {
+      throw new Error(
+        `The registry lists ${tag} but returned no image for it. Run again once the registry agrees.`,
+      );
+    }
+  }
+  if (versionDigests.size === 0) {
+    return { push: verify, verify, publishedDigest: null };
+  }
+  const publishedDigest = checkOneDigest(versionDigests);
+  const push = verify.filter(tag => digests.get(tag) !== publishedDigest);
+  if (push.length === 0) {
+    throw new Error(
+      `${tags.join(" and ")} already point to ${publishedDigest}, and there is nothing left to push.`,
+    );
+  }
+  return { push, verify, publishedDigest };
+}
+
+/** Reads the registry's tags and the release's digests, then plans the release. */
+export async function planFromRegistry({
+  image,
+  ref,
+  version,
+}: {
+  image: string;
+  ref: string;
+  version: string;
+}): Promise<ReleasePlan> {
+  return planRelease({
+    ref,
+    version,
+    publishedTags: await fetchPublishedTags(image),
+    digests: await fetchDigests(image, releaseTags(version)),
+  });
 }
 
 /**
@@ -125,7 +185,7 @@ export function checkOneDigest(
   }
   if (others.length > 0) {
     const list = [...digests].map(([tag, d]) => `${tag} ${d}`).join(", ");
-    throw new Error(`The pushed tags point to more than one image: ${list}.`);
+    throw new Error(`These tags point to more than one image: ${list}.`);
   }
   return digest;
 }
@@ -174,6 +234,11 @@ export async function fetchDigests(
     const digest = response.headers.get("Docker-Content-Digest");
     if (!digest) {
       throw new Error(`HEAD ${url} returned no digest.`);
+    }
+    if (!/^sha256:[0-9a-f]{64}$/.test(digest)) {
+      throw new Error(
+        `HEAD ${url} returned the digest "${digest}", which is not sha256 and 64 hex digits.`,
+      );
     }
     digests.set(tag, digest);
   }
@@ -255,6 +320,19 @@ function stringField(body: unknown, key: string, message: string): string {
   throw new Error(message);
 }
 
+/** The step outputs build_docker.yml reads from `plan`. */
+export function planOutputs(plan: ReleasePlan): {
+  tags: string;
+  verify_tags: string;
+  published_digest: string;
+} {
+  return {
+    tags: plan.push.join(" "),
+    verify_tags: plan.verify.join(" "),
+    published_digest: plan.publishedDigest ?? "",
+  };
+}
+
 function writeOutput(name: string, value: string): void {
   process.stdout.write(`${name}=${value}\n`);
   const file = process.env.GITHUB_OUTPUT;
@@ -273,12 +351,14 @@ async function main([command, ...args]: string[]): Promise<void> {
     if (!ref) {
       throw new Error("GITHUB_REF is not set.");
     }
-    const tags = planRelease({
+    const plan = await planFromRegistry({
+      image,
       ref,
       version: readPackageVersion(),
-      publishedTags: await fetchPublishedTags(image),
     });
-    writeOutput("tags", tags.join(" "));
+    for (const [name, value] of Object.entries(planOutputs(plan))) {
+      writeOutput(name, value);
+    }
     return;
   }
   if (command === "verify" && args.length > 0) {
