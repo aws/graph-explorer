@@ -7,15 +7,19 @@ import {
   settingValues,
   type StartupSources,
 } from "./startup-settings.ts";
+import {
+  type DefaultConnectionUrl,
+  defaultConnectionUrlSetting,
+} from "./url-settings.ts";
 
 /** The Default Connection settings, with the types the server uses. IAM is a flag, or text passed through as given. */
 export type DefaultConnectionSettings = {
-  PUBLIC_OR_PROXY_ENDPOINT: string;
+  PUBLIC_OR_PROXY_ENDPOINT: DefaultConnectionUrl;
   GRAPH_TYPE: string;
   SERVICE_TYPE: string;
   USING_PROXY_SERVER: boolean;
   IAM: boolean | string;
-  GRAPH_CONNECTION_URL: string;
+  GRAPH_CONNECTION_URL: DefaultConnectionUrl;
   AWS_REGION: string;
   GRAPH_EXP_FETCH_REQUEST_TIMEOUT: number;
   GRAPH_EXP_NODE_EXPANSION_LIMIT: number;
@@ -32,7 +36,9 @@ function wholeNumberText(max: number, error: string) {
 const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionSettings> =
   {
     text: {
-      PUBLIC_OR_PROXY_ENDPOINT: z.string(),
+      PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlSetting(
+        "PUBLIC_OR_PROXY_ENDPOINT",
+      ),
       GRAPH_TYPE: z.string(),
       SERVICE_TYPE: z.string(),
       // Any letter case, as configuration.mdx documents. Any other text makes a direct connection.
@@ -44,7 +50,7 @@ const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionSettings>
         const text = value.trim().toLowerCase();
         return text === "true" ? true : text === "false" ? false : value;
       }),
-      GRAPH_CONNECTION_URL: z.string(),
+      GRAPH_CONNECTION_URL: defaultConnectionUrlSetting("GRAPH_CONNECTION_URL"),
       AWS_REGION: z.string(),
       GRAPH_EXP_FETCH_REQUEST_TIMEOUT: wholeNumberText(
         MAX_FETCH_TIMEOUT_MS,

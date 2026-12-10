@@ -1,11 +1,14 @@
 /**
  * The one place that parses the URL-valued startup settings, and the only
- * constructor of {@link Origin}.
+ * constructor of {@link Origin} and {@link DefaultConnectionUrl}.
  */
 import { z } from "zod";
 
 /** An origin read from a startup setting, as `URL.origin` writes it. */
 export type Origin = string & z.$brand<"Origin">;
+
+/** A Default Connection URL read from a startup setting: a value `URL.canParse` accepts, holding no `@`. */
+export type DefaultConnectionUrl = string & z.$brand<"DefaultConnectionUrl">;
 
 /** A list of origins separated by commas, where an empty value is unset. */
 function originList<Item extends z.ZodType<unknown, string>>(item: Item) {
@@ -62,3 +65,24 @@ export const allowedDbOriginsSetting = originList(
     .transform(value => new URL(value).origin)
     .brand<"Origin">(),
 ).transform(origins => origins && new Set(origins));
+
+/** Reads the Default Connection URL `setting`. Text sources and `config.json` both read it with this rule. */
+export function defaultConnectionUrlSetting(
+  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+) {
+  const error = `${setting} must be a URL, such as https://example.com:8182.`;
+  // A brand on the outermost schema doesn't satisfy z.ZodType of the branded
+  // type, which a settings rule must; one inside a pipe does.
+  return z
+    .string({ error })
+    .refine(value => URL.canParse(value), { error, abort: true })
+    .refine(
+      // Refusing every @ covers user info and an @ in a path, query, or
+      // fragment.
+      value => !value.includes("@"),
+      {
+        error: `${setting} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.`,
+      },
+    )
+    .pipe(z.string().brand<"DefaultConnectionUrl">());
+}

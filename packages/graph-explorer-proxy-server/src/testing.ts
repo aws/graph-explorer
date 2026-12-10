@@ -7,6 +7,8 @@ import { createLogger } from "./logging.ts";
 import {
   allowedDbOriginsSetting,
   corsOriginSetting,
+  type DefaultConnectionUrl,
+  defaultConnectionUrlSetting,
   type Origin,
 } from "./url-settings.ts";
 
@@ -57,6 +59,11 @@ export function allowedDbOriginsOf(text: string): ReadonlySet<Origin> {
     throw new Error("Expected at least one origin");
   }
   return origins;
+}
+
+/** The Default Connection URL `GRAPH_CONNECTION_URL=text` makes, for tests that need a branded URL. */
+export function defaultConnectionUrlOf(text: string): DefaultConnectionUrl {
+  return defaultConnectionUrlSetting("GRAPH_CONNECTION_URL").parse(text);
 }
 
 /** The error `run` throws. */

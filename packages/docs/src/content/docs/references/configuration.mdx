@@ -235,6 +235,8 @@ The server builds the default connection when it starts and serves it at `/defau
 
 The default connection settings are `GRAPH_CONNECTION_URL`, `PUBLIC_OR_PROXY_ENDPOINT`, `USING_PROXY_SERVER`, `GRAPH_TYPE`, `SERVICE_TYPE`, `IAM`, `AWS_REGION`, `GRAPH_EXP_FETCH_REQUEST_TIMEOUT`, and `GRAPH_EXP_NODE_EXPANSION_LIMIT`. Each comes from the first source that sets it, as [Precedence](#precedence) describes. For example, with `-e GRAPH_CONNECTION_URL`, a `PUBLIC_OR_PROXY_ENDPOINT` in `.env`, and `USING_PROXY_SERVER` unset, the default connection is a direct connection to the `.env` endpoint. Set `USING_PROXY_SERVER=true` to keep it proxied.
 
+`GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be a URL without an `@`, even when the other settings leave it unused, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`. A value in `config.json` is always checked. A value in the environment, `.env.local`, or `.env` is checked when it is the one that takes effect, as [Precedence](#precedence) describes. A value with an `@`, such as one with user info before the host, or a value that isn't a URL, stops startup with an error that names the setting and where it is set. Write an `@` that belongs in a path, query, or fragment as `%40`.
+
 ### Environment Variables
 
 These are the valid environment variables used for the default connection, their defaults, and their descriptions.
@@ -276,7 +278,7 @@ The file must be plain JSON, without comments or trailing commas. A file that is
 Each setting takes one type of value:
 
 - `IAM`, `USING_PROXY_SERVER`, and `PROXY_SERVER_HTTPS_CONNECTION`: `true` or `false`, or the text `"true"` or `"false"` in any letter case. The legacy key `GRAPH_EXP_HTTPS_CONNECTION` takes the same values and is accepted for earlier deployments, but has no effect.
-- `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT`: a URL, such as `"https://example.com:8182"`.
+- `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT`: a URL without an `@`, such as `"https://example.com:8182"`.
 - `GRAPH_TYPE`: `"gremlin"`, `"openCypher"`, or `"sparql"`.
 - `SERVICE_TYPE`: `"neptune-db"` or `"neptune-graph"`.
 - `AWS_REGION`: text that isn't empty, such as `"us-west-2"`.
