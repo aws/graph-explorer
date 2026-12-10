@@ -22,6 +22,8 @@ A lower source still applies to any setting a higher one leaves out.
 
 An empty value counts as unset for `HOST`, `PROXY_SERVER_HTTPS_CONNECTION`, and the [Default Connection](#default-connection) settings, so the next source applies. In `config.json`, leave the key out instead, since an empty value stops startup.
 
+In `.env` and `.env.local`, a `#` outside quotes starts a comment, with or without a space before it, so the setting gets only the text before the `#`. For example, `GRAPH_CONNECTION_URL=https://example.com:8182/#graph` sets `https://example.com:8182/`, and in a comma-separated list such as `PROXY_SERVER_ALLOWED_DB_ORIGINS`, every entry after the `#` is dropped. Startup checks only the text before the `#`, so it doesn't report what the comment cut. To keep a `#` in a value, wrap the whole value in double or single quotes, such as `GRAPH_CONNECTION_URL="https://example.com:8182/#graph"`. Inside quotes, everything up to the closing quote is the value, including a space and any text after a `#`, so put a comment after the closing quote, not inside it.
+
 Lines that earlier versions added to `.env` at every start are ignored, and startup logs which lines so you can delete them.
 
 ## Application Configuration
