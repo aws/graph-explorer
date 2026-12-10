@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { z } from "zod";
 
 import {
@@ -77,6 +82,8 @@ export default function DataExplorer() {
   const { vertexType } = useParams();
   const navigate = useNavigate();
   const vtConfigs = useDisplayVertexTypeConfigs();
+  const [searchParams] = useSearchParams();
+  const pagingSearch = normalizedPagingSearch(searchParams);
 
   useEffect(() => {
     if (vertexType) {
@@ -106,9 +113,13 @@ export default function DataExplorer() {
 
   return (
     <Layout>
-      <PanelGroup className="grid">
-        <DataExplorerContent vertexType={createVertexType(vertexType)} />
-      </PanelGroup>
+      {pagingSearch !== null ? (
+        <Navigate to={{ search: pagingSearch }} replace />
+      ) : (
+        <PanelGroup className="grid">
+          <DataExplorerContent vertexType={createVertexType(vertexType)} />
+        </PanelGroup>
+      )}
     </Layout>
   );
 }
@@ -374,6 +385,23 @@ function parsePagingSearchParams(searchParams: URLSearchParams) {
     page: searchParams.get("page"),
     pageSize: searchParams.get("pageSize"),
   });
+}
+
+/**
+ * The URL's search string with its page and page size written as they read,
+ * or null when the URL already says what it reads as. A paging param the URL
+ * leaves out stays out.
+ */
+function normalizedPagingSearch(searchParams: URLSearchParams): string | null {
+  const paging = parsePagingSearchParams(searchParams);
+  const normalized = new URLSearchParams(searchParams);
+  for (const key of ["page", "pageSize"] as const) {
+    if (searchParams.has(key)) {
+      normalized.set(key, String(paging[key]));
+    }
+  }
+  const search = normalized.toString();
+  return search === searchParams.toString() ? null : search;
 }
 
 function usePagingOptions() {

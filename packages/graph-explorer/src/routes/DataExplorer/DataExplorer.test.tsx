@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createRandomName } from "@shared/utils/testing";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation, useNavigationType } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { TooltipProvider } from "@/components";
@@ -25,10 +25,12 @@ vi.mock("@/components/SchemaDiscoveryBoundary", () => ({
 
 function LocationDisplay() {
   const location = useLocation();
+  const navigationType = useNavigationType();
   return (
     <>
       <div data-testid="location">{location.pathname}</div>
       <div data-testid="location-search">{location.search}</div>
+      <div data-testid="navigation-type">{navigationType}</div>
     </>
   );
 }
@@ -362,21 +364,113 @@ describe("DataExplorer", () => {
       });
     });
 
-    test("writes the nearest offered size when moving to another page", async () => {
+    test("keeps the nearest offered size when moving to another page", async () => {
       const state = stateWithAirport();
 
       renderDataExplorer("/data-explorer/Airport?page=3&pageSize=35", state);
 
-      await firstSearchRequest(state);
-      expect(screen.getByTestId("location-search")).toHaveTextContent(
-        "?page=3&pageSize=35",
-      );
+      await waitFor(() => {
+        expect(screen.getByTestId("location-search")).toHaveTextContent(
+          "?page=3&pageSize=50",
+        );
+      });
 
       fireEvent.click(await screen.findByRole("button", { name: "1" }));
 
       await waitFor(() => {
         expect(screen.getByTestId("location-search")).toHaveTextContent(
           "?page=1&pageSize=50",
+        );
+      });
+    });
+
+    describe("rewriting the link to the paging it opens at", () => {
+      test.each([
+        ["?page=abc&pageSize=35", "?page=1&pageSize=50"],
+        ["?page=2&pageSize=500", "?page=2&pageSize=100"],
+        ["?page=0&pageSize=", "?page=1&pageSize=20"],
+        ["?pageSize=35", "?pageSize=50"],
+        ["?page=abc", "?page=1"],
+      ])("rewrites %s as %s", async (search, expected) => {
+        const state = stateWithAirport();
+
+        renderDataExplorer(`/data-explorer/Airport${search}`, state);
+
+        await waitFor(() => {
+          expect(screen.getByTestId("location-search").textContent).toBe(
+            expected,
+          );
+        });
+        expect(screen.getByTestId("location")).toHaveTextContent(
+          "/data-explorer/Airport",
+        );
+      });
+
+      test("replaces the history entry rather than adding one", async () => {
+        const state = stateWithAirport();
+
+        renderDataExplorer("/data-explorer/Airport?pageSize=35", state);
+
+        await waitFor(() => {
+          expect(screen.getByTestId("location-search")).toHaveTextContent(
+            "?pageSize=50",
+          );
+        });
+        expect(screen.getByTestId("navigation-type")).toHaveTextContent(
+          "REPLACE",
+        );
+      });
+
+      test("keeps the link's other search params", async () => {
+        const state = stateWithAirport();
+
+        renderDataExplorer(
+          "/data-explorer/Airport?from=share&pageSize=35",
+          state,
+        );
+
+        await waitFor(() => {
+          expect(screen.getByTestId("location-search")).toHaveTextContent(
+            "?from=share&pageSize=50",
+          );
+        });
+      });
+
+      test.each(["?page=3&pageSize=100", ""])(
+        "leaves %j as written",
+        async search => {
+          const state = stateWithAirport();
+
+          renderDataExplorer(`/data-explorer/Airport${search}`, state);
+
+          await firstSearchRequest(state);
+          expect(screen.getByTestId("location-search").textContent).toBe(
+            search,
+          );
+          expect(screen.getByTestId("navigation-type")).toHaveTextContent(
+            "POP",
+          );
+        },
+      );
+
+      test("searches once, at the paging it rewrites the link to", async () => {
+        const state = stateWithAirport();
+
+        renderDataExplorer("/data-explorer/Airport?page=2&pageSize=35", state);
+
+        await waitFor(() => {
+          expect(screen.getByTestId("location-search")).toHaveTextContent(
+            "?page=2&pageSize=50",
+          );
+        });
+        await firstSearchRequest(state);
+        expect(state.explorer.keywordSearch).toHaveBeenCalledExactlyOnceWith(
+          {
+            vertexTypes: [createVertexType("Airport")],
+            limit: 50,
+            offset: 50,
+          },
+          expect.anything(),
         );
       });
     });
