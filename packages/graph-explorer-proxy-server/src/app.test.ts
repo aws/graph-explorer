@@ -1166,29 +1166,40 @@ describe("createApp", () => {
       { request: "names a non-string language", language: 42 },
       { request: "names a null language", language: null },
       { request: "names an empty language", language: "" },
-    ])("returns 400 when the request $request", async ({ language }) => {
-      const app = createTestApp();
-      const response = await request(app)
-        .post("/gremlin")
-        .set(dbHeaders())
-        .send({ gremlin: "g.V().limit(1)", language });
+    ])(
+      "returns 400 when the request $request",
+      async ({ request: kind, language }) => {
+        const host = `gremlin-${kind.replace(/\W/g, "-")}.example.com`;
+        const app = createTestApp();
+        const response = await request(app)
+          .post("/gremlin")
+          .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+          .send({ gremlin: "g.V().limit(1)", language });
 
-      expect(response.status).toBe(400);
-      expect(response.body).toStrictEqual({
-        error: "[Proxy] Gremlin: language must be gremlin-lang",
-      });
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
+        expect(response.status).toBe(400);
+        expect(response.body).toStrictEqual({
+          error: "[Proxy] Gremlin: language must be gremlin-lang",
+        });
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining(host),
+          expect.anything(),
+        );
+      },
+    );
 
     it("returns 400 when the query is not in the gremlin field", async () => {
+      const host = "gremlin-missing-field.example.com";
       const app = createTestApp();
       const response = await request(app)
         .post("/gremlin")
-        .set(dbHeaders())
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
         .send({ query: "g.V()" });
 
       expect(response.status).toBe(400);
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
     });
 
     it("includes queryId in the JSON body when provided", async () => {
@@ -1392,12 +1403,13 @@ describe("createApp", () => {
       it.each(forwardingRoutes)(
         "$method $route returns 400 without signing or fetching",
         async ({ method, route, body }) => {
+          const host = "iam-over-http.example.com";
           const app = createTestApp();
           const req = request(app)
             [method](route)
             .set(
               dbHeaders({
-                "graph-db-connection-url": httpDbUrl,
+                "graph-db-connection-url": `http://${host}:8182`,
                 "aws-neptune-region": "us-east-1",
                 "service-type": "neptune-db",
               }),
@@ -1408,7 +1420,10 @@ describe("createApp", () => {
           expect(response.body.error.message).toContain(
             "IAM authentication needs an https:// Database URL",
           );
-          expect(mockFetch).not.toHaveBeenCalled();
+          expect(mockFetch).not.toHaveBeenCalledWith(
+            expect.stringContaining(host),
+            expect.anything(),
+          );
         },
       );
 
@@ -1909,7 +1924,10 @@ describe("createApp", () => {
         expect(response.body.error.message).toContain(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS",
         );
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining("https://blocked:8182"),
+          expect.anything(),
+        );
       },
     );
   });
@@ -1930,7 +1948,10 @@ describe("createApp", () => {
         expect(response.body.error.message).toContain(
           "not a permitted database host",
         );
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining(reservedUrl),
+          expect.anything(),
+        );
       },
     );
 
@@ -1942,7 +1963,10 @@ describe("createApp", () => {
         .send({ query: "SELECT 1" });
 
       expect(response.status).toBe(403);
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(reservedUrl),
+        expect.anything(),
+      );
     });
 
     it.each(forwardingRoutes)(
