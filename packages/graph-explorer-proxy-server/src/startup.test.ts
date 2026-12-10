@@ -2,9 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
 
+import { StartupError } from "./startup-error.ts";
 import { exportFileSettings, loadStartup } from "./startup.ts";
-import { legacyStartupBlock } from "./testing.ts";
+import { catchError, legacyStartupBlock } from "./testing.ts";
 
 const appendedBlock = legacyStartupBlock({
   neptuneNotebook: "false",
@@ -128,6 +130,143 @@ describe("loadStartup", () => {
       allowedHost: undefined,
     });
     expect(startup.serverConfig.baseUrl).toBe("http://localhost");
+  });
+
+  describe("a # in a URL setting", () => {
+    const files = [".env", ".env.local"] as const;
+
+    function writeSetting(
+      file: (typeof files)[number],
+      setting: string,
+      value: string,
+    ) {
+      fs.writeFileSync(path.join(configPath, file), `${setting}=${value}\n`);
+    }
+
+    const servedConnection = z.object({
+      GRAPH_EXP_CONNECTION_URL: z.string(),
+    });
+
+    function connectionUrl() {
+      const { defaultConnection } = start();
+      if (defaultConnection.kind !== "connection") {
+        throw new Error(
+          `Expected a connection, but got ${defaultConnection.kind}`,
+        );
+      }
+      return servedConnection.parse(JSON.parse(defaultConnection.json))
+        .GRAPH_EXP_CONNECTION_URL;
+    }
+
+    function origins(
+      setting: "PROXY_SERVER_CORS_ORIGIN" | "PROXY_SERVER_ALLOWED_DB_ORIGINS",
+    ) {
+      return [...(start().env[setting] ?? [])];
+    }
+
+    function refusal() {
+      const error = catchError(() => start());
+      expect(error).toBeInstanceOf(StartupError);
+      return error.message;
+    }
+
+    const urlSettings = [
+      "GRAPH_CONNECTION_URL",
+      "PUBLIC_OR_PROXY_ENDPOINT",
+    ] as const;
+    const originSettings = [
+      "PROXY_SERVER_CORS_ORIGIN",
+      "PROXY_SERVER_ALLOWED_DB_ORIGINS",
+    ] as const;
+    const originListError = {
+      PROXY_SERVER_CORS_ORIGIN:
+        "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
+      PROXY_SERVER_ALLOWED_DB_ORIGINS:
+        "PROXY_SERVER_ALLOWED_DB_ORIGINS must be HTTP or HTTPS URLs separated by commas, such as https://neptune:8182.",
+    };
+
+    describe.for(
+      files.flatMap(file => urlSettings.map(setting => ({ file, setting }))),
+    )("$setting in $file", ({ file, setting }) => {
+      it.for([
+        [
+          "an unquoted #",
+          "https://cluster-a:8182/#graph",
+          "https://cluster-a:8182/",
+        ],
+        [
+          "an unquoted # after a space",
+          "https://cluster-a:8182/ #graph",
+          "https://cluster-a:8182/",
+        ],
+        [
+          "a # in double quotes",
+          '"https://cluster-a:8182/#graph"',
+          "https://cluster-a:8182/#graph",
+        ],
+        [
+          "a # in single quotes",
+          "'https://cluster-a:8182/#graph'",
+          "https://cluster-a:8182/#graph",
+        ],
+        [
+          "a quoted # after a space in the path",
+          '"https://cluster-a:8182/ #graph"',
+          "https://cluster-a:8182/ #graph",
+        ],
+      ] as const)("checks %s", ([, written, checked]) => {
+        writeSetting(file, setting, written);
+
+        expect(connectionUrl()).toBe(checked);
+      });
+
+      it("stops on a quoted # after a space after the port", () => {
+        writeSetting(file, setting, '"https://cluster-a:8182 #graph"');
+
+        expect(refusal()).toBe(
+          `Graph Explorer can't start, because it can't use these settings:\n- ${setting} must be an HTTP or HTTPS URL, such as https://example.com:8182. It's set in ${file}.`,
+        );
+      });
+    });
+
+    describe.for(
+      files.flatMap(file => originSettings.map(setting => ({ file, setting }))),
+    )("$setting in $file", ({ file, setting }) => {
+      it.for([
+        [
+          "drops every entry after an unquoted #",
+          "https://cluster-a:8182#note,https://cluster-b:8182",
+          ["https://cluster-a:8182"],
+        ],
+        [
+          "reads the list before an unquoted # after a space",
+          "https://cluster-a:8182,https://cluster-b:8182 # note",
+          ["https://cluster-a:8182", "https://cluster-b:8182"],
+        ],
+        [
+          "reads the whole list around a # in double quotes",
+          '"https://cluster-a:8182#note,https://cluster-b:8182"',
+          ["https://cluster-a:8182", "https://cluster-b:8182"],
+        ],
+        [
+          "reads the whole list around a # in single quotes",
+          "'https://cluster-a:8182#note,https://cluster-b:8182'",
+          ["https://cluster-a:8182", "https://cluster-b:8182"],
+        ],
+      ] as const)("%s", ([, written, checked]) => {
+        writeSetting(file, setting, written);
+
+        expect(origins(setting)).toStrictEqual(checked);
+      });
+
+      it("stops on a quoted # after a space", () => {
+        writeSetting(file, setting, '"https://cluster-a:8182 #note"');
+
+        expect(refusal()).toBe(
+          `Graph Explorer can't start, because it can't use these settings:\n- ${originListError[setting]} It's set in ${file}.`,
+        );
+      });
+    });
   });
 
   describe("exportFileSettings", () => {
