@@ -11,6 +11,11 @@ import {
   settingValues,
   type StartupSources,
 } from "./startup-settings.ts";
+import {
+  allowedDbOriginsSetting,
+  corsOriginSetting,
+  type Origin,
+} from "./url-settings.ts";
 
 const logLevels = [
   "fatal",
@@ -33,8 +38,8 @@ type ServerSettings = {
   PROXY_SERVER_HTTP_PORT: number;
   LOG_LEVEL: (typeof logLevels)[number];
   LOG_STYLE: (typeof logStyles)[number];
-  PROXY_SERVER_CORS_ORIGIN: string[] | undefined;
-  PROXY_SERVER_ALLOWED_DB_ORIGINS: Set<string> | undefined;
+  PROXY_SERVER_CORS_ORIGIN: Origin[] | undefined;
+  PROXY_SERVER_ALLOWED_DB_ORIGINS: ReadonlySet<Origin> | undefined;
 };
 
 // The deprecated PROXY_SERVER_HTTPS_PORT and PROXY_SERVER_HTTP_PORT have
@@ -61,15 +66,6 @@ function deprecatedPort(setting: string) {
   return z.coerce.number<string>({ error: `${setting} must be a number.` });
 }
 
-/** A list of origins separated by commas, where an empty value is unset. */
-function originList<T>(item: z.ZodType<T, string>) {
-  return z
-    .string()
-    .transform(value => value || undefined)
-    .transform(value => value?.split(",").map(origin => origin.trim()))
-    .pipe(z.array(item).optional());
-}
-
 const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
   text: {
     HOST: z.string(),
@@ -93,39 +89,8 @@ const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
     PROXY_SERVER_HTTP_PORT: deprecatedPort("PROXY_SERVER_HTTP_PORT"),
     LOG_LEVEL: oneOf("LOG_LEVEL", logLevels),
     LOG_STYLE: oneOf("LOG_STYLE", logStyles),
-    PROXY_SERVER_CORS_ORIGIN: originList(
-      z
-        .url({
-          protocol: /^https?$/,
-          error:
-            "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
-        })
-        .transform(value => new URL(value).origin),
-    ),
-    PROXY_SERVER_ALLOWED_DB_ORIGINS: originList(
-      z
-        .url({
-          protocol: /^https?$/,
-          error:
-            "PROXY_SERVER_ALLOWED_DB_ORIGINS must be HTTP or HTTPS URLs separated by commas, such as https://neptune:8182.",
-        })
-        .refine(
-          value => {
-            // Zod runs this check after a failed URL check too, and that
-            // value's own message already says what is wrong.
-            if (!URL.canParse(value)) {
-              return true;
-            }
-            const { pathname } = new URL(value);
-            return pathname === "/" || pathname === "";
-          },
-          {
-            error:
-              "PROXY_SERVER_ALLOWED_DB_ORIGINS must be origins only, such as https://neptune:8182, without a path.",
-          },
-        )
-        .transform(value => new URL(value).origin),
-    ).transform(origins => origins && new Set(origins)),
+    PROXY_SERVER_CORS_ORIGIN: corsOriginSetting,
+    PROXY_SERVER_ALLOWED_DB_ORIGINS: allowedDbOriginsSetting,
   },
   fromConfigJson: configJson => ({
     HOST: configJson.HOST,

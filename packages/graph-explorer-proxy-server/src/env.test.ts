@@ -20,9 +20,27 @@ function fromEnvironment(environment: Record<string, string>) {
   return load({ environment });
 }
 
-/** The message startup stops with for one setting in the environment it can't use. */
-function refusal(problem: string) {
-  return `Graph Explorer can't start, because it can't use these settings:\n- ${problem} It's set in the environment.`;
+/** The message startup stops with for one setting it can't use, set in `place`. */
+function refusal(problem: string, place = "the environment") {
+  return `Graph Explorer can't start, because it can't use these settings:\n- ${problem} It's set in ${place}.`;
+}
+
+/** Entries with an `@` in the path. */
+const atEntriesWithPath = [
+  "https://ops\\x@db.example.com",
+  "https://ops/x@db.example.com",
+  "https://admin:p@ss/word@db.example.com",
+];
+/** Entries with an `@` in the query or fragment. */
+const atEntriesWithQueryOrFragment = [
+  "https://ops:4321?x@db.example.com",
+  "https://ops#x@db.example.com",
+  "https://admin:p@ss?x@db.example.com",
+];
+const atEntries = [...atEntriesWithPath, ...atEntriesWithQueryOrFragment];
+
+function atEntryProblem(setting: string) {
+  return `${setting} has an entry with an @. An origin is a scheme, host, and port only, so remove the user info, path, query, or fragment that holds the @.`;
 }
 
 function refusalOf(environment: Record<string, string>) {
@@ -454,16 +472,19 @@ describe("loadServerSettings", () => {
       );
     });
 
-    it.for(["my-app.example.com", "*", "https://example.com,"])(
-      "stops on PROXY_SERVER_CORS_ORIGIN=%j",
-      value => {
-        expect(refusalOf({ PROXY_SERVER_CORS_ORIGIN: value })).toBe(
-          refusal(
-            "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
-          ),
-        );
-      },
-    );
+    it.for([
+      "my-app.example.com",
+      "*",
+      "https://example.com,",
+      "ftp://files.example.com",
+      "http:app.example.com",
+    ])("stops on PROXY_SERVER_CORS_ORIGIN=%j", value => {
+      expect(refusalOf({ PROXY_SERVER_CORS_ORIGIN: value })).toBe(
+        refusal(
+          "PROXY_SERVER_CORS_ORIGIN must be HTTP or HTTPS URLs separated by commas, such as https://example.com.",
+        ),
+      );
+    });
   });
 
   describe("PROXY_SERVER_CORS_ORIGIN", () => {
@@ -535,6 +556,39 @@ describe("loadServerSettings", () => {
           PROXY_SERVER_CORS_ORIGIN: "https://my-app.example.com/app",
         }).PROXY_SERVER_CORS_ORIGIN,
       ).toStrictEqual(["https://my-app.example.com"]);
+    });
+
+    it.for(["https://user:pass@app.example", "https://user@app.example"])(
+      "stops on the entry %s, which holds an @",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_CORS_ORIGIN: value })).toBe(
+          refusal(atEntryProblem("PROXY_SERVER_CORS_ORIGIN")),
+        );
+      },
+    );
+
+    it.for(atEntries)(
+      "stops on %j, an entry with an @ after the scheme",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_CORS_ORIGIN: value })).toBe(
+          refusal(atEntryProblem("PROXY_SERVER_CORS_ORIGIN")),
+        );
+      },
+    );
+
+    it("names .env when the entry with an @ is set there", () => {
+      const error = catchError(() =>
+        load({
+          dotEnv: {
+            PROXY_SERVER_CORS_ORIGIN: "https://ops:4321?x@db.example.com",
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(StartupError);
+      expect(error.message).toBe(
+        refusal(atEntryProblem("PROXY_SERVER_CORS_ORIGIN"), ".env"),
+      );
     });
   });
 
@@ -631,7 +685,12 @@ describe("loadServerSettings", () => {
       ).toStrictEqual(new Set(["https://neptune:8182"]));
     });
 
-    it.for(["not-a-url", "https://neptune:8182,"])("stops on %j", value => {
+    it.for([
+      "not-a-url",
+      "https://neptune:8182,",
+      "ftp://files.example.com",
+      "http:neptune:8182",
+    ])("stops on %j", value => {
       expect(refusalOf({ PROXY_SERVER_ALLOWED_DB_ORIGINS: value })).toBe(
         refusal(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS must be HTTP or HTTPS URLs separated by commas, such as https://neptune:8182.",
@@ -648,6 +707,51 @@ describe("loadServerSettings", () => {
         refusal(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS must be origins only, such as https://neptune:8182, without a path.",
         ),
+      );
+    });
+
+    it.for(["https://user:pass@app.example", "https://user@app.example"])(
+      "stops on the entry %s, which holds an @",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_ALLOWED_DB_ORIGINS: value })).toBe(
+          refusal(atEntryProblem("PROXY_SERVER_ALLOWED_DB_ORIGINS")),
+        );
+      },
+    );
+
+    it.for(atEntriesWithQueryOrFragment)(
+      "stops on %j, an entry with an @ in the query or fragment",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_ALLOWED_DB_ORIGINS: value })).toBe(
+          refusal(atEntryProblem("PROXY_SERVER_ALLOWED_DB_ORIGINS")),
+        );
+      },
+    );
+
+    it.for([...atEntriesWithPath, "https://neptune:8182/a@b"])(
+      "stops on %j as an entry with a path",
+      value => {
+        expect(refusalOf({ PROXY_SERVER_ALLOWED_DB_ORIGINS: value })).toBe(
+          refusal(
+            "PROXY_SERVER_ALLOWED_DB_ORIGINS must be origins only, such as https://neptune:8182, without a path.",
+          ),
+        );
+      },
+    );
+
+    it("names .env when the entry with an @ is set there", () => {
+      const error = catchError(() =>
+        load({
+          dotEnv: {
+            PROXY_SERVER_ALLOWED_DB_ORIGINS:
+              "https://ops:4321?x@db.example.com",
+          },
+        }),
+      );
+
+      expect(error).toBeInstanceOf(StartupError);
+      expect(error.message).toBe(
+        refusal(atEntryProblem("PROXY_SERVER_ALLOWED_DB_ORIGINS"), ".env"),
       );
     });
   });

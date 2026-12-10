@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { Origin } from "./url-settings.ts";
+
 import { HttpError } from "./errors.ts";
 import { assertPermittedDbOrigin } from "./permitted-db-origins.ts";
+import { allowedDbOriginsOf } from "./testing.ts";
 
 describe("assertPermittedDbOrigin", () => {
   it("does nothing when allowlist is undefined (permissive)", () => {
@@ -11,14 +14,14 @@ describe("assertPermittedDbOrigin", () => {
   });
 
   it("does nothing when the origin is in the allowlist", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() =>
       assertPermittedDbOrigin("https://neptune:8182/sparql", allowed),
     ).not.toThrow();
   });
 
   it("throws HttpError 403 when the origin is not in the allowlist", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() => assertPermittedDbOrigin("https://evil:9999", allowed)).toThrow(
       expect.objectContaining({
         status: 403,
@@ -33,21 +36,21 @@ describe("assertPermittedDbOrigin", () => {
   });
 
   it("is case insensitive (URL constructor normalizes)", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() =>
       assertPermittedDbOrigin("HTTPS://NEPTUNE:8182/gremlin", allowed),
     ).not.toThrow();
   });
 
   it("ignores trailing slashes (origin strips path)", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() =>
       assertPermittedDbOrigin("https://neptune:8182/", allowed),
     ).not.toThrow();
   });
 
   it("treats different ports as different origins", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() =>
       assertPermittedDbOrigin("https://neptune:8183", allowed),
     ).toThrow(
@@ -59,7 +62,7 @@ describe("assertPermittedDbOrigin", () => {
   });
 
   it("treats different schemes as different origins", () => {
-    const allowed = new Set(["https://neptune:8182"]);
+    const allowed = allowedDbOriginsOf("https://neptune:8182");
     expect(() =>
       assertPermittedDbOrigin("http://neptune:8182", allowed),
     ).toThrow(
@@ -71,7 +74,7 @@ describe("assertPermittedDbOrigin", () => {
   });
 
   it("rejects all requests when allowlist is an empty set", () => {
-    const allowed = new Set<string>();
+    const allowed = new Set<Origin>();
     expect(() =>
       assertPermittedDbOrigin("https://neptune:8182", allowed),
     ).toThrow(
@@ -137,7 +140,7 @@ describe("assertPermittedDbOrigin", () => {
     });
 
     it("refuses a reserved host even when it is in the allowlist", () => {
-      const allowed = new Set(["http://169.254.170.2:8182"]);
+      const allowed = allowedDbOriginsOf("http://169.254.170.2:8182");
       expect(() =>
         assertPermittedDbOrigin("http://169.254.170.2:8182", allowed),
       ).toThrow(
@@ -149,7 +152,7 @@ describe("assertPermittedDbOrigin", () => {
     });
 
     it("refuses a reserved IPv6 host even when it is in the allowlist", () => {
-      const allowed = new Set(["http://[fd00:ec2::254]"]);
+      const allowed = allowedDbOriginsOf("http://[fd00:ec2::254]");
       expect(() =>
         assertPermittedDbOrigin("http://[fd00:ec2::254]", allowed),
       ).toThrow(
@@ -161,7 +164,7 @@ describe("assertPermittedDbOrigin", () => {
     });
 
     it("allows a link-local host outside the reserved ranges when it is in the allowlist", () => {
-      const allowed = new Set(["http://169.254.1.2:8182"]);
+      const allowed = allowedDbOriginsOf("http://169.254.1.2:8182");
       expect(() =>
         assertPermittedDbOrigin("http://169.254.1.2:8182", allowed),
       ).not.toThrow();
@@ -197,12 +200,12 @@ describe("assertPermittedDbOrigin", () => {
   });
 
   it("normalizes default ports (443 for https, 80 for http)", () => {
-    const allowedHttps = new Set(["https://neptune"]);
+    const allowedHttps = allowedDbOriginsOf("https://neptune");
     expect(() =>
       assertPermittedDbOrigin("https://neptune:443/sparql", allowedHttps),
     ).not.toThrow();
 
-    const allowedHttp = new Set(["http://neptune"]);
+    const allowedHttp = allowedDbOriginsOf("http://neptune");
     expect(() =>
       assertPermittedDbOrigin("http://neptune:80/sparql", allowedHttp),
     ).not.toThrow();

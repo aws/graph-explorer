@@ -17,12 +17,17 @@ import {
 import { z } from "zod";
 
 import type { HostCheck } from "./host-check.ts";
+import type { Origin } from "./url-settings.ts";
 
 import { createApp, resolveEndpointUrl } from "./app.ts";
 import { blockedLookupErrorCode, dbAgentFor } from "./blocked-addresses.ts";
 import { RejectedRequestBodyError } from "./errors.ts";
 import { createLogger } from "./logging.ts";
-import { createTestEnvironment } from "./testing.ts";
+import {
+  allowedDbOriginsOf,
+  corsOriginsOf,
+  createTestEnvironment,
+} from "./testing.ts";
 
 // node-fetch is globally mocked in test-setup.ts
 const { default: fetch } = await import("node-fetch");
@@ -35,8 +40,8 @@ const testVersion = "1.2.3";
 
 function createTestApp(
   configPath = ".",
-  corsOrigin?: string[],
-  allowedDbOrigins?: Set<string>,
+  corsOrigin?: Origin[],
+  allowedDbOrigins?: ReadonlySet<Origin>,
   hostCheck?: HostCheck,
 ) {
   const app = createApp({
@@ -166,7 +171,10 @@ describe("createApp", () => {
     });
 
     it("sets the configured corsOrigin when provided", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://my-app.example.com");
@@ -177,7 +185,10 @@ describe("createApp", () => {
     });
 
     it("sets the configured origin as a fixed header for single-origin config", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://evil.example.com");
@@ -191,7 +202,10 @@ describe("createApp", () => {
     });
 
     it("returns the configured origin on preflight regardless of the requesting origin", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .options("/status")
         .set("Origin", "https://evil.example.com")
@@ -203,10 +217,10 @@ describe("createApp", () => {
     });
 
     it("reflects the matching origin when multiple origins are configured", async () => {
-      const app = createTestApp(".", [
-        "https://app-a.example.com",
-        "https://app-b.example.com",
-      ]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://app-a.example.com,https://app-b.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://app-b.example.com");
@@ -217,10 +231,10 @@ describe("createApp", () => {
     });
 
     it("does not reflect a non-matching origin when multiple origins are configured", async () => {
-      const app = createTestApp(".", [
-        "https://app-a.example.com",
-        "https://app-b.example.com",
-      ]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://app-a.example.com,https://app-b.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://evil.example.com");
@@ -229,7 +243,7 @@ describe("createApp", () => {
     });
 
     it("only allows GET and POST methods when corsOrigin is configured", async () => {
-      const app = createTestApp(".", ["http://example.com"]);
+      const app = createTestApp(".", corsOriginsOf("http://example.com"));
       const response = await request(app)
         .options("/status")
         .set("Origin", "http://example.com")
@@ -239,7 +253,7 @@ describe("createApp", () => {
     });
 
     it("sets preflight max-age cache header when corsOrigin is configured", async () => {
-      const app = createTestApp(".", ["http://example.com"]);
+      const app = createTestApp(".", corsOriginsOf("http://example.com"));
       const response = await request(app)
         .options("/status")
         .set("Origin", "http://example.com")
@@ -1840,7 +1854,9 @@ describe("createApp", () => {
   // ── Allowed DB origins ─────────────────────────────────────────────
 
   describe("PROXY_SERVER_ALLOWED_DB_ORIGINS", () => {
-    const allowedOrigins = new Set(["https://my-graph-db.example.com:8182"]);
+    const allowedOrigins = allowedDbOriginsOf(
+      "https://my-graph-db.example.com:8182",
+    );
 
     it("allows requests when the origin is in the allowlist", async () => {
       mockFetchOnce(JSON.stringify({ results: [] }), 200, {
@@ -1935,7 +1951,11 @@ describe("createApp", () => {
     );
 
     it("returns 403 when the allowlist names the reserved origin", async () => {
-      const app = createTestApp(".", undefined, new Set([reservedUrl]));
+      const app = createTestApp(
+        ".",
+        undefined,
+        allowedDbOriginsOf(reservedUrl),
+      );
       const response = await request(app)
         .post("/sparql")
         .set(dbHeaders({ "graph-db-connection-url": reservedUrl }))
@@ -1998,7 +2018,7 @@ describe("createApp", () => {
     it("returns 403 when the allowlist names the origin", async () => {
       failLookupOnce();
 
-      const app = createTestApp(".", undefined, new Set([graphDbUrl]));
+      const app = createTestApp(".", undefined, allowedDbOriginsOf(graphDbUrl));
       const response = await request(app)
         .post("/sparql")
         .set(dbHeaders())
