@@ -102,6 +102,7 @@ Run `vp run docs:build` after editing a page.
 ## Docs that mirror code
 
 - `packages/docs/src/content/docs/references/security.mdx#reference-for-access-control-layers` copies the proxy server's routes, methods, request headers, forwarded response headers, body limit, and the Default Connection's Fetch Timeout. A change to any of them updates that section.
+- `packages/docs/src/content/docs/guides/troubleshooting.mdx#startup-stops-with-a-certificate-error` quotes every `CertificateError` message in `packages/graph-explorer-proxy-server/src/certificates.ts` word for word, with each interpolated value as a `<placeholder>`. The table in `packages/docs/src/content/docs/references/security.mdx#https-connections` mirrors `prepareCertificates`. A change to a message, or to when the server reuses, generates, or serves a certificate, updates them.
 - A new deployment guide gets the example paragraph after its opening paragraph and the access control `[!IMPORTANT]` alert, both worded identically to the existing guides, and a row in the deployment table in `packages/docs/src/content/docs/references/security.mdx#access-control`.
 
 ## `NEPTUNE_NOTEBOOK`

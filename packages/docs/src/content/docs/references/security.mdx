@@ -92,99 +92,18 @@ How Graph Explorer behaves on the wire, for anyone adding an access control laye
 
 **Origins.** The UI calls the API on the origin it was served from. [`PROXY_SERVER_CORS_ORIGIN`](../configuration/#proxy_server_cors_origin) only matters for a different web application calling the API from its own origin, see [CORS](#cors).
 
-## HTTPS Connections
+## HTTPS connections
 
-The Docker image serves HTTPS by default with a self-signed certificate, and runs from source serve HTTP until `PROXY_SERVER_HTTPS_CONNECTION` turns HTTPS on. Whenever the server serves HTTPS, it sets up the certificate at startup, naming [`HOST`](../configuration/#host) in its Subject Alternative Name (SAN):
+The Docker image serves HTTPS by default. Run from source, the server serves HTTP until [`PROXY_SERVER_HTTPS_CONNECTION`](../configuration/#proxy_server_https_connection) turns HTTPS on. Whenever it serves HTTPS, the server picks its certificate at startup from [`HOST`](../configuration/#host) and the files in [`cert-info`](#certificate-files):
 
-- **Reused** when `HOST` is set and `cert-info` holds a certificate Graph Explorer generated for `HOST`, with all five certificate files present and neither `server.crt` nor `rootCA.crt` expired.
-- **Generated** fresh when `HOST` is set and there is no such certificate.
-- **Served as it is** when the certificate is [your own](#using-your-own-certificates), one Graph Explorer didn't generate.
-- **Taken from `cert-info` as it is** when `HOST` is unset. The server stops if `server.key` or `server.crt` is missing.
+| `HOST` | `cert-info` holds | The server |
+| --- | --- | --- |
+| Set | A complete, unexpired certificate it generated for this `HOST` | Reuses it |
+| Set | No certificate files, or one it generated that doesn't match this `HOST`, has expired, or lacks a file | Generates a new one for `HOST` |
+| Set | [Your own certificate](#using-your-own-certificates) | Serves yours as it is |
+| Unset | `server.key` and `server.crt` | Serves them as they are |
 
-A restart of the same container, or a new container that mounts the same `cert-info` volume, keeps the certificate. A new container without the volume generates another.
-
-When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
-
-### Certificate files
-
-The proxy server reads certificates from the following location inside the container:
-
-```
-/graph-explorer/packages/graph-explorer-proxy-server/cert-info/
-├── rootCA.key    # Root CA private key
-├── rootCA.crt    # Root CA certificate
-├── server.key    # Server private key
-├── server.csr    # Server certificate signing request
-├── server.crt    # Server certificate
-├── csr.conf      # CSR configuration template
-└── cert.conf     # Certificate extensions configuration
-```
-
-If HTTPS is enabled and `HOST` is not set, startup stops with an error naming `server.key` or `server.crt` when either is missing or can't be read. With `HOST` set, a missing file from a certificate Graph Explorer generated means the server generates a new certificate, while a missing `server.key` or `server.crt` from your own stops startup with an error that names it and says your certificate isn't regenerated for `HOST`. Either way, when the server can't open `cert-info` itself, startup stops with an error that names the folder.
-
-With `HOST` set, startup also stops when `cert-info` holds:
-
-- A `server.crt` or `rootCA.crt` that reads but isn't a certificate. The error names the file.
-- `rootCA.key`, `server.key`, or `server.csr`, but neither `server.crt` nor `rootCA.crt`. The error names the files.
-- A `rootCA.crt` and a `server.crt` that both name Graph Explorer's root CA, where that root CA didn't sign `server.crt`. The error names both files.
-- A `server.crt` or `rootCA.crt` it can't read. The error names every certificate file it can't read.
-- Any certificate file it can't read, when it would reuse a certificate Graph Explorer generated. The error names the files.
-- A `server.key` or `server.crt` it can't read, when it would serve yours. The error names the files.
-
-To generate a new certificate, remove the five certificate files from `cert-info`.
-
-When the server generates a certificate, it writes to `cert-info`, so the folder must be writable. On a read-only root filesystem, mount a writable volume on `cert-info`, or mount your own certificate files there. Otherwise startup stops with an error that names the folder. A certificate file it can't write or can't check, such as one mounted read-only on its own, one without write permission, or a symlink that loops back on itself, stops startup with an error that names the file.
-
-The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. `cert.conf` sets the server certificate's names, so it must keep that line for Graph Explorer to generate a certificate. When a certificate must be generated and `cert.conf` has no `DNS.1 = ` line, startup stops with an error that names the file. A `csr.conf` without that line is used as it is.
-
-### Keeping the certificate across container replacements
-
-A new container's `cert-info` starts with only the openssl templates, so with `HOST` set it generates its own self-signed certificate. Replacing the container, for example on an image upgrade, then invalidates the certificate you trusted by hand. Restarting the same container keeps its certificate until `server.crt` or `rootCA.crt` expires.
-
-To keep one certificate across replacements, mount `cert-info` as a named volume. With `HOST` set, a new container reuses the volume's certificate while it is the one Graph Explorer generated for `HOST` and neither `server.crt` nor `rootCA.crt` has expired, so every container can run the same command:
-
-```bash
-docker run -p 127.0.0.1:443:443 \
-  --env HOST=localhost \
-  -v graph-explorer-certs:/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
-  public.ecr.aws/neptune/graph-explorer
-```
-
-The first run generates the certificate into the volume, and later containers reuse it. It and the root CA certificate that signs it expire 365 days after the first run. A restart or a new container generates a new certificate when you change `HOST`, when `server.crt` or `rootCA.crt` has expired, or when any of the five certificate files is missing. When `server.crt` and `rootCA.crt` are both gone but another certificate file is left, startup stops until you remove those files. Delete the volume to generate a new one. Leaving `HOST` unset also reuses the volume's files, whatever they name.
-
-### Using your own certificates
-
-To use your own certificate instead of the self-signed one, mount your `server.key` and `server.crt` into the `cert-info` directory. The server uses only these two files: it keeps `server.key` and presents the certificates in `server.crt` to clients. When your certificate comes with intermediate certificates, put them in `server.crt` after the server certificate, in order, as one PEM bundle. You can leave out `rootCA.key`, `rootCA.crt`, and `server.csr`. With `HOST` set, startup reads a `rootCA.crt` that's present to tell whose certificate it is.
-
-> [!NOTE]
->
-> `HOST` isn't used for certificates Graph Explorer didn't generate. With `HOST` set, the server serves your files as they are and logs a warning that `HOST` isn't used for them. A certificate is your own when `rootCA.crt` has a subject other than `CN=Graph Explorer, C=US, L=Seattle`, or `server.crt` names another issuer. When both name that root, Graph Explorer counts the certificate as one it generated if the root signed `server.crt`, and otherwise startup stops, as [Certificate files](#certificate-files) describes. Without a `rootCA.crt`, a `server.crt` whose issuer is that root counts as one Graph Explorer generated.
-
-```bash
-docker run -p 443:443 \
-  -v /path/to/your/server.key:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.key \
-  -v /path/to/your/server.crt:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.crt \
-  public.ecr.aws/neptune/graph-explorer
-```
-
-This publishes Graph Explorer on every network interface of the host. Limit who can reach it as described in [Access Control](#access-control).
-
-### Serving HTTP Behind a Reverse Proxy
-
-When a reverse proxy in front of Graph Explorer terminates TLS, Graph Explorer can serve plain HTTP to it. Set `PROXY_SERVER_HTTPS_CONNECTION=false` in your environment or `.env` file. The proxy server then listens on [`PROXY_SERVER_PORT`](../configuration/#proxy_server_port), port `80` by default, on the address set by [`PROXY_SERVER_LISTEN_ADDRESS`](../configuration/#proxy_server_listen_address): every network interface in the Docker image, and `127.0.0.1` when running from source.
-
-Let only the reverse proxy reach that port:
-
-- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`. On that loopback listen address the server answers only local hostnames and [`HOST`](../configuration/#host), so set `HOST` to the hostname the reverse proxy forwards, such as `HOST=graph.example.com pnpm start`, or have the reverse proxy send `Host: 127.0.0.1`.
-- When it runs on another host, limit the port to the reverse proxy with network rules you provide. Running from source, also set `PROXY_SERVER_LISTEN_ADDRESS` to the address of the interface the reverse proxy connects to.
-
-Confirm your rules apply to the port you publish. Container platforms can publish ports in a way host firewalls don't filter.
-
-> [!WARNING]
->
-> Over HTTP, database connection URLs, query text, and query results travel in plain text between the reverse proxy and the proxy server. A client that reaches the port directly also skips any authentication the reverse proxy applies.
-
-To try Graph Explorer on your own machine without a reverse proxy, publish the port on `127.0.0.1` so no other machine can reach it. With `pnpm start` or `pnpm dev`, the defaults already do this. See [Supported Hosting](#supported-hosting).
+Complete means all five [certificate files](#certificate-files) are present. Unexpired means neither `server.crt` nor `rootCA.crt` has expired. A certificate the server generates expires 365 days after it's made. Startup stops when the server can't use the files, for example when it can't read one or can't tell whose certificate they are. [Startup stops with a certificate error](../../guides/troubleshooting/#startup-stops-with-a-certificate-error) lists the certificate errors Graph Explorer reports.
 
 ### Trusting the self-signed certificate
 
@@ -209,6 +128,77 @@ For browsers like Safari and Firefox, trusting the certificate from the browser 
 2. Trust the root certificate on your machine. For macOS, open the Keychain Access app, select System under System Keychains, then go to File > Import Items... and import `rootCA.crt`.
 3. Once imported, select the certificate and right-click to select "Get Info". Expand the Trust section, and change the value of "When using this certificate" to "Always Trust".
 4. Refresh the browser. The "Not Secure" warning should be gone.
+
+### Keeping the certificate across container replacements
+
+A new container's `cert-info` starts with only the openssl templates, so with `HOST` set it generates its own self-signed certificate. Replacing the container, for example on an image upgrade, then invalidates the certificate you trusted by hand. Restarting the same container keeps its certificate until it expires.
+
+To keep one certificate across replacements, mount `cert-info` as a named volume and run every container with the same `HOST`:
+
+```bash
+docker run -p 127.0.0.1:443:443 \
+  --env HOST=localhost \
+  -v graph-explorer-certs:/graph-explorer/packages/graph-explorer-proxy-server/cert-info \
+  public.ecr.aws/neptune/graph-explorer
+```
+
+The first run generates the certificate into the volume, and later containers reuse it until it expires, 365 days after the first run. To generate a new one sooner, delete the volume. The table in [HTTPS connections](#https-connections) lists the other cases that generate a new certificate.
+
+### Using your own certificates
+
+To use your own certificate instead of the self-signed one, mount your `server.key` and `server.crt` into the `cert-info` directory. The server uses only these two files: it keeps `server.key` and presents the certificates in `server.crt` to clients. When your certificate comes with intermediate certificates, put them in `server.crt` after the server certificate, in order, as one PEM bundle. You can leave out `rootCA.key`, `rootCA.crt`, and `server.csr`. With `HOST` set, startup reads a `rootCA.crt` that's present to tell whose certificate it is.
+
+> [!NOTE]
+>
+> `HOST` isn't used for certificates Graph Explorer didn't generate. With `HOST` set, the server serves your files as they are and logs a warning that `HOST` isn't used for them. A certificate is your own when `rootCA.crt` has a subject other than `CN=Graph Explorer, C=US, L=Seattle`, or `server.crt` names another issuer. Without a `rootCA.crt`, a `server.crt` whose issuer is that root counts as one Graph Explorer generated. When both name that root but the root didn't sign `server.crt`, startup stops.
+
+```bash
+docker run -p 127.0.0.1:443:443 \
+  -v /path/to/your/server.key:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.key \
+  -v /path/to/your/server.crt:/graph-explorer/packages/graph-explorer-proxy-server/cert-info/server.crt \
+  public.ecr.aws/neptune/graph-explorer
+```
+
+This publishes the port on `127.0.0.1` only. To serve other machines, see [Access control](#access-control).
+
+### Serving HTTP behind a reverse proxy
+
+When a reverse proxy in front of Graph Explorer terminates TLS, Graph Explorer can serve plain HTTP to it. Set `PROXY_SERVER_HTTPS_CONNECTION=false` in your environment or `.env` file. The proxy server then listens on [`PROXY_SERVER_PORT`](../configuration/#proxy_server_port), port `80` by default, on the address set by [`PROXY_SERVER_LISTEN_ADDRESS`](../configuration/#proxy_server_listen_address): every network interface in the Docker image, and `127.0.0.1` when running from source.
+
+Let only the reverse proxy reach that port:
+
+- When the reverse proxy runs on the same host, publish the port on the loopback interface, such as `-p 127.0.0.1:80:80`. Running from source, keep the default `127.0.0.1` and point the reverse proxy at `http://127.0.0.1:<port>`. On that loopback listen address the server answers only local hostnames and [`HOST`](../configuration/#host), so set `HOST` to the hostname the reverse proxy forwards, such as `HOST=graph.example.com pnpm start`, or have the reverse proxy send `Host: 127.0.0.1`.
+- When it runs on another host, limit the port to the reverse proxy with network rules you provide, and confirm they apply to the published port, as [Access control](#access-control) describes. Running from source, also set `PROXY_SERVER_LISTEN_ADDRESS` to the address of the interface the reverse proxy connects to.
+
+> [!WARNING]
+>
+> Over HTTP, database connection URLs, query text, and query results travel in plain text between the reverse proxy and the proxy server. A client that reaches the port directly also skips any authentication the reverse proxy applies.
+
+To try Graph Explorer on your own machine without a reverse proxy, publish the port on `127.0.0.1` so no other machine can reach it. With `pnpm start` or `pnpm dev`, the defaults already do this. See [Supported Hosting](#supported-hosting).
+
+### Certificate files
+
+The proxy server reads certificates from the following location inside the container:
+
+```text
+/graph-explorer/packages/graph-explorer-proxy-server/cert-info/
+├── rootCA.key    # Root CA private key
+├── rootCA.crt    # Root CA certificate
+├── rootCA.srl    # Root CA serial number
+├── server.key    # Server private key
+├── server.csr    # Server certificate signing request
+├── server.crt    # Server certificate
+├── csr.conf      # CSR configuration template
+└── cert.conf     # Certificate extensions configuration
+```
+
+The five certificate files are `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt`. To generate a new certificate, set `HOST`, remove the five certificate files from `cert-info`, keeping `csr.conf` and `cert.conf`, and restart Graph Explorer.
+
+When the server generates a certificate, it writes to `cert-info`, so the folder must be writable. On a read-only root filesystem, mount a writable volume on `cert-info`, or mount your own certificate files there.
+
+The certificate step reads `csr.conf` and `cert.conf` as templates and leaves them unchanged. It puts `HOST` on each template's `DNS.1 = ` line. `cert.conf` sets the server certificate's names, so it must keep that line for Graph Explorer to generate a certificate. A `csr.conf` without that line is used as it is.
+
+Startup stops with an error that names the file or folder when the server can't read a file it needs, can't open the folder, or, while generating a certificate, can't write to the folder or a certificate file. It also stops when `server.key` or `server.crt` is missing with `HOST` unset, or from your own certificate. [Startup stops with a certificate error](../../guides/troubleshooting/#startup-stops-with-a-certificate-error) lists the certificate errors Graph Explorer reports.
 
 ## CORS
 
