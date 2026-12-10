@@ -12,7 +12,7 @@ export const proxyServerRoot = path.join(
 /** Where the server reads its certificate files, and where it generates them. */
 export const certificateDir = path.join(proxyServerRoot, "cert-info");
 
-/** The `config.json` every run reads, at the repository root: `/graph-explorer/config.json` in the image. */
+/** The `config.json` at the repository root, `/graph-explorer/config.json` in the image, which startup reads unless CONFIGURATION_FOLDER_PATH names a folder that has a `config.json`. */
 export const configJsonPath = path.join(repoRoot, "config.json");
 
 /** Returns true if the error says the file or directory it read doesn't exist. */

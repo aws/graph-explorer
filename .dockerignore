@@ -22,11 +22,11 @@ packages/docs/*
 images
 *.md
 
-# Ignore local dev artifacts that may contain secrets or stale build output.
-# packages/graph-explorer/.env is a tracked default the image ships, so only
-# the gitignored local-override variant is excluded here. Likewise
-# cert-info/cert.conf and csr.conf are tracked templates that certificate
-# generation reads at startup; only the generated cert material is excluded.
+# Ignore local dev artifacts that may contain secrets or stale build output,
+# such as a developer's own .env and .env.local. cert-info/cert.conf and
+# csr.conf are tracked templates that certificate generation reads at
+# startup; only the generated cert material is excluded.
+**/.env
 **/.env.local
 **/defaultConnection.json
 /config.json

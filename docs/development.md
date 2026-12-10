@@ -276,7 +276,7 @@ If `pnpm install` fails due to one of these checks, evaluate whether the depende
 
 ## Local environment overrides
 
-Create a `.env.local` file in `packages/graph-explorer/` to override environment variables without modifying tracked files. This file is gitignored and will not be committed.
+Create a `.env.local` file in `packages/graph-explorer/` to set environment variables on your machine. Git ignores it.
 
 Example `packages/graph-explorer/.env.local`:
 
@@ -285,7 +285,7 @@ GRAPH_EXP_DEV_PORT=5174
 PROXY_SERVER_PORT=8082
 ```
 
-`pnpm dev` and `pnpm start` also read a `config.json` at the repository root for the Default Connection settings and `PROXY_SERVER_HTTPS_CONNECTION`, as the Docker image reads `/graph-explorer/config.json`. Git ignores it. See [Precedence](https://aws.github.io/graph-explorer/references/configuration/#precedence) for how it combines with `.env.local` and `.env`.
+`pnpm dev` and `pnpm start` also read a `config.json` at the repository root for the Default Connection settings and `PROXY_SERVER_HTTPS_CONNECTION`, as the Docker image reads `/graph-explorer/config.json`. With `CONFIGURATION_FOLDER_PATH` set, they read the `config.json` in that folder when it has one, and stop at startup when the repository root has a different one too. Git ignores the one at the repository root. See [Precedence](https://aws.github.io/graph-explorer/references/configuration/#precedence) for how it combines with `.env.local` and `.env`.
 
 ## Environment variables
 

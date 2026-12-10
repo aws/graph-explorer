@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-08
 - **Updated:** 2026-12-08: the `NEPTUNE_NOTEBOOK` error no longer says the preset applies only without a `config.json`, the server reads `PROXY_SERVER_HTTPS_CONNECTION` from `config.json` too, and `config.json` accepts `HOST` as a text setting, all under ADR `one-precedence-order-for-every-setting`.
+- **Updated:** 2026-12-09: with `CONFIGURATION_FOLDER_PATH` set, the server reads `config.json` from that folder when it has one, falls back to the repository root otherwise, and stops at startup when both hold different files.
 
 ## Context
 
@@ -35,5 +36,5 @@ Any bad value stops startup, and the error lists every problem at once, so an op
 
 - A `config.json` that 3.3 read may stop startup: comments, trailing commas, an empty file, a flag that is `null` or a number, a quoted number for the fetch timeout, an empty or `null` text setting, an unknown key, a `NEPTUNE_NOTEBOOK` key, or a fetch timeout above 24 hours.
 - A `HOST` key, which 3.3 ignored in `config.json`, now takes effect.
-- The server reads the file from the repository root, `/graph-explorer/config.json` in the image, so runs from source read it too.
+- The server reads the file from the repository root, `/graph-explorer/config.json` in the image, so runs from source read it too. When this was decided, the server read only the repository root's file.
 - The server uses the Default Connection settings and `PROXY_SERVER_HTTPS_CONNECTION` from it, and nothing reads it by searching its text. When this was decided, the server used only the Default Connection settings, and `process-environment.sh` read `PROXY_SERVER_HTTPS_CONNECTION` from it by searching its text.

@@ -4,6 +4,7 @@ import {
   queryEngineOptions,
 } from "@graph-explorer/shared/types";
 import fs from "fs";
+import path from "path";
 import { z } from "zod";
 
 import {
@@ -180,20 +181,94 @@ export function parseConfigJson(
 export function readConfigJson(
   filePath: string,
 ): ConfigJsonSettings | undefined {
+  if (configJsonStats(filePath) === undefined) {
+    return undefined;
+  }
   let text: string;
   try {
-    if (!fs.statSync(filePath).isFile()) {
+    text = fs.readFileSync(filePath, "utf-8");
+  } catch (error) {
+    // The file can go between the check and the read.
+    if (isMissingFileError(error)) {
       return undefined;
     }
-    text = fs.readFileSync(filePath, "utf-8");
+    throw unreadableError(filePath, error);
+  }
+  return parseConfigJson(text, filePath);
+}
+
+/**
+ * Where startup's `config.json` is: the file it reads, or, when there is
+ * none, every path it looked at. `path` is the one startup passes on either
+ * way.
+ */
+export type ConfigJsonLocation =
+  | { found: true; path: string }
+  | { found: false; path: string; searched: string[] };
+
+/**
+ * The `config.json` startup reads: the one in `configurationFolder`, the
+ * folder CONFIGURATION_FOLDER_PATH names, when it has one, otherwise
+ * `repoRootPath`. Throws a {@link ConfigJsonError} naming both when both
+ * are files and they are different files, so neither is ignored. One file
+ * reached by two paths, through a link or a relative folder, is one file.
+ */
+export function locateConfigJson({
+  configurationFolder,
+  repoRootPath,
+}: {
+  configurationFolder: string | undefined;
+  repoRootPath: string;
+}): ConfigJsonLocation {
+  const rootFile = configJsonStats(repoRootPath);
+  if (configurationFolder === undefined) {
+    return rootFile === undefined
+      ? { found: false, path: repoRootPath, searched: [repoRootPath] }
+      : { found: true, path: repoRootPath };
+  }
+  const folderPath = path.join(configurationFolder, "config.json");
+  const folderFile = configJsonStats(folderPath);
+  if (folderFile === undefined) {
+    return rootFile === undefined
+      ? {
+          found: false,
+          path: repoRootPath,
+          searched: [folderPath, repoRootPath],
+        }
+      : { found: true, path: repoRootPath };
+  }
+  if (
+    rootFile !== undefined &&
+    (rootFile.dev !== folderFile.dev || rootFile.ino !== folderFile.ino)
+  ) {
+    throw new ConfigJsonError(
+      `Graph Explorer can't start, because both ${folderPath} and ${repoRootPath} exist, and it reads only one config.json. Remove ${repoRootPath} to use the configuration folder's file, or remove ${folderPath} to keep using ${repoRootPath}.`,
+    );
+  }
+  return { found: true, path: folderPath };
+}
+
+/**
+ * The stats of the file at `filePath`, or `undefined` when there is none. A
+ * directory is none, which is what Docker leaves at a bind mount's missing
+ * source. A path it can't check throws a {@link ConfigJsonError} naming it.
+ */
+function configJsonStats(filePath: string): fs.BigIntStats | undefined {
+  let stats: fs.BigIntStats;
+  try {
+    stats = fs.statSync(filePath, { bigint: true });
   } catch (error) {
     if (isMissingFileError(error)) {
       return undefined;
     }
-    if (isFileSystemError(error)) {
-      throw new ConfigJsonError(unreadableFileMessage(filePath, error.code));
-    }
-    throw error;
+    throw unreadableError(filePath, error);
   }
-  return parseConfigJson(text, filePath);
+  return stats.isFile() ? stats : undefined;
+}
+
+/** A file system error as a {@link ConfigJsonError} naming `filePath`; any other error as it is. */
+function unreadableError(filePath: string, error: unknown) {
+  return isFileSystemError(error)
+    ? new ConfigJsonError(unreadableFileMessage(filePath, error.code))
+    : error;
 }

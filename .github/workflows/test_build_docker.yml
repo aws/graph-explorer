@@ -63,6 +63,16 @@ jobs:
             (command -v dnf && echo "FAIL: dnf found" && exit 1) || echo "✓ dnf absent"
           '
 
+      - name: Verify the image ships no .env
+        run: |
+          docker run --rm --entrypoint="" test-image sh -c '
+            if test -e /graph-explorer/packages/graph-explorer/.env; then
+              echo "FAIL: /graph-explorer/packages/graph-explorer/.env found"
+              exit 1
+            fi
+            echo "✓ .env absent"
+          '
+
       # One run per way the image starts the server: plain HTTP on 80,
       # notebook mode on 9250, and HTTPS on 443, where HOST makes the server
       # generate a self-signed certificate. The ports are published on
@@ -262,3 +272,21 @@ jobs:
           fi
           echo "✓ a read-only configuration folder started and served the Default Connection"
           docker rm -f read-only >/dev/null
+
+      # The documented one-folder mount: config.json in a read-only folder that
+      # CONFIGURATION_FOLDER_PATH names takes effect.
+      - name: Verify config.json in the configuration folder takes effect
+        run: |
+          . "$RUNNER_TEMP/wait-for-status.sh"
+          mkdir json-folder
+          printf '{"PROXY_SERVER_HTTPS_CONNECTION": false, "GRAPH_CONNECTION_URL": "https://example.com:8182"}\n' > json-folder/config.json
+          docker run -d --name json-folder -p 127.0.0.1:8086:80 -v "$PWD/json-folder:/config:ro" -e CONFIGURATION_FOLDER_PATH=/config test-image
+          wait_for_status json-folder http://127.0.0.1:8086 || exit 1
+          if ! curl -sf http://127.0.0.1:8086/defaultConnection | grep -q "https://example.com:8182"; then
+            echo "FAIL: the server did not read config.json from the configuration folder"
+            docker logs json-folder
+            docker rm -f json-folder >/dev/null
+            exit 1
+          fi
+          echo "✓ config.json in the configuration folder took effect"
+          docker rm -f json-folder >/dev/null
