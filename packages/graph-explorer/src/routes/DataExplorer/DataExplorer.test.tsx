@@ -269,8 +269,8 @@ describe("DataExplorer", () => {
       });
     });
 
-    test.each(["0", "-5", "2.5", "1000", "abc"])(
-      "searches 20 rows when pageSize is %s",
+    test.each(["", "0", "-5", "2.5", "35.5", "1e3", "abc"])(
+      "searches 20 rows when pageSize is %j",
       async pageSize => {
         const state = stateWithAirport();
 
@@ -286,6 +286,49 @@ describe("DataExplorer", () => {
         });
       },
     );
+
+    test.each([
+      ["100", 50],
+      ["1000", 50],
+      ["5", 10],
+      ["1", 10],
+      ["30", 20],
+      ["40", 50],
+      ["15", 20],
+      ["35", 50],
+      ["99999999999999999999", 50],
+    ])(
+      "searches the nearest offered size, %s as %d rows",
+      async (pageSize, expected) => {
+        const state = stateWithAirport();
+
+        renderDataExplorer(
+          `/data-explorer/Airport?page=2&pageSize=${pageSize}`,
+          state,
+        );
+
+        expect(await firstSearchRequest(state)).toStrictEqual({
+          vertexTypes: [createVertexType("Airport")],
+          limit: expected,
+          offset: expected,
+        });
+      },
+    );
+
+    test("searches 50 rows when pageSize has too many digits for a number", async () => {
+      const state = stateWithAirport();
+
+      renderDataExplorer(
+        `/data-explorer/Airport?pageSize=1${"0".repeat(309)}`,
+        state,
+      );
+
+      expect(await firstSearchRequest(state)).toStrictEqual({
+        vertexTypes: [createVertexType("Airport")],
+        limit: 50,
+        offset: 0,
+      });
+    });
 
     test.each(["0", "-2", "1.5", "abc"])(
       "searches the first page when page is %s",
@@ -316,6 +359,46 @@ describe("DataExplorer", () => {
         expect(screen.getByTestId("location-search")).toHaveTextContent(
           "?page=1&pageSize=20",
         );
+      });
+    });
+
+    test("writes the nearest offered size when moving to another page", async () => {
+      const state = stateWithAirport();
+
+      renderDataExplorer("/data-explorer/Airport?page=3&pageSize=100", state);
+
+      await firstSearchRequest(state);
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "?page=3&pageSize=100",
+      );
+
+      fireEvent.click(await screen.findByRole("button", { name: "1" }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId("location-search")).toHaveTextContent(
+          "?page=1&pageSize=50",
+        );
+      });
+    });
+
+    describe("backward compatibility: Graph Explorer 3.3 Data Explorer links", () => {
+      // Graph Explorer 3.3 read `pageSize` with `Number()` and searched
+      // whatever size the link held, so saved and shared 3.3 links can carry
+      // sizes the table does not offer, such as 100. These tests pin that
+      // such a link still opens, at the nearest size the table offers. Do not
+      // delete without confirming that no supported upgrade path still
+      // produces these links.
+
+      test("opens a 3.3 link with pageSize=100 at 50 rows", async () => {
+        const state = stateWithAirport();
+
+        renderDataExplorer("/data-explorer/Airport?page=2&pageSize=100", state);
+
+        expect(await firstSearchRequest(state)).toStrictEqual({
+          vertexTypes: [createVertexType("Airport")],
+          limit: 50,
+          offset: 50,
+        });
       });
     });
   });
