@@ -1,11 +1,20 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vite-plus/test";
 
 import {
   ConfigJsonError,
   type ConfigJsonSettings,
+  locateConfigJson,
   parseConfigJson,
   readConfigJson,
 } from "./config-json.ts";
@@ -474,5 +483,158 @@ describe("readConfigJson", () => {
     fs.writeFileSync(file, '{"IAM": true}');
 
     expect(readConfigJson(file)).toStrictEqual({ IAM: true });
+  });
+});
+
+describe("locateConfigJson", () => {
+  let folder: string;
+  let config: string;
+  let root: string;
+  let folderPath: string;
+  let rootPath: string;
+
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), "ge-locate-config-json-"));
+    config = path.join(folder, "config");
+    root = path.join(folder, "root");
+    fs.mkdirSync(config);
+    fs.mkdirSync(root);
+    folderPath = path.join(config, "config.json");
+    rootPath = path.join(root, "config.json");
+  });
+
+  afterEach(() => {
+    fs.chmodSync(config, 0o755);
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("returns the repository root's config.json when CONFIGURATION_FOLDER_PATH is unset", () => {
+    fs.writeFileSync(folderPath, "{}");
+    fs.writeFileSync(rootPath, "{}");
+
+    expect(
+      locateConfigJson({
+        configurationFolder: undefined,
+        repoRootPath: rootPath,
+      }),
+    ).toEqual({ found: true, path: rootPath });
+  });
+
+  it("returns the configuration folder's config.json when it has one", () => {
+    fs.writeFileSync(folderPath, "{}");
+
+    expect(
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: folderPath });
+  });
+
+  it("falls back to the repository root's config.json when the configuration folder has none", () => {
+    fs.writeFileSync(rootPath, "{}");
+
+    expect(
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: rootPath });
+  });
+
+  it("falls back when the configuration folder's config.json is a directory, as Docker creates at a missing bind source", () => {
+    fs.mkdirSync(folderPath);
+    fs.writeFileSync(rootPath, "{}");
+
+    expect(
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: rootPath });
+  });
+
+  it("reports the repository root's path as the only one searched when CONFIGURATION_FOLDER_PATH is unset and it has no config.json", () => {
+    expect(
+      locateConfigJson({
+        configurationFolder: undefined,
+        repoRootPath: rootPath,
+      }),
+    ).toEqual({ found: false, path: rootPath, searched: [rootPath] });
+  });
+
+  it("reports both paths as searched when neither the configuration folder nor the repository root has a config.json", () => {
+    expect(
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toEqual({
+      found: false,
+      path: rootPath,
+      searched: [folderPath, rootPath],
+    });
+  });
+
+  it("throws naming both files when the configuration folder and the repository root each have one", () => {
+    fs.writeFileSync(folderPath, "{}");
+    fs.writeFileSync(rootPath, "{}");
+
+    function locate() {
+      return locateConfigJson({
+        configurationFolder: config,
+        repoRootPath: rootPath,
+      });
+    }
+
+    expect(locate).toThrow(
+      new ConfigJsonError(
+        `Graph Explorer can't start, because both ${folderPath} and ${rootPath} exist, and it reads only one config.json. Remove ${rootPath} to use the configuration folder's file, or remove ${folderPath} to keep using ${rootPath}.`,
+      ),
+    );
+    expect(catchError(locate)).toBeInstanceOf(StartupError);
+  });
+
+  it("returns the one file when the configuration folder is the repository root", () => {
+    fs.writeFileSync(rootPath, "{}");
+
+    expect(
+      locateConfigJson({ configurationFolder: root, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: rootPath });
+  });
+
+  it("returns the folder's path when the configuration folder is a link to the repository root", () => {
+    fs.writeFileSync(rootPath, "{}");
+    const link = path.join(folder, "link");
+    fs.symlinkSync(root, link, "dir");
+
+    expect(
+      locateConfigJson({ configurationFolder: link, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: path.join(link, "config.json") });
+  });
+
+  it("returns the folder's path when its config.json is a hard link to the repository root's", () => {
+    fs.writeFileSync(rootPath, "{}");
+    fs.linkSync(rootPath, folderPath);
+
+    expect(
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toEqual({ found: true, path: folderPath });
+  });
+
+  it("returns the folder's path when a relative configuration folder names the repository root", () => {
+    fs.writeFileSync(rootPath, "{}");
+    const relativeRoot = path.relative(process.cwd(), root);
+
+    expect(
+      locateConfigJson({
+        configurationFolder: relativeRoot,
+        repoRootPath: rootPath,
+      }),
+    ).toEqual({ found: true, path: path.join(relativeRoot, "config.json") });
+  });
+
+  it("throws for a configuration folder it can't read, naming the path and the error code", ({
+    skip,
+  }) => {
+    // Root ignores file permissions, so chmod can't make the folder unreadable.
+    skip(process.getuid?.() === 0);
+    fs.chmodSync(config, 0o000);
+
+    expect(() =>
+      locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
+    ).toThrow(
+      new ConfigJsonError(
+        `Graph Explorer can't start, because it can't read ${folderPath} (EACCES). Fix the file or remove it.`,
+      ),
+    );
   });
 });

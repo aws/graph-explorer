@@ -13,7 +13,7 @@ Graph Explorer reads each setting from the first of these that sets it, one sett
 
 1. The environment, such as `docker run -e` flags
 2. `.env.local` in the configuration folder
-3. `config.json`, for the settings it can hold
+3. `config.json`, for the settings it can hold, from the folder [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path) names, or the repository root
 4. `.env` in the configuration folder
 5. In the Docker image, `PROXY_SERVER_HTTPS_CONNECTION` defaults to `true` and `PROXY_SERVER_LISTEN_ADDRESS` to `::`
 6. The setting's default
@@ -192,9 +192,27 @@ Sets the minimum severity the proxy server logs. Values from highest to lowest a
 
 <Badge text="string" />
 
-Override path for the folder containing `.env`, `.env.local`, and `defaultConnection.json`. When set, replaces the default path entirely.
+Override path for the folder containing `.env`, `.env.local`, and `defaultConnection.json`. When set, replaces the default path entirely. The folder can also hold `config.json`, as described below.
 
 Set it in the environment only. Graph Explorer only reads this folder, so you can mount it read-only.
+
+When `CONFIGURATION_FOLDER_PATH` is set, Graph Explorer reads `config.json` from that folder when it has one, and otherwise from the repository root, `/graph-explorer/config.json` in the image. When both hold different files, startup stops with an error that names both. Without the variable, Graph Explorer reads only the repository root's `config.json`, never one in the default folder.
+
+To supply your configuration files with Docker, put them in one folder, mount it read-only, and point `CONFIGURATION_FOLDER_PATH` at it:
+
+```bash
+docker run -p 127.0.0.1:443:443 \
+ --env HOST=localhost \
+ --env CONFIGURATION_FOLDER_PATH=/config \
+ -v /path/to/your/config-folder:/config:ro \
+ public.ecr.aws/neptune/graph-explorer
+```
+
+This publishes Graph Explorer on the loopback interface, so only this machine can reach it. To serve other machines, see [Access Control](../security/#access-control).
+
+> [!WARNING]
+>
+> Don't mount a folder over the default configuration folder, `/graph-explorer/packages/graph-explorer`. That folder also holds the app the server serves, so the mount hides it. Mount your folder elsewhere and set `CONFIGURATION_FOLDER_PATH` to it.
 
 - Optional
 - Default: `<client root>` (`packages/graph-explorer`)
@@ -278,6 +296,8 @@ docker run -p 443:443 \
 ```
 
 This publishes Graph Explorer on every network interface of the host. Limit who can reach it as described in [Access Control](../security/#access-control).
+
+To keep `config.json` with your `.env` and `.env.local`, put them in one folder and set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path) to it.
 
 ### Environment Variable Approach
 

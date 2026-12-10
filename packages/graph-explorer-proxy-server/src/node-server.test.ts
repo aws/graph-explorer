@@ -351,6 +351,96 @@ describe("node-server.ts", () => {
     expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
   }, 20_000);
 
+  it("names the certificate with a HOST from the configuration folder's config.json", async () => {
+    fs.mkdirSync(path.join(configDir, "repo-root"));
+    configJsonPath = path.join(configDir, "repo-root", "config.json");
+    fs.writeFileSync(
+      path.join(configDir, "config.json"),
+      JSON.stringify({ HOST: "my host", PROXY_SERVER_HTTPS_CONNECTION: true }),
+    );
+    const before = fs.readdirSync(certificateDir);
+
+    const { code, output } = await runServer(
+      {
+        CONFIGURATION_FOLDER_PATH: configDir,
+        PROXY_SERVER_HTTPS_PORT: "0",
+      },
+      /Proxy server listening/,
+      configJsonPath,
+    );
+
+    expect(code).toBe(1);
+    expect(output).toContain(
+      'HOST "my host" can\'t name the self-signed certificate.',
+    );
+    expect(fs.readdirSync(certificateDir)).toStrictEqual(before);
+  }, 20_000);
+
+  it("logs the configuration folder's config.json as the one it reads", async () => {
+    fs.mkdirSync(path.join(configDir, "repo-root"));
+    configJsonPath = path.join(configDir, "repo-root", "config.json");
+    const folderConfigJsonPath = path.join(configDir, "config.json");
+    fs.writeFileSync(folderConfigJsonPath, "{}");
+    const child = startServer({
+      CONFIGURATION_FOLDER_PATH: configDir,
+      PROXY_SERVER_HTTP_PORT: "0",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      LOG_STYLE: "cloudwatch",
+    });
+
+    const output = await waitForOutput(
+      child,
+      /Proxy server listening on 127\.0\.0\.1:\d+/,
+      15_000,
+    );
+
+    expect(output).toContain(
+      `Reading config.json from: ${folderConfigJsonPath}`,
+    );
+  }, 20_000);
+
+  it("logs that it found no config.json when neither path has one", async () => {
+    fs.mkdirSync(path.join(configDir, "repo-root"));
+    configJsonPath = path.join(configDir, "repo-root", "config.json");
+    const child = startServer({
+      CONFIGURATION_FOLDER_PATH: configDir,
+      PROXY_SERVER_HTTP_PORT: "0",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      LOG_STYLE: "cloudwatch",
+    });
+
+    const output = await waitForOutput(
+      child,
+      /Proxy server listening on 127\.0\.0\.1:\d+/,
+      15_000,
+    );
+
+    expect(output).toContain(
+      `No config.json found at: ${path.join(configDir, "config.json")} or ${configJsonPath}`,
+    );
+  }, 20_000);
+
+  it("stops naming both config.json files when the configuration folder and the repository root each have one", async () => {
+    fs.mkdirSync(path.join(configDir, "repo-root"));
+    configJsonPath = path.join(configDir, "repo-root", "config.json");
+    const folderConfigJsonPath = path.join(configDir, "config.json");
+    fs.writeFileSync(folderConfigJsonPath, "{}");
+    fs.writeFileSync(configJsonPath, "{}");
+    const child = startServer({
+      CONFIGURATION_FOLDER_PATH: configDir,
+      PROXY_SERVER_HTTP_PORT: "0",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      LOG_STYLE: "cloudwatch",
+    });
+
+    const { exitCode, stderr } = await exitOf(child);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(
+      `Graph Explorer can't start, because both ${folderConfigJsonPath} and ${configJsonPath} exist, and it reads only one config.json. Remove ${configJsonPath} to use the configuration folder's file, or remove ${folderConfigJsonPath} to keep using ${configJsonPath}.`,
+    );
+  }, 20_000);
+
   it("stops with one line naming an argument it doesn't take", async () => {
     const child = startServer({ CONFIGURATION_FOLDER_PATH: configDir }, [
       "serve",

@@ -102,7 +102,7 @@ A test that deliberately abandons a request should await the cancellation before
 
 ## Proxy server: the deployment scenario table
 
-The table lives in `packages/graph-explorer-proxy-server/src/testing/deployment-scenarios.ts`. Each row is a way to run the image: `-e` flags, a `config.json`, a mounted `.env`, `.env.local`, or `defaultConnection.json`, certificates already in `cert-info`, a read-only mount, and an optional second start (`restart` or `new-container`). Its `expected` is what the start does, and every outcome records only whether the start generated certificates. The outcome is one of two:
+The table lives in `packages/graph-explorer-proxy-server/src/testing/deployment-scenarios.ts`. Each row is a way to run the image: `-e` flags, a `config.json` at the repository root (the configuration folder's `config.json` lookup is tested in `config-json.test.ts` and `node-server.test.ts`), a mounted `.env`, `.env.local`, or `defaultConnection.json`, certificates already in `cert-info`, a read-only mount, and an optional second start (`restart` or `new-container`). Its `expected` is what the start does, and every outcome records only whether the start generated certificates. The outcome is one of two:
 
 - `started`: a server that started, with every defined field of its settings, the listener's protocol and port, what `GET /defaultConnection` returned, the warnings it logged, and the line it logged when it skipped certificate generation.
 - `serverFailed`: the startup error, the certificate error, or the settings refusal the start stopped on, such as for a `config.json` it can't use.

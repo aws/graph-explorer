@@ -1,6 +1,7 @@
 import packageJson from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
 import { CertificateError } from "./certificates.ts";
+import { type ConfigJsonLocation, locateConfigJson } from "./config-json.ts";
 import { handleError } from "./error-handler.ts";
 import { createLogger } from "./logging.ts";
 import { certificateDir, clientRoot, isDirectory } from "./paths.ts";
@@ -14,7 +15,9 @@ import { exportFileSettings, loadStartup, type Startup } from "./startup.ts";
 
 /**
  * Starts Graph Explorer's server with the command-line arguments in `argv`,
- * which `parseServerArgs` reads, and the settings in `configJsonPath`.
+ * which `parseServerArgs` reads, and the settings in the configuration
+ * folder's `config.json` when CONFIGURATION_FOLDER_PATH names a folder that
+ * has one, otherwise in `configJsonPath`.
  */
 export function startServer({
   argv,
@@ -33,12 +36,17 @@ export function startServer({
   }
 
   let startup: Startup;
+  let configJson: ConfigJsonLocation;
   try {
     const args = parseServerArgs(argv);
+    configJson = locateConfigJson({
+      configurationFolder: process.env.CONFIGURATION_FOLDER_PATH,
+      repoRootPath: configJsonPath,
+    });
     startup = loadStartup({
       environment: { ...process.env },
       configPath,
-      configJsonPath,
+      configJsonPath: configJson.path,
       useImageDefaults: args["use-image-defaults"],
     });
   } catch (error) {
@@ -53,6 +61,14 @@ export function startServer({
 
   const { env } = startup;
   const logger = createLogger(env);
+  if (configJson.found) {
+    logger.info("Reading config.json from: %s", configJson.path);
+  } else {
+    logger.info(
+      "No config.json found at: %s",
+      configJson.searched.join(" or "),
+    );
+  }
   logger.info("Parsed environment values: %o", env);
   logStartupWarnings(startup.warnings, logger);
 
