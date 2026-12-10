@@ -9,7 +9,7 @@ import { LinkCard } from "@astrojs/starlight/components";
 
 Guides for connecting to graph databases, deploying Graph Explorer, and troubleshooting common issues.
 
-## Connecting to Databases
+## Connecting to databases
 
 <LinkCard
   title="Connect to Neptune"
@@ -28,6 +28,16 @@ Guides for connecting to graph databases, deploying Graph Explorer, and troubles
 />
 
 ## Deployment
+
+Pick the guide that fits where you want to run Graph Explorer.
+
+| You want to | Use |
+| --- | --- |
+| Try it with sample data | [Tutorial](../getting-started/) |
+| Run it on your own machine against your database | [Deploy with Docker](./deploy-with-docker/) |
+| Run it inside a Neptune notebook | [Deploy to Amazon SageMaker](./deploy-to-sagemaker/) |
+| Run it on one instance in your Neptune VPC | [Deploy to Amazon EC2](./deploy-to-ec2/) |
+| Serve it to a team under your own domain | [Deploy to Amazon ECS on Fargate](./deploy-to-ecs-fargate/) |
 
 <LinkCard
   title="Deploy with Docker"
