@@ -2,14 +2,18 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { StartupSources } from "./startup-settings.ts";
 
+import { parseConfigJson } from "./config-json.ts";
 import {
   type DefaultConnectionSettings,
-  defaultConnectionWarnings,
   loadDefaultConnection,
   renderDefaultConnection,
 } from "./default-connection.ts";
 import { StartupError } from "./startup-error.ts";
-import { catchError, createStartupSources } from "./testing.ts";
+import {
+  catchError,
+  createStartupSources,
+  defaultConnectionUrlOf,
+} from "./testing.ts";
 
 type Row = {
   name: string;
@@ -18,7 +22,11 @@ type Row = {
   expected: Record<string, unknown> | undefined;
 };
 
-const db = "https://db:8182";
+const noConnectionWarning =
+  "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
+
+const dbUrl = "https://db:8182";
+const db = defaultConnectionUrlOf(dbUrl);
 
 const rowGroups: Record<string, Row[]> = {
   "Default Connection rendering": [
@@ -31,7 +39,7 @@ const rowGroups: Record<string, Row[]> = {
         AWS_REGION: "eu-west-1",
       },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_GRAPH_TYPE: "gremlin",
         GRAPH_EXP_SERVICE_TYPE: "neptune-db",
         GRAPH_EXP_IAM: false,
@@ -48,7 +56,7 @@ const rowGroups: Record<string, Row[]> = {
       name: "defaults SERVICE_TYPE to neptune-db and IAM to false",
       settings: { GRAPH_CONNECTION_URL: db },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_SERVICE_TYPE: "neptune-db",
         GRAPH_EXP_IAM: false,
         GRAPH_EXP_AWS_REGION: "",
@@ -65,7 +73,7 @@ const rowGroups: Record<string, Row[]> = {
         AWS_REGION: "us-east-1",
       },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_GRAPH_TYPE: "gremlin",
         GRAPH_EXP_SERVICE_TYPE: "neptune-db",
         GRAPH_EXP_IAM: true,
@@ -97,8 +105,10 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to GRAPH_CONNECTION_URL when USING_PROXY_SERVER=true",
         settings: {
           USING_PROXY_SERVER: true,
-          GRAPH_CONNECTION_URL: "https://proxied:8182",
-          PUBLIC_OR_PROXY_ENDPOINT: "https://ignored:9250",
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf("https://proxied:8182"),
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://ignored:9250",
+          ),
         },
         expected: {
           GRAPH_EXP_CONNECTION_URL: "https://proxied:8182",
@@ -112,8 +122,12 @@ const rowGroups: Record<string, Row[]> = {
         // The variables install-graph-explorer-lc.sh passes to `docker run`.
         name: "resolves to a proxied IAM GRAPH_CONNECTION_URL for the SageMaker lifecycle script's environment",
         settings: {
-          PUBLIC_OR_PROXY_ENDPOINT: "https://notebook.sagemaker.aws/proxy/9250",
-          GRAPH_CONNECTION_URL: "https://neptune-cluster:8182",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://notebook.sagemaker.aws/proxy/9250",
+          ),
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://neptune-cluster:8182",
+          ),
           USING_PROXY_SERVER: true,
           IAM: true,
           AWS_REGION: "us-west-2",
@@ -131,7 +145,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when USING_PROXY_SERVER=false and GRAPH_CONNECTION_URL is unset",
         settings: {
           USING_PROXY_SERVER: false,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
         },
         expected: {
           GRAPH_EXP_CONNECTION_URL: "https://public:9250",
@@ -142,7 +158,7 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a direct GRAPH_CONNECTION_URL when USING_PROXY_SERVER=false and PUBLIC_OR_PROXY_ENDPOINT is unset",
         settings: { USING_PROXY_SERVER: false, GRAPH_CONNECTION_URL: db },
         expected: {
-          GRAPH_EXP_CONNECTION_URL: db,
+          GRAPH_EXP_CONNECTION_URL: dbUrl,
           GRAPH_EXP_USING_PROXY_SERVER: false,
         },
       },
@@ -150,7 +166,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when USING_PROXY_SERVER=false and both URLs are set",
         settings: {
           USING_PROXY_SERVER: false,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
           GRAPH_CONNECTION_URL: db,
           IAM: true,
           AWS_REGION: "us-east-1",
@@ -165,7 +183,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "keeps the openCypher query language on a direct neptune-graph connection",
         settings: {
           USING_PROXY_SERVER: false,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
           SERVICE_TYPE: "neptune-graph",
         },
         expected: {
@@ -178,7 +198,7 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a proxied GRAPH_CONNECTION_URL when USING_PROXY_SERVER is unset and only GRAPH_CONNECTION_URL is set",
         settings: { GRAPH_CONNECTION_URL: db },
         expected: {
-          GRAPH_EXP_CONNECTION_URL: db,
+          GRAPH_EXP_CONNECTION_URL: dbUrl,
           GRAPH_EXP_SERVICE_TYPE: "neptune-db",
           GRAPH_EXP_IAM: false,
           GRAPH_EXP_AWS_REGION: "",
@@ -191,7 +211,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when USING_PROXY_SERVER is unset and both URLs are set",
         settings: {
           GRAPH_CONNECTION_URL: db,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
         },
         expected: {
           GRAPH_EXP_CONNECTION_URL: "https://public:9250",
@@ -200,7 +222,11 @@ const rowGroups: Record<string, Row[]> = {
       },
       {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT when both USING_PROXY_SERVER and GRAPH_CONNECTION_URL are unset",
-        settings: { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
+        settings: {
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
+        },
         expected: {
           GRAPH_EXP_CONNECTION_URL: "https://public:9250",
           GRAPH_EXP_USING_PROXY_SERVER: false,
@@ -210,7 +236,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "creates no Default Connection when USING_PROXY_SERVER=true and GRAPH_CONNECTION_URL is unset",
         settings: {
           USING_PROXY_SERVER: true,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:9250",
+          ),
         },
         expected: undefined,
       },
@@ -218,7 +246,9 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a direct PUBLIC_OR_PROXY_ENDPOINT, without IAM, for config.json's boolean USING_PROXY_SERVER false",
         settings: {
           GRAPH_CONNECTION_URL: db,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:8182",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:8182",
+          ),
           USING_PROXY_SERVER: false,
           IAM: true,
         },
@@ -231,12 +261,14 @@ const rowGroups: Record<string, Row[]> = {
         name: "resolves to a proxied, signed GRAPH_CONNECTION_URL for config.json's boolean USING_PROXY_SERVER true",
         settings: {
           GRAPH_CONNECTION_URL: db,
-          PUBLIC_OR_PROXY_ENDPOINT: "https://public:8182",
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+            "https://public:8182",
+          ),
           USING_PROXY_SERVER: true,
           IAM: true,
         },
         expected: {
-          GRAPH_EXP_CONNECTION_URL: db,
+          GRAPH_EXP_CONNECTION_URL: dbUrl,
           GRAPH_EXP_SERVICE_TYPE: "neptune-db",
           GRAPH_EXP_IAM: true,
           GRAPH_EXP_AWS_REGION: "",
@@ -250,7 +282,7 @@ const rowGroups: Record<string, Row[]> = {
       name: "sets GRAPH_TYPE to openCypher when SERVICE_TYPE is neptune-graph",
       settings: { GRAPH_CONNECTION_URL: db, SERVICE_TYPE: "neptune-graph" },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_GRAPH_TYPE: "openCypher",
         GRAPH_EXP_SERVICE_TYPE: "neptune-graph",
         GRAPH_EXP_IAM: false,
@@ -262,7 +294,7 @@ const rowGroups: Record<string, Row[]> = {
       name: "does not set GRAPH_TYPE when SERVICE_TYPE is neptune-db and no GRAPH_TYPE is given",
       settings: { GRAPH_CONNECTION_URL: db, SERVICE_TYPE: "neptune-db" },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_SERVICE_TYPE: "neptune-db",
         GRAPH_EXP_IAM: false,
         GRAPH_EXP_AWS_REGION: "",
@@ -277,7 +309,7 @@ const rowGroups: Record<string, Row[]> = {
         GRAPH_TYPE: "sparql",
       },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_GRAPH_TYPE: "sparql",
         GRAPH_EXP_SERVICE_TYPE: "neptune-graph",
         GRAPH_EXP_IAM: false,
@@ -292,7 +324,7 @@ const rowGroups: Record<string, Row[]> = {
     "http://blazegraph:9999/blazegraph/namespace/kb/",
   ].map((url): Row => ({
     name: `preserves ${url.endsWith("/") ? "a trailing slash" : "the path"} in GRAPH_CONNECTION_URL`,
-    settings: { GRAPH_CONNECTION_URL: url },
+    settings: { GRAPH_CONNECTION_URL: defaultConnectionUrlOf(url) },
     expected: {
       GRAPH_EXP_CONNECTION_URL: url,
       GRAPH_EXP_SERVICE_TYPE: "neptune-db",
@@ -312,7 +344,7 @@ const rowGroups: Record<string, Row[]> = {
         GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
       },
       expected: {
-        GRAPH_EXP_CONNECTION_URL: db,
+        GRAPH_EXP_CONNECTION_URL: dbUrl,
         GRAPH_EXP_SERVICE_TYPE: "neptune-db",
         GRAPH_EXP_IAM: false,
         GRAPH_EXP_AWS_REGION: "",
@@ -324,7 +356,7 @@ const rowGroups: Record<string, Row[]> = {
     {
       name: "carries both as numbers on a direct connection",
       settings: {
-        PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+        PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf("https://public:9250"),
         GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
         GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
       },
@@ -371,7 +403,7 @@ describe("renderDefaultConnection", () => {
         AWS_REGION: "us-east-1",
       }),
     ).toStrictEqual({
-      GRAPH_EXP_CONNECTION_URL: db,
+      GRAPH_EXP_CONNECTION_URL: dbUrl,
       GRAPH_EXP_GRAPH_TYPE: "gremlin",
       GRAPH_EXP_USING_PROXY_SERVER: false,
     });
@@ -380,7 +412,9 @@ describe("renderDefaultConnection", () => {
   it("renders valid JSON for a URL holding a quote and a backslash", () => {
     const url = 'https://db:8182/a"b\\c';
 
-    expect(renderParsed({ GRAPH_CONNECTION_URL: url })).toMatchObject({
+    expect(
+      renderParsed({ GRAPH_CONNECTION_URL: defaultConnectionUrlOf(url) }),
+    ).toMatchObject({
       GRAPH_EXP_CONNECTION_URL: url,
     });
   });
@@ -391,8 +425,8 @@ describe("renderDefaultConnection", () => {
     expect(
       renderParsed({
         USING_PROXY_SERVER: true,
-        GRAPH_CONNECTION_URL: "https://proxied:8182",
-        PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+        GRAPH_CONNECTION_URL: defaultConnectionUrlOf("https://proxied:8182"),
+        PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf("https://public:9250"),
       }),
     ).not.toHaveProperty("GRAPH_EXP_PUBLIC_OR_PROXY_ENDPOINT");
   });
@@ -400,7 +434,9 @@ describe("renderDefaultConnection", () => {
 
 /** The Default Connection the sources make together, parsed. */
 function loadParsed(given: Partial<StartupSources>): unknown {
-  const loaded = loadDefaultConnection(createStartupSources(given));
+  const loaded = loadDefaultConnection(
+    createStartupSources(given),
+  ).defaultConnection;
   if (loaded.kind !== "connection") {
     throw new Error(`Expected a connection, but got ${loaded.kind}`);
   }
@@ -419,7 +455,11 @@ describe("loadDefaultConnection", () => {
     expect(
       loadParsed({
         environment: { GRAPH_CONNECTION_URL: "https://from-environment:8182" },
-        configJson: { GRAPH_CONNECTION_URL: "https://from-config-json:8182" },
+        configJson: {
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://from-config-json:8182",
+          ),
+        },
       }),
     ).toStrictEqual({
       GRAPH_EXP_CONNECTION_URL: "https://from-environment:8182",
@@ -433,7 +473,7 @@ describe("loadDefaultConnection", () => {
         configJson: { GRAPH_CONNECTION_URL: db, USING_PROXY_SERVER: false },
       }),
     ).toStrictEqual({
-      GRAPH_EXP_CONNECTION_URL: db,
+      GRAPH_EXP_CONNECTION_URL: dbUrl,
       GRAPH_EXP_USING_PROXY_SERVER: false,
     });
   });
@@ -441,7 +481,11 @@ describe("loadDefaultConnection", () => {
   it("takes GRAPH_CONNECTION_URL from config.json over .env", () => {
     expect(
       loadParsed({
-        configJson: { GRAPH_CONNECTION_URL: "https://from-config-json:8182" },
+        configJson: {
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://from-config-json:8182",
+          ),
+        },
         dotEnv: { GRAPH_CONNECTION_URL: "https://from-env:8182" },
       }),
     ).toStrictEqual({
@@ -454,7 +498,11 @@ describe("loadDefaultConnection", () => {
     expect(
       loadParsed({
         dotEnvLocal: { GRAPH_CONNECTION_URL: "https://from-env-local:8182" },
-        configJson: { GRAPH_CONNECTION_URL: "https://from-config-json:8182" },
+        configJson: {
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://from-config-json:8182",
+          ),
+        },
       }),
     ).toStrictEqual({
       GRAPH_EXP_CONNECTION_URL: "https://from-env-local:8182",
@@ -462,11 +510,24 @@ describe("loadDefaultConnection", () => {
     });
   });
 
+  it.for(["http://localhost:8182", "https://10.0.0.5:8182"])(
+    "accepts the GRAPH_CONNECTION_URL %s",
+    url => {
+      expect(
+        loadParsed({ dotEnvLocal: { GRAPH_CONNECTION_URL: url } }),
+      ).toStrictEqual({ GRAPH_EXP_CONNECTION_URL: url, ...proxied });
+    },
+  );
+
   it("takes GRAPH_CONNECTION_URL from config.json when the environment's is empty", () => {
     expect(
       loadParsed({
         environment: { GRAPH_CONNECTION_URL: "" },
-        configJson: { GRAPH_CONNECTION_URL: "https://from-config-json:8182" },
+        configJson: {
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://from-config-json:8182",
+          ),
+        },
       }),
     ).toStrictEqual({
       GRAPH_EXP_CONNECTION_URL: "https://from-config-json:8182",
@@ -569,6 +630,236 @@ describe("loadDefaultConnection", () => {
     },
   );
 
+  describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
+    "a %s with a percent-encoded @",
+    key => {
+      it.for([
+        "https://db.example.com:8182/a%40b",
+        "https://db.example.com:8182?q=a%40b",
+      ])("connects to %j from .env.local unchanged", value => {
+        expect(loadParsed({ dotEnvLocal: { [key]: value } })).toMatchObject({
+          GRAPH_EXP_CONNECTION_URL: value,
+        });
+      });
+    },
+  );
+
+  describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
+    "a %s it can't use",
+    key => {
+      /** The message startup stops with for the setting holding an @, set in `place`. */
+      function urlRefusal(place: string) {
+        return `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40. It's set in ${place}.`;
+      }
+
+      function refusalOf(sources: Partial<StartupSources>) {
+        const error = catchError(() =>
+          loadDefaultConnection(createStartupSources(sources)),
+        );
+        expect(error).toBeInstanceOf(StartupError);
+        return error.message;
+      }
+
+      it.for([
+        "https://ops:4321@db.example.com:8182",
+        "https://ops@db.example.com:8182",
+        "https://ops:4321?x@db.example.com",
+        "https://ops/x@db.example.com",
+      ])(
+        "stops on %j in .env.local, naming the setting and its source",
+        value => {
+          expect(refusalOf({ dotEnvLocal: { [key]: value } })).toBe(
+            urlRefusal(".env.local"),
+          );
+        },
+      );
+
+      it.for([
+        "not a url",
+        "ops@db.example.com",
+        "localhost:8182",
+        "javascript:alert(1)",
+        "file:///etc/hosts",
+        "ftp://db.example.com",
+        "http:db.example.com",
+      ])(
+        "stops on %j in .env.local, saying it must be an HTTP or HTTPS URL",
+        value => {
+          expect(refusalOf({ dotEnvLocal: { [key]: value } })).toBe(
+            `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be an HTTP or HTTPS URL, such as https://example.com:8182. It's set in .env.local.`,
+          );
+        },
+      );
+
+      it("stops on a URL with user info in the environment, naming the environment", () => {
+        expect(
+          refusalOf({
+            environment: { [key]: "https://ops:4321@db.example.com:8182" },
+          }),
+        ).toBe(urlRefusal("the environment"));
+      });
+
+      it("stops on a URL with user info in .env, naming .env", () => {
+        expect(
+          refusalOf({
+            dotEnv: { [key]: "https://ops:4321@db.example.com:8182" },
+          }),
+        ).toBe(urlRefusal(".env"));
+      });
+    },
+  );
+
+  it.for<{
+    name: string;
+    settings: Record<string, string>;
+    ignored: string;
+    url: string;
+    problem: string;
+  }>([
+    {
+      name: "PUBLIC_OR_PROXY_ENDPOINT under a proxied connection",
+      settings: {
+        USING_PROXY_SERVER: "true",
+        GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+        PUBLIC_OR_PROXY_ENDPOINT: "https://ops:4321@public.example.com",
+      },
+      ignored: "PUBLIC_OR_PROXY_ENDPOINT",
+      url: "https://db.example.com:8182",
+      problem:
+        "PUBLIC_OR_PROXY_ENDPOINT must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.",
+    },
+    {
+      name: "GRAPH_CONNECTION_URL under a direct connection to PUBLIC_OR_PROXY_ENDPOINT",
+      settings: {
+        GRAPH_CONNECTION_URL: "localhost:8182",
+        PUBLIC_OR_PROXY_ENDPOINT: "https://public.example.com",
+      },
+      ignored: "GRAPH_CONNECTION_URL",
+      url: "https://public.example.com",
+      problem:
+        "GRAPH_CONNECTION_URL must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    },
+  ])(
+    "warns about and ignores an unusable $name, which the connection doesn't use",
+    ({ settings, ignored, url, problem }) => {
+      const loaded = loadDefaultConnection(
+        createStartupSources({ dotEnvLocal: settings }),
+      );
+
+      expect(loaded.warnings).toStrictEqual([
+        `Graph Explorer ignores ${ignored}, set in .env.local, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: ${problem}`,
+      ]);
+      expect(loaded.defaultConnection.kind).toBe("connection");
+      expect(loadParsed({ dotEnvLocal: settings })).toMatchObject({
+        GRAPH_EXP_CONNECTION_URL: url,
+      });
+    },
+  );
+
+  it("warns about an unusable config.json PUBLIC_OR_PROXY_ENDPOINT that a proxied connection doesn't use", () => {
+    const loaded = loadDefaultConnection(
+      createStartupSources({
+        environment: { USING_PROXY_SERVER: "true" },
+        configJson: parseConfigJson(
+          JSON.stringify({
+            GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+            PUBLIC_OR_PROXY_ENDPOINT: "javascript:alert(1)",
+          }),
+          "config.json",
+        ),
+      }),
+    );
+
+    expect(loaded.warnings).toStrictEqual([
+      "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in config.json, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    ]);
+    expect(loaded.defaultConnection.kind).toBe("connection");
+  });
+
+  it("ignores an unusable config.json GRAPH_CONNECTION_URL under an environment one, without a warning", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { GRAPH_CONNECTION_URL: "https://db.example.com:8182" },
+          configJson: parseConfigJson(
+            JSON.stringify({
+              GRAPH_CONNECTION_URL: "https://ops:4321@db.example.com",
+            }),
+            "config.json",
+          ),
+        }),
+      ),
+    ).toStrictEqual({
+      defaultConnection: {
+        kind: "connection",
+        json: JSON.stringify({
+          GRAPH_EXP_CONNECTION_URL: "https://db.example.com:8182",
+          GRAPH_EXP_SERVICE_TYPE: "neptune-db",
+          GRAPH_EXP_IAM: false,
+          GRAPH_EXP_AWS_REGION: "",
+          GRAPH_EXP_USING_PROXY_SERVER: true,
+        }),
+      },
+      warnings: [],
+    });
+  });
+
+  it("warns about a config.json PUBLIC_OR_PROXY_ENDPOINT that isn't text and that a proxied connection doesn't use", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: {
+            USING_PROXY_SERVER: "true",
+            GRAPH_CONNECTION_URL: "https://db.example.com:8182",
+          },
+          configJson: parseConfigJson(
+            JSON.stringify({ PUBLIC_OR_PROXY_ENDPOINT: 8182 }),
+            "config.json",
+          ),
+        }),
+      ).warnings,
+    ).toStrictEqual([
+      "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in config.json, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+    ]);
+  });
+
+  it("stops on an unusable config.json GRAPH_CONNECTION_URL that the connection uses, naming config.json", () => {
+    const error = catchError(() =>
+      loadDefaultConnection(
+        createStartupSources({
+          configJson: parseConfigJson(
+            JSON.stringify({ GRAPH_CONNECTION_URL: "localhost:8182" }),
+            "config.json",
+          ),
+        }),
+      ),
+    );
+
+    expect(error).toBeInstanceOf(StartupError);
+    expect(error.message).toBe(
+      "Graph Explorer can't start, because it can't use these settings:\n- GRAPH_CONNECTION_URL must be an HTTP or HTTPS URL, such as https://example.com:8182. It's set in config.json.",
+    );
+  });
+
+  it("warns about an unusable URL without a connection, and still says why there's none", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          dotEnvLocal: {
+            USING_PROXY_SERVER: "true",
+            PUBLIC_OR_PROXY_ENDPOINT: "localhost:8182",
+          },
+        }),
+      ),
+    ).toStrictEqual({
+      defaultConnection: { kind: "no-connection" },
+      warnings: [
+        "Graph Explorer ignores PUBLIC_OR_PROXY_ENDPOINT, set in .env.local, because the Default Connection doesn't use it. Fix or remove it, since it stops startup once it's used: PUBLIC_OR_PROXY_ENDPOINT must be an HTTP or HTTPS URL, such as https://example.com:8182.",
+        noConnectionWarning,
+      ],
+    });
+  });
+
   it("leaves the Default Connection to the configuration folder when no source names a URL", () => {
     expect(
       loadDefaultConnection(
@@ -576,7 +867,7 @@ describe("loadDefaultConnection", () => {
           environment: { AWS_REGION: "us-east-1" },
           configJson: { IAM: true },
         }),
-      ),
+      ).defaultConnection,
     ).toStrictEqual({ kind: "not-configured" });
   });
 
@@ -585,44 +876,44 @@ describe("loadDefaultConnection", () => {
       loadDefaultConnection(
         createStartupSources({
           environment: { USING_PROXY_SERVER: "true" },
-          configJson: { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
+          configJson: {
+            PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+              "https://public:9250",
+            ),
+          },
         }),
-      ),
+      ).defaultConnection,
     ).toStrictEqual({ kind: "no-connection" });
   });
 });
 
-describe("defaultConnectionWarnings", () => {
+describe("loadDefaultConnection warnings", () => {
   it("says why there's no Default Connection and how to make one", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(
-          createStartupSources({
-            environment: { USING_PROXY_SERVER: "true" },
-            configJson: { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
-          }),
-        ),
-      ),
-    ).toStrictEqual([
-      "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.",
-    ]);
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { USING_PROXY_SERVER: "true" },
+          configJson: {
+            PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(
+              "https://public:9250",
+            ),
+          },
+        }),
+      ).warnings,
+    ).toStrictEqual([noConnectionWarning]);
   });
 
   it("warns about nothing when the settings make a connection", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(
-          createStartupSources({ environment: { GRAPH_CONNECTION_URL: db } }),
-        ),
-      ),
+      loadDefaultConnection(
+        createStartupSources({ environment: { GRAPH_CONNECTION_URL: db } }),
+      ).warnings,
     ).toStrictEqual([]);
   });
 
   it("warns about nothing when no source names a URL", () => {
     expect(
-      defaultConnectionWarnings(
-        loadDefaultConnection(createStartupSources({})),
-      ),
+      loadDefaultConnection(createStartupSources({})).warnings,
     ).toStrictEqual([]);
   });
 });

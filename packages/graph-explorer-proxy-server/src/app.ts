@@ -15,6 +15,7 @@ import { pipeline } from "stream";
 import { z } from "zod";
 
 import type { DefaultConnection } from "./default-connection.ts";
+import type { Origin } from "./url-settings.ts";
 
 import {
   blockedResolutionError,
@@ -124,7 +125,7 @@ const ClientLogBodySchema = z.object({
  */
 function parseDbQueryHeaders(
   headers: IncomingHttpHeaders,
-  allowedDbOrigins: Set<string> | undefined,
+  allowedDbOrigins: ReadonlySet<Origin> | undefined,
 ) {
   const result = DbQueryHeadersSchema.safeParse(headers);
   if (!result.success) {
@@ -183,8 +184,8 @@ interface CreateAppOptions {
   staticFilesVirtualPath: string;
   staticFilesPath: string;
   version?: string;
-  corsOrigin?: string[];
-  allowedDbOrigins?: Set<string>;
+  corsOrigin?: Origin[];
+  allowedDbOrigins?: ReadonlySet<Origin>;
   /** When set, a request whose Host is not localhost, a .localhost name, an IP address, or its `allowedHost` gets a 403. */
   hostCheck?: HostCheck;
 }

@@ -13,6 +13,7 @@ import {
   unreadableFileMessage,
 } from "./paths.ts";
 import { StartupError } from "./startup-error.ts";
+import { defaultConnectionUrlJsonReading } from "./url-settings.ts";
 
 /** The `config.json` can't be read, which stops startup. The message names the file. */
 export class ConfigJsonError extends StartupError {
@@ -42,13 +43,6 @@ export function oneOf<const T extends readonly [string, ...string[]]>(
   });
 }
 
-function url(error: string) {
-  return z
-    .string({ error })
-    .min(1)
-    .refine(value => URL.canParse(value));
-}
-
 /**
  * Every setting `config.json` can hold, each with the one type it takes and
  * what to tell an operator whose value it can't take. A key that isn't one of
@@ -62,8 +56,8 @@ export const ConfigJsonSchema = z.strictObject({
     })
     .min(1)
     .optional(),
-  PUBLIC_OR_PROXY_ENDPOINT: url(
-    "PUBLIC_OR_PROXY_ENDPOINT must be a URL, such as https://example.com:8182.",
+  PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlJsonReading(
+    "PUBLIC_OR_PROXY_ENDPOINT",
   ).optional(),
   GRAPH_TYPE: oneOf("GRAPH_TYPE", queryEngineOptions).optional(),
   SERVICE_TYPE: oneOf("SERVICE_TYPE", neptuneServiceTypeOptions).optional(),
@@ -71,8 +65,8 @@ export const ConfigJsonSchema = z.strictObject({
     "USING_PROXY_SERVER must be true or false.",
   ).optional(),
   IAM: flag("IAM must be true or false.").optional(),
-  GRAPH_CONNECTION_URL: url(
-    "GRAPH_CONNECTION_URL must be a URL, such as https://example.com:8182.",
+  GRAPH_CONNECTION_URL: defaultConnectionUrlJsonReading(
+    "GRAPH_CONNECTION_URL",
   ).optional(),
   AWS_REGION: z
     .string({ error: "AWS_REGION must be text that isn't empty." })

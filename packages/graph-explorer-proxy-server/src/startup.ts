@@ -2,7 +2,6 @@ import dotenv from "dotenv";
 
 import {
   type DefaultConnection,
-  defaultConnectionWarnings,
   loadDefaultConnection,
 } from "./default-connection.ts";
 import { legacyLinesWarnings } from "./env-file.ts";
@@ -45,7 +44,8 @@ export function loadStartup({
     configPath,
     configJsonPath,
   });
-  const defaultConnection = loadDefaultConnection(sources);
+  const { defaultConnection, warnings: defaultConnectionWarnings } =
+    loadDefaultConnection(sources);
   const env = loadServerSettings(sources, { useImageDefaults });
   const serverConfig = resolveServerConfig(env);
   return {
@@ -57,7 +57,7 @@ export function loadStartup({
       ...legacyLinesWarnings(sources.ignoredDotEnvLines),
       ...ignoredNotebookWarnings(sources),
       ...serverConfig.startupWarnings,
-      ...defaultConnectionWarnings(defaultConnection),
+      ...defaultConnectionWarnings,
     ],
   };
 }

@@ -4,6 +4,13 @@ import type { EnvironmentValues } from "./env.ts";
 import type { StartupSources } from "./startup-settings.ts";
 
 import { createLogger } from "./logging.ts";
+import {
+  allowedDbOriginsSetting,
+  corsOriginSetting,
+  type DefaultConnectionUrl,
+  defaultConnectionUrlSetting,
+  type Origin,
+} from "./url-settings.ts";
 
 /**
  * Builds a complete {@link EnvironmentValues} for tests, so a new schema field
@@ -34,6 +41,29 @@ export function createStartupSources(
     ignoredDotEnvLines: [],
     ...overrides,
   };
+}
+
+/** The origins `PROXY_SERVER_CORS_ORIGIN=text` makes, for tests that need branded origins. */
+export function corsOriginsOf(text: string): Origin[] {
+  const origins = corsOriginSetting.parse(text);
+  if (origins === undefined) {
+    throw new Error("Expected at least one origin");
+  }
+  return origins;
+}
+
+/** The origins `PROXY_SERVER_ALLOWED_DB_ORIGINS=text` makes, for tests that need branded origins. */
+export function allowedDbOriginsOf(text: string): ReadonlySet<Origin> {
+  const origins = allowedDbOriginsSetting.parse(text);
+  if (origins === undefined) {
+    throw new Error("Expected at least one origin");
+  }
+  return origins;
+}
+
+/** The Default Connection URL `GRAPH_CONNECTION_URL=text` makes, for tests that need a branded URL. */
+export function defaultConnectionUrlOf(text: string): DefaultConnectionUrl {
+  return defaultConnectionUrlSetting("GRAPH_CONNECTION_URL").parse(text);
 }
 
 /** The error `run` throws. */

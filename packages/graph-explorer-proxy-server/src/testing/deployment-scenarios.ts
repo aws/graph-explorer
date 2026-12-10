@@ -17,10 +17,18 @@ export type LeftBehind = {
   certificatesGenerated: boolean;
 };
 
+type OriginKey = "PROXY_SERVER_CORS_ORIGIN" | "PROXY_SERVER_ALLOWED_DB_ORIGINS";
+
+/** {@link EnvironmentValues} with its origins as plain strings, so an expectation writes them as literals. */
+type ObservedEnvironment = Omit<Partial<EnvironmentValues>, OriginKey> & {
+  PROXY_SERVER_CORS_ORIGIN?: string[];
+  PROXY_SERVER_ALLOWED_DB_ORIGINS?: ReadonlySet<string>;
+};
+
 /** A server that started, with everything an operator can observe about it. */
 export type ServerStart = LeftBehind & {
   /** Every field of the server's settings that isn't undefined. */
-  environment: Partial<EnvironmentValues>;
+  environment: ObservedEnvironment;
   listener: { protocol: "http" | "https"; port: number };
   defaultConnection: DefaultConnectionResponse;
   /** Every warning the start logged, in order. */
@@ -157,8 +165,8 @@ const noConnectionWarning =
 
 /** `environment` without the fields whose value is undefined. */
 export function definedFields(
-  environment: Partial<EnvironmentValues>,
-): Partial<EnvironmentValues> {
+  environment: ObservedEnvironment,
+): ObservedEnvironment {
   return Object.fromEntries(
     Object.entries(environment).filter(([, value]) => value !== undefined),
   );
@@ -216,7 +224,7 @@ export function served(
     environment = {},
     ...changes
   }: Partial<Omit<ServerStart, "environment">> & {
-    environment?: Partial<EnvironmentValues>;
+    environment?: ObservedEnvironment;
   } = {},
 ): StartupOutcome {
   return {
@@ -1366,10 +1374,8 @@ export const deployments: Deployment[] = [
     name: "-e GRAPH_CONNECTION_URL with an empty config.json GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     configJson: { GRAPH_CONNECTION_URL: "" },
-    // The server reads config.json itself and refuses an empty URL.
-    expected: configJsonRefusal(
-      "GRAPH_CONNECTION_URL must be a URL, such as https://example.com:8182.",
-    ),
+    // The -e URL takes effect, so config.json's empty URL is never checked.
+    expected: servingConnection(proxiedConnection()),
   },
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION= with config.json HTTPS false",

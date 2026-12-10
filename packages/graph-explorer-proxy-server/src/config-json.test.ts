@@ -39,16 +39,26 @@ function rejected(...problems: string[]) {
 
 const flagMessage = (key: string) => `${key} must be true or false.`;
 const urlMessage = (key: string) =>
-  `${key} must be a URL, such as https://example.com:8182.`;
+  `${key} must be an HTTP or HTTPS URL, such as https://example.com:8182.`;
+const urlWithAtMessage = (key: string) =>
+  `${key} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.`;
 const timeoutMessage =
   "GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes.";
 const expansionLimitMessage =
   "GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0, without quotes.";
 
+type DefaultConnectionUrlKey =
+  | "GRAPH_CONNECTION_URL"
+  | "PUBLIC_OR_PROXY_ENDPOINT";
+
+/** {@link ConfigJsonSettings} with its Default Connection URLs as plain strings, so a fixture writes them as literals. */
+type ExpectedSettings = Omit<ConfigJsonSettings, DefaultConnectionUrlKey> &
+  Partial<Record<DefaultConnectionUrlKey, string>>;
+
 type Fixture = {
   name: string;
   text: string;
-  settings: ConfigJsonSettings;
+  settings: ExpectedSettings;
 };
 
 /** Texts of a config.json, with the settings the parser reads from them. */
@@ -129,7 +139,9 @@ const fixtures: Fixture[] = [
   {
     name: "a URL whose slashes look like a comment",
     text: '{"GRAPH_CONNECTION_URL": "https://db:8182//path"}',
-    settings: { GRAPH_CONNECTION_URL: "https://db:8182//path" },
+    settings: {
+      GRAPH_CONNECTION_URL: "https://db:8182//path",
+    },
   },
   {
     name: "an empty object",
@@ -300,20 +312,52 @@ describe("parseConfigJson", () => {
   describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
     "the URL %s",
     key => {
-      it("reads a URL", () => {
+      it.for([
+        "https://db.example.com:8182",
+        "https://db.example.com:8182/a%40b",
+        "https://db.example.com:8182?q=a%40b",
+      ])("reads the URL %j unchanged", value => {
         expect(
-          parseConfigJson(
-            JSON.stringify({ [key]: "https://db.example.com:8182" }),
-            filePath,
-          ),
-        ).toStrictEqual({ [key]: "https://db.example.com:8182" });
+          parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+        ).toStrictEqual({ [key]: value });
       });
 
-      it.for(["not a url", "", null, 8182, true])("refuses %j", value => {
-        expect(() =>
+      it.for([
+        "not a url",
+        "ops@db.example.com",
+        "localhost:8182",
+        "javascript:alert(1)",
+        "file:///etc/hosts",
+        "ftp://db.example.com",
+        "http:db.example.com",
+        "",
+      ])(
+        "reads %j as refused, saying it must be an HTTP or HTTPS URL",
+        value => {
+          expect(
+            parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+          ).toStrictEqual({ [key]: { refused: urlMessage(key) } });
+        },
+      );
+
+      it.for([
+        "https://ops:4321@db.example.com:8182",
+        "https://ops@db.example.com",
+        "https://ops:4321?x@db.example.com",
+      ])("reads %j as refused, saying it must not hold an @", value => {
+        expect(
           parseConfigJson(JSON.stringify({ [key]: value }), filePath),
-        ).toThrow(rejected(urlMessage(key)));
+        ).toStrictEqual({ [key]: { refused: urlWithAtMessage(key) } });
       });
+
+      it.for([null, 8182, true])(
+        "reads %j, which isn't text, as refused, saying it must be an HTTP or HTTPS URL",
+        value => {
+          expect(
+            parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+          ).toStrictEqual({ [key]: { refused: urlMessage(key) } });
+        },
+      );
     },
   );
 
