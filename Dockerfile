@@ -61,6 +61,8 @@ COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/cert-inf
 COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/src ./packages/graph-explorer-proxy-server/src
 COPY --from=build --chown=0:0 /app/packages/shared/package.json ./packages/shared/
 COPY --from=build --chown=0:0 /app/packages/shared/src ./packages/shared/src
+# Only for setups from 3.3 and earlier that override the entrypoint to it.
+COPY --from=build --chown=0:0 --chmod=0755 /app/docker-entrypoint.sh ./
 
 EXPOSE 443
 EXPOSE 80

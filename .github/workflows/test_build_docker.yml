@@ -31,6 +31,15 @@ jobs:
         run: |
           docker build -t test-image .
 
+      # docker-entrypoint.sh runs the same command but drops arguments, so the
+      # default must stay the direct command.
+      - name: Ensure the ENTRYPOINT runs the server directly
+        run: |
+          expected='["node","/graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts","--use-image-defaults"]'
+          actual=$(docker image inspect --format '{{json .Config.Entrypoint}}' test-image)
+          [ "$actual" = "$expected" ] || { echo "FAIL: image ENTRYPOINT is $actual, expected $expected"; exit 1; }
+          echo "✓ ENTRYPOINT $actual"
+
       - name: Scan Docker image for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -290,3 +299,37 @@ jobs:
           fi
           echo "✓ config.json in the configuration folder took effect"
           docker rm -f json-folder >/dev/null
+
+      # Through 3.3 the image started through docker-entrypoint.sh, and setups
+      # that override the entrypoint to it, by its relative or absolute path,
+      # still start with the image's defaults. The script ignores arguments,
+      # as the 3.3 one did, so one passed after the image doesn't stop startup.
+      - name: Verify an entrypoint override to docker-entrypoint.sh starts
+        run: |
+          . "$RUNNER_TEMP/wait-for-status.sh"
+          check_shim() {
+            name=$1 host_port=$2 entrypoint=$3
+            shift 3
+            docker run -d --name "$name" -p "127.0.0.1:$host_port:80" --entrypoint "$entrypoint" -e PROXY_SERVER_HTTPS_CONNECTION=false test-image "$@"
+            wait_for_status "$name" "http://127.0.0.1:$host_port" || return 1
+            if ! docker logs "$name" 2>&1 | grep -Eq "Proxy server listening on (\[::\]|0\.0\.0\.0):80([^0-9]|$)"; then
+              echo "FAIL: $name did not log listening on every interface on port 80"
+              docker logs "$name"
+              docker rm -f "$name" >/dev/null
+              return 1
+            fi
+            # The shim must exec node, so node is PID 1 and gets docker stop's
+            # SIGTERM, and must drop the arguments passed to it.
+            pid1=$(docker exec "$name" cat /proc/1/cmdline | tr '\0' ' ')
+            expected="$(docker image inspect --format '{{join .Config.Entrypoint " "}}' test-image) "
+            if [ "$pid1" != "$expected" ]; then
+              echo "FAIL: $name runs PID 1 as: $pid1, expected the ENTRYPOINT: $expected"
+              docker logs "$name"
+              docker rm -f "$name" >/dev/null
+              return 1
+            fi
+            echo "✓ $name started through $entrypoint with the image's defaults"
+            docker rm -f "$name" >/dev/null
+          }
+          check_shim shim-relative 8087 ./docker-entrypoint.sh --example-argument || exit 1
+          check_shim shim-absolute 8088 /graph-explorer/docker-entrypoint.sh || exit 1

@@ -36,6 +36,6 @@ The proxy server listened on every network interface wherever it ran. In a conta
 - `pnpm start` listens on `127.0.0.1` and `pnpm dev`'s Vite dev server on `localhost`, so both accept connections from the local machine only. A contributor who opens `pnpm dev` from another device runs `pnpm dev --host`.
 - Vite listens on the first address `localhost` resolves to, which can be `::1` alone, so a client that dials `127.0.0.1:<port>` for the dev server can't connect. Use `http://localhost:<port>`.
 - On macOS, running from source needs a port of 1024 or higher, because only root can listen below that on `127.0.0.1`.
-- A start that skips `--use-image-defaults`, such as an `--entrypoint` override or an image built without our `Dockerfile`, needs `PROXY_SERVER_LISTEN_ADDRESS=::`, or its published port stops answering.
+- A start that skips `--use-image-defaults`, such as an `--entrypoint` override other than `docker-entrypoint.sh` or an image built without our `Dockerfile`, needs `PROXY_SERVER_LISTEN_ADDRESS=::`, or its published port stops answering.
 - An empty `-e PROXY_SERVER_LISTEN_ADDRESS=` fails at startup instead of silently listening on loopback.
 - CI checks the image listens on every interface, and that a start bypassing the entrypoint listens on `127.0.0.1`.
