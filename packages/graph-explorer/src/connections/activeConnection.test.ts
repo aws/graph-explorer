@@ -7,6 +7,7 @@ import { describe, expect, test } from "vite-plus/test";
 
 import type { SavedConnection } from "@/connections";
 
+import { displayVertexTypeConfigsSelector } from "@/core/StateProvider/displayTypeConfigs";
 import {
   activeConnectionIdAtom,
   savedConnectionsAtom,
@@ -111,6 +112,29 @@ describe("queryEngineSelector", () => {
       expect(store.get(queryEngineSelector)).toBe(queryEngine);
     },
   );
+
+  test("follows connection switches when a reader starts reading it mid-switch", () => {
+    const gremlin = connectionWithEngine("gremlin");
+    const openCypher = connectionWithEngine("openCypher");
+    const sparql = connectionWithEngine("sparql");
+    const dbState = new DbState()
+      .addInactiveConnection(openCypher)
+      .addInactiveConnection(sparql);
+    dbState.activeConnection = gremlin;
+    const store = createStore();
+    dbState.applyTo(store);
+    store.set(activeConnectionIdAtom, sparql.id);
+    // Like the Connections page's node type list, this reads the engine only
+    // while the active schema has node types.
+    store.sub(displayVertexTypeConfigsSelector, () => {});
+    store.sub(queryEngineSelector, () => {});
+
+    store.set(activeConnectionIdAtom, gremlin.id);
+    store.set(activeConnectionIdAtom, openCypher.id);
+
+    expect(store.get(queryEngineSelector)).toBe("openCypher");
+    expect(store.get(activeConnectionAtom)?.queryEngine).toBe("openCypher");
+  });
 });
 
 describe("useActiveSavedConnection", () => {

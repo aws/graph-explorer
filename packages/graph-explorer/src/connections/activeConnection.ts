@@ -23,22 +23,25 @@ export function useActiveSavedConnection() {
   return useAtomValue(activeSavedConnectionSelector);
 }
 
+// Built once: a selectAtom made inside a getter is a new dependency on every
+// read, and some Jotai versions leave it unmounted.
+const activeConnectionConfigSelector = selectAtom(
+  activeSavedConnectionSelector,
+  c => c?.connection,
+  isEqual,
+);
+
 export const activeConnectionAtom = atom(get => {
-  const connection = get(
-    selectAtom(activeSavedConnectionSelector, c => c?.connection, isEqual),
-  );
+  const connection = get(activeConnectionConfigSelector);
   if (!connection) {
     return null;
   }
   return normalizeConnection(connection);
 });
 
-export const queryEngineSelector = atom(get =>
-  get(
-    selectAtom(activeConnectionAtom, c =>
-      c && c.queryEngine ? c.queryEngine : "gremlin",
-    ),
-  ),
+export const queryEngineSelector = selectAtom(
+  activeConnectionAtom,
+  c => c?.queryEngine ?? "gremlin",
 );
 
 export function useQueryEngine() {
