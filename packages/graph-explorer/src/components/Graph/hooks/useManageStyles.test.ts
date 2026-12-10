@@ -129,6 +129,20 @@ describe("useManageStyles", () => {
     expect(restyled.toSorted()).toStrictEqual(["e", "v", "w"]);
   });
 
+  it("draws Subway edges as taxi edges that pick their own axis", () => {
+    const cy = createTypedGraph();
+    renderHook(() => useManageStyles({ cy, styles: {}, layout: "SUBWAY_TB" }));
+    const edge = cy.getElementById("e");
+
+    expect(edge.style("curve-style")).toBe("taxi");
+    expect(edge.style("taxi-direction")).toBe("auto");
+
+    edge.select();
+
+    expect(edge.style("curve-style")).toBe("taxi");
+    expect(edge.style("taxi-direction")).toBe("auto");
+  });
+
   it("unsubscribes when unmounted", () => {
     const cy = createGraph();
     const unsubscribe = vi.fn();
