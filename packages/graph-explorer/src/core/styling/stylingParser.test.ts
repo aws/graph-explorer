@@ -72,15 +72,26 @@ describe("style enum validation", () => {
     expect(result.vertexStyles.get(createVertexType("A"))!.shape).toBe(shape);
   });
 
-  test("rejects an unknown shape, listing the valid options", () => {
-    const issues = parseExpectingIssues({
-      vertices: { A: { shape: "blob" } },
+  test("drops an unknown shape, listing the valid options", () => {
+    const result = parseStylingPayload({
+      vertices: { A: { shape: "blob", color: "#000" } },
       edges: {},
     });
-    expect(issues[0]).toMatchObject({ scope: "entry", field: "shape" });
-    // Zod's default enum message enumerates the accepted values, which is more
-    // useful to the user than a generic "not a valid option".
-    expect(issues[0].message).toContain("ellipse");
+    expect(result.droppedFields).toStrictEqual([
+      {
+        entityType: "vertex",
+        typeName: "A",
+        field: "shape",
+        value: "blob",
+        // Zod's default enum message enumerates the accepted values, which is
+        // more useful to the user than a generic "not a valid option".
+        message: expect.stringContaining("ellipse"),
+      },
+    ]);
+    expect(result.vertexStyles.get(createVertexType("A"))).toStrictEqual({
+      type: createVertexType("A"),
+      color: "#000",
+    });
   });
 
   test.each(LINE_STYLES)("accepts border line style %s", borderStyle => {
@@ -103,15 +114,21 @@ describe("style enum validation", () => {
     );
   });
 
-  test("rejects an unknown arrow style", () => {
-    const issues = parseExpectingIssues({
+  test("drops an unknown arrow style", () => {
+    const result = parseStylingPayload({
       vertices: {},
       edges: { A: { sourceArrowStyle: "swoosh" } },
     });
-    expect(issues[0]).toMatchObject({
-      scope: "entry",
-      field: "sourceArrowStyle",
-    });
+    expect(result.droppedFields).toStrictEqual([
+      {
+        entityType: "edge",
+        typeName: "A",
+        field: "sourceArrowStyle",
+        value: "swoosh",
+        message: expect.any(String),
+      },
+    ]);
+    expect(result.edgeStyles.has(createEdgeType("A"))).toBe(false);
   });
 });
 
@@ -119,40 +136,42 @@ describe("parseStylingPayload", () => {
   test("throws a general issue for non-object input", () => {
     for (const input of [null, "string", 42, undefined]) {
       const issues = parseExpectingIssues(input);
-      expect(issues[0].scope).toBe("general");
+      expect(issues[0].location).toBe("(file)");
     }
   });
 
   test("throws when vertices/edges keys are missing", () => {
-    expect(parseExpectingIssues({})[0].scope).toBe("general");
-    expect(parseExpectingIssues({ vertices: {} })[0].scope).toBe("general");
-    expect(parseExpectingIssues({ edges: {} })[0].scope).toBe("general");
+    expect(parseExpectingIssues({})[0].location).toBe("vertices");
+    expect(parseExpectingIssues({ vertices: {} })[0].location).toBe("edges");
+    expect(parseExpectingIssues({ edges: {} })[0].location).toBe("vertices");
   });
 
   test("throws a general issue when vertices is not an object", () => {
     const issues = parseExpectingIssues({ vertices: [], edges: {} });
-    expect(issues[0]).toMatchObject({ scope: "general", location: "vertices" });
+    expect(issues[0]).toMatchObject({ location: "vertices" });
   });
 
   test("throws a general issue when edges is not an object", () => {
     const issues = parseExpectingIssues({ vertices: {}, edges: [] });
-    expect(issues[0]).toMatchObject({ scope: "general", location: "edges" });
+    expect(issues[0]).toMatchObject({ location: "edges" });
   });
 
-  test("treats a non-object entry as a malformed entry issue", () => {
-    const issues = parseExpectingIssues({
+  test("drops a non-object entry and reports it", () => {
+    const result = parseStylingPayload({
       vertices: { A: 42 },
       edges: {},
     });
-    expect(issues[0]).toStrictEqual({
-      scope: "entry",
-      entityType: "vertex",
-      typeName: "A",
-      field: "(entry)",
-      value: 42,
-      // Zod's default type message names both the expected and received types.
-      message: expect.stringContaining("received number"),
-    });
+    expect(result.droppedFields).toStrictEqual([
+      {
+        entityType: "vertex",
+        typeName: "A",
+        field: "(entry)",
+        value: 42,
+        // Zod's default type message names both the expected and received types.
+        message: expect.stringContaining("received number"),
+      },
+    ]);
+    expect(result.vertexStyles.size).toBe(0);
   });
 
   test("parses empty vertices and edges", () => {
@@ -160,6 +179,7 @@ describe("parseStylingPayload", () => {
     expect(result).toStrictEqual({
       vertexStyles: new Map(),
       edgeStyles: new Map(),
+      droppedFields: [],
     });
   });
 
@@ -264,10 +284,8 @@ describe("parseStylingPayload", () => {
     });
   });
 
-  test("rejects the whole file when any known field is invalid", () => {
-    // Atomic validation: one bad field rejects the entire import, reported as
-    // an entry issue. Nothing is persisted.
-    const issues = parseExpectingIssues({
+  test("drops each invalid field and keeps the rest of the entry", () => {
+    const result = parseStylingPayload({
       vertices: {
         Airport: {
           color: "#ff0000",
@@ -278,14 +296,26 @@ describe("parseStylingPayload", () => {
       edges: {},
     });
 
-    expect(issues).toContainEqual({
-      scope: "entry",
-      entityType: "vertex",
-      typeName: "Airport",
-      field: expect.any(String),
-      value: expect.anything(),
-      message: expect.any(String),
+    expect(result.vertexStyles.get(createVertexType("Airport"))).toStrictEqual({
+      type: createVertexType("Airport"),
+      color: "#ff0000",
     });
+    expect(result.droppedFields).toStrictEqual([
+      {
+        entityType: "vertex",
+        typeName: "Airport",
+        field: "shape",
+        value: "invalid-shape",
+        message: expect.any(String),
+      },
+      {
+        entityType: "vertex",
+        typeName: "Airport",
+        field: "backgroundOpacity",
+        value: "not-a-number",
+        message: expect.any(String),
+      },
+    ]);
   });
 
   test("ignores unknown fields without reporting them", () => {
@@ -301,6 +331,7 @@ describe("parseStylingPayload", () => {
       type: createVertexType("Person"),
       color: "#00ff00",
     });
+    expect(result.droppedFields).toStrictEqual([]);
   });
 
   test("imports a same-version file from a newer build, ignoring its new fields", () => {
@@ -318,6 +349,7 @@ describe("parseStylingPayload", () => {
       type: createVertexType("Person"),
       color: "#abc",
     });
+    expect(result.droppedFields).toStrictEqual([]);
   });
 
   test("drops entries with no recognized fields", () => {
@@ -364,37 +396,64 @@ describe("parseStylingPayload", () => {
     test.each([
       "data:text/html;base64,PHNjcmlwdD4=",
       "data:application/json;base64,e30=",
-    ])("rejects non-image data URIs like %s", icon => {
-      const issues = parseExpectingIssues({
+    ])("drops non-image data URIs like %s", icon => {
+      const result = parseStylingPayload({
         vertices: { A: { icon } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: icon,
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
-    test("rejects http:// URLs (no outbound requests from imports)", () => {
-      const issues = parseExpectingIssues({
+    test("drops http:// URLs (no outbound requests from imports)", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: "http://example.com/icon.png" } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "http://example.com/icon.png",
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
-    test("rejects https:// URLs (no outbound requests from imports)", () => {
-      const issues = parseExpectingIssues({
+    test("drops https:// URLs (no outbound requests from imports)", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: "https://cdn.example.com/icon.svg" } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "https://cdn.example.com/icon.svg",
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
-    test("rejects bare icon names", () => {
-      const issues = parseExpectingIssues({
+    test("drops bare icon names", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: "user" } },
         edges: {},
       });
-      expect(issues[0]).toStrictEqual({
-        scope: "entry",
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
+      expect(result.droppedFields[0]).toStrictEqual({
         entityType: "vertex",
         typeName: "A",
         field: "icon",
@@ -404,39 +463,184 @@ describe("parseStylingPayload", () => {
     });
 
     test("reports the rejected value", () => {
-      const issues = parseExpectingIssues({
+      const result = parseStylingPayload({
         vertices: { A: { icon: "https://evil.example/x.svg" } },
         edges: {},
       });
-      expect(issues[0].value).toBe("https://evil.example/x.svg");
+      expect(result.droppedFields[0].value).toBe("https://evil.example/x.svg");
     });
 
-    test("rejects javascript: protocol", () => {
-      const issues = parseExpectingIssues({
+    test("drops iconImageType along with an invalid icon", () => {
+      const result = parseStylingPayload({
+        vertices: {
+          A: {
+            icon: "https://x.example/i.png",
+            iconImageType: "image/png",
+            color: "#000",
+          },
+        },
+        edges: {},
+      });
+      expect(result.vertexStyles.get(createVertexType("A"))).toStrictEqual({
+        type: createVertexType("A"),
+        color: "#000",
+      });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "https://x.example/i.png",
+          message: expect.stringContaining("allowlist"),
+        },
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "iconImageType",
+          value: "image/png",
+          message: "left out with the icon, which isn't valid",
+        },
+      ]);
+    });
+
+    test("reports both an invalid icon and an invalid iconImageType with their own messages", () => {
+      const result = parseStylingPayload({
+        vertices: {
+          A: {
+            icon: "https://x.example/i.png",
+            iconImageType: 5,
+            color: "#000",
+          },
+        },
+        edges: {},
+      });
+      expect(result.vertexStyles.get(createVertexType("A"))).toStrictEqual({
+        type: createVertexType("A"),
+        color: "#000",
+      });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "https://x.example/i.png",
+          message: expect.stringContaining("allowlist"),
+        },
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "iconImageType",
+          value: 5,
+          message: "Invalid input: expected string, received number",
+        },
+      ]);
+    });
+
+    test("reports no iconImageType when the file supplied none with an invalid icon", () => {
+      const result = parseStylingPayload({
+        vertices: { A: { icon: "https://x.example/i.png", color: "#000" } },
+        edges: {},
+      });
+      expect(result.droppedFields.map(dropped => dropped.field)).toStrictEqual([
+        "icon",
+      ]);
+    });
+
+    test("keeps a valid icon when only iconImageType is invalid", () => {
+      const result = parseStylingPayload({
+        vertices: { A: { icon: "lucide:user", iconImageType: 5 } },
+        edges: {},
+      });
+      expect(result.vertexStyles.get(createVertexType("A"))).toStrictEqual({
+        type: createVertexType("A"),
+        iconUrl: "lucide:user",
+      });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "iconImageType",
+          value: 5,
+          message: expect.any(String),
+        },
+      ]);
+    });
+
+    test("takes iconImageType from a data URI icon when the file's value is invalid", () => {
+      const icon = "data:image/png;base64,iVBORw0KGgo=";
+      const result = parseStylingPayload({
+        vertices: { A: { icon, iconImageType: 5 } },
+        edges: {},
+      });
+      expect(result.vertexStyles.get(createVertexType("A"))).toStrictEqual({
+        type: createVertexType("A"),
+        iconUrl: icon,
+        iconImageType: "image/png",
+      });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "iconImageType",
+          value: 5,
+          message: "isn't valid, so it's taken from the icon instead",
+        },
+      ]);
+    });
+
+    test("drops javascript: protocol", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: "javascript:alert(1)" } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "javascript:alert(1)",
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
-    test("rejects lucide: with invalid characters", () => {
-      const issues = parseExpectingIssues({
+    test("drops lucide: with invalid characters", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: "lucide:<script>" } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: "lucide:<script>",
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
-    test("rejects trailing junk after an otherwise-valid lucide name", () => {
-      const issues = parseExpectingIssues({
+    test("drops trailing junk after an otherwise-valid lucide name", () => {
+      const result = parseStylingPayload({
         vertices: { A: { icon: 'lucide:arrow-right"><script>' } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "icon" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "icon",
+          value: 'lucide:arrow-right"><script>',
+          message: expect.stringContaining("allowlist"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
   });
 
-  // A color is a value, never a reference: non-color values are rejected (see
+  // A color is a value, never a reference: non-color values are dropped (see
   // the icon allowlist above).
   describe("color validation", () => {
     test.each([
@@ -445,14 +649,14 @@ describe("parseStylingPayload", () => {
       ["edges", "knows", "labelColor"],
       ["edges", "knows", "labelBorderColor"],
       ["edges", "knows", "lineColor"],
-    ] as const)("rejects a url reference in %s %s %s", (kind, name, field) => {
+    ] as const)("drops a url reference in %s %s %s", (kind, name, field) => {
       const value = "url(http://other.example/x.svg#p)";
-      const issues = parseExpectingIssues({
+      const result = parseStylingPayload({
         vertices: kind === "vertices" ? { [name]: { [field]: value } } : {},
         edges: kind === "edges" ? { [name]: { [field]: value } } : {},
       });
-      expect(issues[0]).toStrictEqual({
-        scope: "entry",
+      expect(result.vertexStyles.size + result.edgeStyles.size).toBe(0);
+      expect(result.droppedFields[0]).toStrictEqual({
         entityType: kind === "vertices" ? "vertex" : "edge",
         typeName: name,
         field,
@@ -461,12 +665,21 @@ describe("parseStylingPayload", () => {
       });
     });
 
-    test("rejects a lone surrogate", () => {
-      const issues = parseExpectingIssues({
+    test("drops a lone surrogate", () => {
+      const result = parseStylingPayload({
         vertices: { A: { color: "\uD800" } },
         edges: {},
       });
-      expect(issues[0]).toMatchObject({ scope: "entry", field: "color" });
+      expect(result.droppedFields).toStrictEqual([
+        {
+          entityType: "vertex",
+          typeName: "A",
+          field: "color",
+          value: "\uD800",
+          message: expect.stringContaining("color"),
+        },
+      ]);
+      expect(result.vertexStyles.has(createVertexType("A"))).toBe(false);
     });
 
     test.each(["#128EE5", "rgb(1, 2, 3)", "hsl(10, 20%, 30%)", "red"])(
@@ -486,11 +699,11 @@ describe("parseStylingPayload", () => {
     );
 
     test("names every accepted form in the rejection message", () => {
-      const issues = parseExpectingIssues({
+      const result = parseStylingPayload({
         vertices: { A: { color: "nope" } },
         edges: {},
       });
-      expect(issues[0].message).toBe(
+      expect(result.droppedFields[0].message).toBe(
         "value is not a color (hex, rgb(), hsl(), hwb(), or a color name)",
       );
     });
@@ -539,8 +752,8 @@ describe("parseStylingPayload", () => {
     });
   });
 
-  test("reports every invalid entry across types in one rejection", () => {
-    const issues = parseExpectingIssues({
+  test("reports every dropped field across types and keeps the valid ones", () => {
+    const result = parseStylingPayload({
       vertices: {
         Person: { color: "#aaa", shape: "star" },
         Airport: { color: 123, shape: "ellipse" },
@@ -550,9 +763,21 @@ describe("parseStylingPayload", () => {
       },
     });
 
-    expect(issues).toStrictEqual([
+    expect(result.vertexStyles.get(createVertexType("Person"))).toStrictEqual({
+      type: createVertexType("Person"),
+      color: "#aaa",
+      shape: "star",
+    });
+    expect(result.vertexStyles.get(createVertexType("Airport"))).toStrictEqual({
+      type: createVertexType("Airport"),
+      shape: "ellipse",
+    });
+    expect(result.edgeStyles.get(createEdgeType("route"))).toStrictEqual({
+      type: createEdgeType("route"),
+      lineColor: "#bbb",
+    });
+    expect(result.droppedFields).toStrictEqual([
       {
-        scope: "entry",
         entityType: "vertex",
         typeName: "Airport",
         field: "color",
@@ -560,7 +785,6 @@ describe("parseStylingPayload", () => {
         message: expect.any(String),
       },
       {
-        scope: "entry",
         entityType: "edge",
         typeName: "route",
         field: "lineStyle",

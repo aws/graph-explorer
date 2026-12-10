@@ -7,6 +7,7 @@ import { parseExportedGraph } from "@/modules/GraphViewer/exportedGraph";
 
 import graphExportDecimalString from "./__fixtures__/graph-export-v1-decimal-string.json?raw";
 import graphExportWithLayout from "./__fixtures__/graph-export-v1-with-layout.json?raw";
+import stylingExport33InvalidColor from "./__fixtures__/styling-export-v1-3.3-invalid-color.json?raw";
 import stylingExportInteger from "./__fixtures__/styling-export-v1-integer.json?raw";
 
 /**
@@ -53,6 +54,54 @@ describe("golden styling-export files import on the current build", () => {
       labelBackgroundOpacity: 1,
       lineColor: "#0c4a6e",
     });
+    expect(parsed.droppedFields).toStrictEqual([]);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — 3.3 STYLING FILES WITH AN INVALID VALUE
+ *
+ * A 3.3 styling file can carry a color value this build doesn't accept. The
+ * parser used to reject such a file whole; it now leaves out only the invalid
+ * field and loads every other style.
+ *
+ * DO NOT delete this test without confirming no styling file in use can carry a
+ * value the parser rejects.
+ */
+describe("backward compatibility: 3.3 styling files with an invalid value", () => {
+  test("styling-export-v1-3.3-invalid-color.json loads every other style", async () => {
+    const parsed = await parseStylingFile(
+      asFile(
+        stylingExport33InvalidColor,
+        "styling-export-v1-3.3-invalid-color.json",
+      ),
+    );
+
+    expect(parsed.vertexStyles.get(createVertexType("airport"))).toStrictEqual({
+      type: createVertexType("airport"),
+      displayNameAttribute: "code",
+      iconUrl: "lucide:anchor",
+      iconImageType: "image/svg+xml",
+    });
+    expect(parsed.vertexStyles.get(createVertexType("country"))).toStrictEqual({
+      type: createVertexType("country"),
+      color: "#e612b8",
+    });
+    expect(parsed.edgeStyles.get(createEdgeType("route"))).toStrictEqual({
+      type: createEdgeType("route"),
+      lineThickness: 1,
+      lineColor: "#0c4a6e",
+    });
+    expect(parsed.droppedFields).toStrictEqual([
+      {
+        entityType: "vertex",
+        typeName: "airport",
+        field: "color",
+        value: "orangeish",
+        message:
+          "value is not a color (hex, rgb(), hsl(), hwb(), or a color name)",
+      },
+    ]);
   });
 });
 

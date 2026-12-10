@@ -338,7 +338,7 @@ describe("round-trip: export then import", () => {
     });
   });
 
-  test("HTTP/HTTPS URL icons reject the whole import (no outbound requests)", async () => {
+  test("HTTP/HTTPS URL icons are dropped on import (no outbound requests)", async () => {
     const httpsUrl = "https://cdn.example.com/icons/airport.png";
     const httpUrl = "http://internal.corp/icon.svg";
 
@@ -371,15 +371,17 @@ describe("round-trip: export then import", () => {
     const payload = exportResult.current.getExportPayload();
     const file = envelopeToFile(payload);
 
-    // Both icons fail the allowlist. Import is atomic, so the whole file is
-    // rejected and both icon issues are reported; parsing never yields a value
-    // to persist, so no outbound request can be triggered.
-    await expect(parseStylingFile(file)).rejects.toMatchObject({
-      issues: expect.arrayContaining([
+    // Both icons fail the allowlist, so each is left out with its image type
+    // and reported. Neither reaches storage, so no outbound request can be
+    // triggered.
+    const parseOut = await parseStylingFile(file);
+    expect(parseOut.droppedFields).toEqual(
+      expect.arrayContaining([
         expect.objectContaining({ field: "icon", typeName: "HttpsNode" }),
         expect.objectContaining({ field: "icon", typeName: "HttpNode" }),
       ]),
-    });
+    );
+    expect(parseOut.vertexStyles.size).toBe(0);
   });
 
   test("mixed icon types in a single export all survive round-trip", async () => {

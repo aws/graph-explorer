@@ -24,9 +24,9 @@ import {
 /**
  * Parses a styling export file. Throws {@link FileEnvelopeError} if the file is
  * not valid JSON, lacks the envelope structure, is the wrong kind, or was
- * created by a newer version; and {@link StylingParseError} (carrying the
- * offending locations) if any payload value is invalid. Import is atomic — a
- * successful parse means the whole file is valid.
+ * created by a newer version; and {@link StylingParseError} if the payload
+ * lacks object `vertices` and `edges`. An invalid value inside an entry is left
+ * out and reported in `droppedFields`.
  */
 export async function parseStylingFile(
   file: File,

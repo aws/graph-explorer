@@ -21,7 +21,7 @@ function parseResult(
   vertexStyles: Map<VertexType, VertexStyleStorage> = new Map(),
   edgeStyles: Map<EdgeType, EdgeStyleStorage> = new Map(),
 ): StylingParseResult {
-  return { vertexStyles, edgeStyles };
+  return { vertexStyles, edgeStyles, droppedFields: [] };
 }
 
 describe("buildStyleImportPlan", () => {
