@@ -55,12 +55,12 @@ jobs:
       - name: Verify build tooling is absent
         run: |
           docker run --rm --entrypoint="" test-image sh -c '
-            (command -v npm && echo "FAIL: npm found" && exit 1) || echo "✓ npm absent"
-            (command -v pnpm && echo "FAIL: pnpm found" && exit 1) || echo "✓ pnpm absent"
-            (command -v corepack && echo "FAIL: corepack found" && exit 1) || echo "✓ corepack absent"
-            (command -v python3 && echo "FAIL: python3 found" && exit 1) || echo "✓ python3 absent"
-            (command -v yum && echo "FAIL: yum found" && exit 1) || echo "✓ yum absent"
-            (command -v dnf && echo "FAIL: dnf found" && exit 1) || echo "✓ dnf absent"
+            if command -v npm >/dev/null; then echo "FAIL: npm found"; exit 1; fi; echo "✓ npm absent"
+            if command -v pnpm >/dev/null; then echo "FAIL: pnpm found"; exit 1; fi; echo "✓ pnpm absent"
+            if command -v corepack >/dev/null; then echo "FAIL: corepack found"; exit 1; fi; echo "✓ corepack absent"
+            if command -v python3 >/dev/null; then echo "FAIL: python3 found"; exit 1; fi; echo "✓ python3 absent"
+            if command -v yum >/dev/null; then echo "FAIL: yum found"; exit 1; fi; echo "✓ yum absent"
+            if command -v dnf >/dev/null; then echo "FAIL: dnf found"; exit 1; fi; echo "✓ dnf absent"
           '
 
       - name: Verify the image ships no .env
