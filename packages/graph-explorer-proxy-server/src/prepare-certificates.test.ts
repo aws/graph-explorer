@@ -23,85 +23,20 @@ import {
   certConfWithoutHostLine,
   certificateFiles,
   DAY_MS,
+  ownCertificateWarning,
   readCertificate,
   removeHostLine,
   seedTemplates,
   snapshotFolder,
+  unreadableFiles,
+  writeOwnCertificates,
+  writeOwnServerFiles,
 } from "./testing/certificate-files.ts";
 
 function seedCertificateFiles(certDir: string, files = certificateFiles) {
   for (const file of files) {
     fs.writeFileSync(path.join(certDir, file), "placeholder");
   }
-}
-
-/**
- * Writes the five certificate files from a root CA that isn't Graph
- * Explorer's. Its EC keys generate far faster than RSA ones.
- */
-function writeOwnCertificates(certDir: string) {
-  const inCertDir = (name: string) => path.join(certDir, name);
-  for (const args of [
-    [
-      "req",
-      "-x509",
-      "-sha256",
-      "-days",
-      "30",
-      "-nodes",
-      "-newkey",
-      "ec",
-      "-pkeyopt",
-      "ec_paramgen_curve:P-256",
-      "-subj",
-      "/CN=Example Corp Root CA",
-      "-keyout",
-      inCertDir("rootCA.key"),
-      "-out",
-      inCertDir("rootCA.crt"),
-    ],
-    [
-      "genpkey",
-      "-algorithm",
-      "EC",
-      "-pkeyopt",
-      "ec_paramgen_curve:P-256",
-      "-out",
-      inCertDir("server.key"),
-    ],
-    [
-      "req",
-      "-new",
-      "-key",
-      inCertDir("server.key"),
-      "-subj",
-      "/CN=graph.example.com",
-      "-out",
-      inCertDir("server.csr"),
-    ],
-    [
-      "x509",
-      "-req",
-      "-in",
-      inCertDir("server.csr"),
-      "-CA",
-      inCertDir("rootCA.crt"),
-      "-CAkey",
-      inCertDir("rootCA.key"),
-      "-set_serial",
-      "01",
-      "-out",
-      inCertDir("server.crt"),
-      "-days",
-      "30",
-    ],
-  ]) {
-    execFileSync("openssl", args, { stdio: "ignore" });
-  }
-}
-
-function ownCertificateWarning(certDir: string, host: string) {
-  return `HOST ${host} is set, but ${certDir} holds your own certificate, so it is served as it is and HOST isn't used for it.`;
 }
 
 function ownCertificateMissingFiles(
@@ -117,12 +52,6 @@ function ownCertificateMissingFiles(
 function unclearProvenance(certDir: string, host: string) {
   return new CertificateError(
     `${path.join(certDir, "rootCA.crt")} and ${path.join(certDir, "server.crt")} both name Graph Explorer's root CA, but the root CA in rootCA.crt didn't sign server.crt, so startup can't tell whether Graph Explorer generated them. Remove rootCA.key rootCA.crt server.key server.csr server.crt from ${certDir} so a new self-signed certificate is generated for HOST ${host}.`,
-  );
-}
-
-function unreadableFiles(paths: string[]) {
-  return new CertificateError(
-    `These certificate files can't be read: ${paths.join(" ")}. Fix their permissions, or replace them.`,
   );
 }
 
@@ -326,6 +255,14 @@ describe("prepareCertificates", () => {
       logger,
     });
   }
+
+  it("stops naming server.key and server.crt as missing when cert-info doesn't exist, without a host", () => {
+    fs.rmSync(certDir, { recursive: true });
+
+    expect(() => prepare(undefined)).toThrow(
+      missingFiles(certDir, ["server.key", "server.crt"]),
+    );
+  });
 
   it("generates for the host when cert-info holds no certificate files", () => {
     prepare("localhost");
@@ -619,16 +556,8 @@ describe("prepareCertificates with the certificates generation writes", () => {
     );
   });
 
-  /** Writes the user's own certificate as only the two files the server serves. */
-  function writeOwnServerFiles() {
-    writeOwnCertificates(certDir);
-    for (const file of ["rootCA.key", "rootCA.crt", "server.csr"]) {
-      fs.rmSync(path.join(certDir, file));
-    }
-  }
-
   it("serves the user's own server.key and server.crt alone without a host", () => {
-    writeOwnServerFiles();
+    writeOwnServerFiles(certDir);
     const before = snapshotFolder(certDir);
 
     prepare(undefined);
@@ -640,7 +569,7 @@ describe("prepareCertificates with the certificates generation writes", () => {
   });
 
   it("serves the user's own server.key and server.crt alone with a host, warning that HOST isn't used for it", () => {
-    writeOwnServerFiles();
+    writeOwnServerFiles(certDir);
     const before = snapshotFolder(certDir);
 
     expect(prepareGenerates("localhost")).toBe(false);
@@ -652,7 +581,7 @@ describe("prepareCertificates with the certificates generation writes", () => {
   });
 
   it("stops naming server.key when cert-info holds only server.crt without a host", () => {
-    writeOwnServerFiles();
+    writeOwnServerFiles(certDir);
     fs.rmSync(path.join(certDir, "server.key"));
 
     expect(() => prepare(undefined)).toThrow(
