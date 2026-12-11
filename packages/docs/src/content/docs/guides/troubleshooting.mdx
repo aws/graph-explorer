@@ -44,7 +44,39 @@ When the reverse proxy runs on another host, limit port `80` to it with network 
 
 If either Graph Explorer or the proxy server are served over an HTTPS connection (which is the default), your browser will show a security warning due to the self-signed certificate.
 
-See [Trusting the self-signed certificate](../../references/security/#trusting-the-self-signed-certificate) for step-by-step instructions, or [Removing the "Not Secure" warning on Chrome](../../references/security/#removing-the-not-secure-warning-on-chrome) for Chrome-specific instructions.
+See [Trusting the self-signed certificate](../../references/security/#trusting-the-self-signed-certificate) for the steps.
+
+## Startup stops with a certificate error
+
+When the server serves HTTPS and can't set up its certificate, it logs an error and exits. These are the certificate errors Graph Explorer reports, each with its fix. Other system errors, such as a full disk, appear as the system reports them. In each message, `<cert-info>` is the certificate folder, `/graph-explorer/packages/graph-explorer-proxy-server/cert-info` in the Docker image. `<HOST>`, `<file>`, `<files>`, `<name>`, and `<reason>` stand for the values the message names. For which certificate the server uses, see [HTTPS connections](../../references/security/#https-connections).
+
+### Before the server reads the files
+
+- `HOST "<HOST>" can't name the self-signed certificate. HOST may hold only letters, digits, ".", "-", "_", ":", and "*".` Set [`HOST`](../../references/configuration/#host) to a hostname, such as `localhost` or `graph.example.com`.
+- `The certificate folder <cert-info> can't be read. Fix its permissions so the server can open it.` Give the server's user permission to open the folder you mount on `cert-info`.
+
+### With HOST unset
+
+- `Missing certificate files in <cert-info>: <files>. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.` Without `HOST`, the server serves `server.key` and `server.crt` as they are. To keep your own certificate, add the matching `server.key` or `server.crt` that's missing, as [Using your own certificates](../../references/security/#using-your-own-certificates) describes. To generate one, set `HOST` and remove the remaining certificate files from `cert-info`.
+- `These certificate files can't be read: <files>. Fix their permissions, or replace them.` Make the files readable by the server's user. This message also appears with `HOST` set.
+
+### With HOST set
+
+- `<file> can't be read as a certificate (<reason>). Replace it, or remove the certificate files from <cert-info> so a new self-signed certificate is generated.` The `server.crt` or `rootCA.crt` the message names isn't a certificate. Replace it, or remove the five certificate files.
+- `<cert-info> holds <files> but neither server.crt nor rootCA.crt, so startup can't tell whether Graph Explorer generated them. Add your server.crt, or remove these files so a new self-signed certificate is generated for HOST <HOST>.` Add your `server.crt`, or remove the files the message lists.
+- `<cert-info>/rootCA.crt and <cert-info>/server.crt both name Graph Explorer's root CA, but the root CA in rootCA.crt didn't sign server.crt, so startup can't tell whether Graph Explorer generated them. Remove rootCA.key rootCA.crt server.key server.csr server.crt from <cert-info> so a new self-signed certificate is generated for HOST <HOST>.` Remove the five certificate files, or delete the volume mounted on `cert-info`.
+- `Missing certificate files in <cert-info>: <files>. <cert-info> holds your own certificate, so it isn't regenerated for HOST <HOST>. Add the missing files, or remove your certificate files so a new self-signed certificate is generated.` Mount both `server.key` and `server.crt`, as [Using your own certificates](../../references/security/#using-your-own-certificates) describes.
+
+### While generating a certificate
+
+- `The openssl template <name> is missing from <cert-info>, so the self-signed certificate can't be generated. Copy csr.conf and cert.conf from the image into <cert-info>, or mount your own certificate files in <cert-info> and leave HOST unset.` The folder mounted on `cert-info` lacks the templates. Copy them in, or mount your own certificate files and leave `HOST` unset.
+- `<cert-info>/cert.conf has no "DNS.1 = " line to hold HOST <HOST>, so the self-signed certificate can't be generated. Add a "DNS.1 = " line to it.` Add a `DNS.1 = ` line under `[alt_names]` in `cert.conf`, as in the image's copy.
+- `The certificate folder <cert-info> must be writable to generate a self-signed certificate for HOST <HOST>. Make it writable, or leave HOST unset to use the certificate files already in it.` On a read-only root filesystem, mount a writable volume on `cert-info`.
+- `<file> can't be checked (<reason>), so the self-signed certificate for HOST <HOST> can't replace it. Fix its permissions, or remove it.` This happens with a file such as a symlink that loops back on itself.
+- `<file> isn't a file, so the self-signed certificate for HOST <HOST> can't replace it. Remove it, or mount a certificate file there.` This happens with a folder at a certificate file's path.
+- `<file> can't be written, so the self-signed certificate for HOST <HOST> can't replace it. Mount it writable, or mount the whole cert-info folder.` This happens with a certificate file mounted read-only on its own, or one the server's user can't write.
+- `openssl isn't installed or isn't on PATH, so the self-signed certificate can't be generated. Install openssl, or put server.key server.crt in <cert-info> and leave HOST unset.` The Docker image includes openssl, so this happens when running from source. Install openssl, or use your own certificate files.
+- `Generating the self-signed certificate failed: <reason>` openssl's own output appears in the log just before this message. Fix the cause it reports, such as an error in a template, or mount your own certificate files and leave `HOST` unset.
 
 ## Schema Sync Fails
 
