@@ -66,7 +66,7 @@ function deprecatedPort(setting: string) {
   return z.coerce.number<string>({ error: `${setting} must be a number.` });
 }
 
-const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
+export const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
   text: {
     HOST: z.string(),
     PROXY_SERVER_LISTEN_ADDRESS: z.string().refine(value => isIP(value) !== 0, {

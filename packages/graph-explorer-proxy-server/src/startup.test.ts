@@ -72,6 +72,19 @@ describe("loadStartup", () => {
     ]);
   });
 
+  it("warns when the environment overrides a different config.json value", () => {
+    fs.writeFileSync(
+      configJsonPath,
+      JSON.stringify({ PROXY_SERVER_HTTPS_CONNECTION: false }),
+    );
+
+    const startup = start({ PROXY_SERVER_HTTPS_CONNECTION: "true" });
+
+    expect(startup.warnings).toStrictEqual([
+      "PROXY_SERVER_HTTPS_CONNECTION from the environment overrides a different value in config.json.",
+    ]);
+  });
+
   it("reads HOST from .env, with the environment winning", () => {
     writeDotEnv("HOST=graph.example.com\n");
 

@@ -21,6 +21,8 @@ Graph Explorer picks a source for each setting on its own, so a lower source sti
 
 For every setting `config.json` can hold, an empty value in the environment, `.env.local`, or `.env` counts as unset, so the next source applies. In `config.json`, leave the key out instead, since an empty value there stops startup.
 
+When the environment sets a setting to a different value than `config.json`, startup logs a warning that names the setting.
+
 ## Application configuration
 
 These settings control the server's networking, security, and logs.

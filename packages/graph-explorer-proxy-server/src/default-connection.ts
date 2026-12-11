@@ -42,7 +42,7 @@ function wholeNumberText(max: number, error: string) {
     .pipe(z.number().int().min(1, { error }).max(max, { error }));
 }
 
-const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionReadings> =
+export const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionReadings> =
   {
     text: {
       PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlReading(

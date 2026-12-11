@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
 import { ConfigJsonError } from "./config-json.ts";
+import { serverSettingsDefinition } from "./env.ts";
 import { unreadableFileMessage } from "./paths.ts";
 import { StartupError } from "./startup-error.ts";
 import {
+  configJsonOverrideWarnings,
   readStartupSources,
   resolveSettings,
   type SettingsDefinition,
@@ -223,6 +225,85 @@ describe("settingValues", () => {
       AWS_REGION: "eu-west-1",
       GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
     });
+  });
+});
+
+describe("configJsonOverrideWarnings", () => {
+  const regionOverride =
+    "AWS_REGION from the environment overrides a different value in config.json.";
+
+  it("warns, naming the setting, when the environment sets a different value than config.json", () => {
+    const warnings = configJsonOverrideWarnings(
+      createStartupSources({
+        environment: { AWS_REGION: "eu-west-1" },
+        configJson: { AWS_REGION: "us-east-1" },
+      }),
+      definition,
+    );
+
+    expect(warnings).toStrictEqual([regionOverride]);
+  });
+
+  it("warns once when .env.local also sets a different value between them", () => {
+    const warnings = configJsonOverrideWarnings(
+      createStartupSources({
+        environment: { AWS_REGION: "eu-west-1" },
+        dotEnvLocal: { AWS_REGION: "ap-south-1" },
+        configJson: { AWS_REGION: "us-east-1" },
+      }),
+      definition,
+    );
+
+    expect(warnings).toStrictEqual([regionOverride]);
+  });
+
+  it("doesn't warn when both values are the same once read", () => {
+    const warnings = configJsonOverrideWarnings(
+      createStartupSources({
+        environment: { PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
+        configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
+      }),
+      serverSettingsDefinition,
+    );
+
+    expect(warnings).toStrictEqual([]);
+  });
+
+  it("doesn't warn for an empty environment value, which leaves config.json's in effect", () => {
+    const warnings = configJsonOverrideWarnings(
+      createStartupSources({
+        environment: { AWS_REGION: "" },
+        configJson: { AWS_REGION: "us-east-1" },
+      }),
+      definition,
+    );
+
+    expect(warnings).toStrictEqual([]);
+  });
+
+  it("doesn't warn when .env.local, not the environment, sets a different value", () => {
+    const warnings = configJsonOverrideWarnings(
+      createStartupSources({
+        dotEnvLocal: { AWS_REGION: "eu-west-1" },
+        configJson: { AWS_REGION: "us-east-1" },
+      }),
+      definition,
+    );
+
+    expect(warnings).toStrictEqual([]);
+  });
+
+  it("leaves both values out of the warning", () => {
+    const [warning] = configJsonOverrideWarnings(
+      createStartupSources({
+        environment: { AWS_REGION: "eu-west-1" },
+        configJson: { AWS_REGION: "us-east-1" },
+      }),
+      definition,
+    );
+
+    expect(warning).not.toContain("eu-west-1");
+    expect(warning).not.toContain("us-east-1");
   });
 });
 
