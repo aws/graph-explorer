@@ -242,7 +242,7 @@ describe("node-server.ts", () => {
     );
 
     expect(output).toContain(
-      "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set.",
+      "There's no Default Connection, because USING_PROXY_SERVER, set in the environment, is true but GRAPH_CONNECTION_URL isn't set.",
     );
   }, 20_000);
 

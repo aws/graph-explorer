@@ -165,7 +165,7 @@ export function ignoredNotebook(file: string) {
 }
 
 const noConnectionWarning =
-  "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
+  "There's no Default Connection, because USING_PROXY_SERVER, set in the environment, is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
 
 /** `environment` without the fields whose value is undefined. */
 export function definedFields(
@@ -1532,8 +1532,16 @@ export const deployments: Deployment[] = [
     name: "-e IAM=yes with GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "yes" },
     // The server renders real JSON, so IAM text that isn't true or false
-    // passes through as a string.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: "yes" })),
+    // passes through as a string, with a warning that browsers ignore it.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: "yes" }),
+      },
+      warnings: [
+        "IAM, set in the environment, must be true or false, so browsers ignore the Default Connection. Set IAM to true or false.",
+      ],
+    }),
   },
   ...[" true", "true\n"].map((value): Deployment => ({
     name: `-e IAM=${JSON.stringify(value)} with GRAPH_CONNECTION_URL`,
@@ -1545,10 +1553,17 @@ export const deployments: Deployment[] = [
   {
     name: "-e GRAPH_TYPE=Gremlin with GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, GRAPH_TYPE: "Gremlin" },
-    // The server passes the graph type through as given.
-    expected: servingConnection(
-      proxiedConnection({ GRAPH_EXP_GRAPH_TYPE: "Gremlin" }),
-    ),
+    // The server passes the graph type through as given, with a warning that
+    // browsers ignore a query language they don't know.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_GRAPH_TYPE: "Gremlin" }),
+      },
+      warnings: [
+        "GRAPH_TYPE, set in the environment, must be gremlin, openCypher, or sparql, so browsers ignore the Default Connection.",
+      ],
+    }),
   },
   {
     name: "config.json IAM 1 with GRAPH_CONNECTION_URL",

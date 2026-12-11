@@ -31,7 +31,10 @@ function flag(error: string) {
   );
 }
 
-const alternatives = new Intl.ListFormat("en", { type: "disjunction" });
+/** Formats a list of options as alternatives, such as `a, b, or c`. */
+export const alternatives = new Intl.ListFormat("en", {
+  type: "disjunction",
+});
 
 /** One of `options`, named in the error a value outside them gets. */
 export function oneOf<const T extends readonly [string, ...string[]]>(

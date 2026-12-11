@@ -15,7 +15,6 @@ import { pipeline } from "stream";
 import { z } from "zod";
 
 import type { DefaultConnection } from "./default-connection.ts";
-import type { Origin } from "./url-settings.ts";
 
 import {
   blockedResolutionError,
@@ -33,6 +32,7 @@ import {
 } from "./logging.ts";
 import { assertPermittedDbOrigin } from "./permitted-db-origins.ts";
 import { rejectUnreadableBody } from "./request-body.ts";
+import { canSignRequestsTo, type Origin } from "./url-settings.ts";
 
 const DEFAULT_SERVICE_TYPE = "neptune-db";
 
@@ -76,13 +76,9 @@ function hasNoEmbeddedCredentials(value: string) {
   }
 }
 
-/**
- * Throws {@link HttpError} 400 unless the database URL uses HTTPS. Neptune
- * accepts only HTTPS, so a signed request sent over plain HTTP can never
- * succeed.
- */
+/** Throws {@link HttpError} 400 unless {@link canSignRequestsTo} the database URL. */
 function assertHttpsForIamSigning(url: string) {
-  if (new URL(url).protocol !== "https:") {
+  if (!canSignRequestsTo(url)) {
     throw new HttpError(
       400,
       "IAM authentication needs an https:// Database URL. Change the Database URL to https://, or turn off IAM authentication for this connection.",
@@ -225,7 +221,7 @@ export function createApp({
   app.get("/defaultConnection", (_req, res, next) => {
     switch (defaultConnection.kind) {
       case "connection":
-        res.type("json").send(defaultConnection.json);
+        res.type("json").send(JSON.stringify(defaultConnection.fields));
         return;
       case "no-connection":
         res.sendStatus(404);

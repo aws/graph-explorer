@@ -10,6 +10,25 @@ export type Origin = string & z.$brand<"Origin">;
 /** A Default Connection URL read from a startup setting: an HTTP or HTTPS URL holding no `@`. */
 export type DefaultConnectionUrl = string & z.$brand<"DefaultConnectionUrl">;
 
+/** The settings that hold a Default Connection URL. */
+export const defaultConnectionUrlSettings = [
+  "GRAPH_CONNECTION_URL",
+  "PUBLIC_OR_PROXY_ENDPOINT",
+] as const;
+
+/** A setting that holds a Default Connection URL. */
+export type DefaultConnectionUrlSetting =
+  (typeof defaultConnectionUrlSettings)[number];
+
+/**
+ * Whether the proxy can send an IAM-signed query to the database `url`: only
+ * over HTTPS, since Neptune accepts only HTTPS. The proxy refuses a signed
+ * query to any other URL.
+ */
+export function canSignRequestsTo(url: string) {
+  return new URL(url).protocol === "https:";
+}
+
 /** A list of origins separated by commas, where an empty value is unset. */
 function originList<Item extends z.ZodType<unknown, string>>(item: Item) {
   return z
@@ -68,7 +87,7 @@ export const allowedDbOriginsSetting = originList(
 
 /** The rule for the Default Connection URL `setting`, which {@link defaultConnectionUrlReading} applies. */
 export function defaultConnectionUrlSetting(
-  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+  setting: DefaultConnectionUrlSetting,
 ) {
   // A brand on the outermost schema doesn't satisfy z.ZodType of the branded
   // type, which a settings rule must; one inside a pipe does.
@@ -96,7 +115,7 @@ export type DefaultConnectionUrlReading =
 
 /** Reads `value` with the rule for `setting`, keeping only the message of a refusal. */
 function readingOf(
-  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+  setting: DefaultConnectionUrlSetting,
   value: unknown,
 ): DefaultConnectionUrlReading {
   const parsed = defaultConnectionUrlSetting(setting).safeParse(value);
@@ -111,14 +130,14 @@ function readingOf(
  * the Default Connection uses it.
  */
 export function defaultConnectionUrlReading(
-  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+  setting: DefaultConnectionUrlSetting,
 ) {
   return z.string().transform(value => readingOf(setting, value));
 }
 
 /** Reads the Default Connection URL `setting` from `config.json` as {@link defaultConnectionUrlReading} does, with a value that isn't text refused too. */
 export function defaultConnectionUrlJsonReading(
-  setting: "GRAPH_CONNECTION_URL" | "PUBLIC_OR_PROXY_ENDPOINT",
+  setting: DefaultConnectionUrlSetting,
 ) {
   return z.unknown().transform(value => readingOf(setting, value));
 }

@@ -169,7 +169,7 @@ The server builds the Default Connection when it starts and serves it at `/defau
 
 - When no source sets `GRAPH_CONNECTION_URL` or the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint), it serves a `defaultConnection.json` from the configuration folder if one is there, so you can mount your own.
 - When the settings make a connection, it serves that connection.
-- When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change.
+- When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change and where it's set.
 
 `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without an `@`. Only the value from the source that takes effect is checked. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it's set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it's set, and ignores the value. Write an `@` that belongs in a path, query, or fragment as `%40`.
 
@@ -188,6 +188,10 @@ The server builds the Default Connection when it starts and serves it at `/defau
 Without `GRAPH_CONNECTION_URL`, the settings make no Default Connection, unless the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint) makes a direct one. With neither URL set, the server serves a mounted `defaultConnection.json` instead, as [Default Connection](#default-connection) describes.
 
 With `SERVICE_TYPE=neptune-graph` and no `GRAPH_TYPE`, the query language is openCypher.
+
+A `GRAPH_TYPE` other than `gremlin`, `openCypher`, or `sparql`, or an `IAM` other than `true` or `false` on a proxied connection, makes browsers ignore the Default Connection. Startup logs a warning that names the setting and where it's set.
+
+With `IAM=true` and `AWS_REGION` set, a proxied connection's `GRAPH_CONNECTION_URL` must start with `https://`, or the proxy refuses every query. Startup logs a warning that names where `GRAPH_CONNECTION_URL` is set.
 
 A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't such a whole number stops startup, with an error that names the setting and where it's set.
 

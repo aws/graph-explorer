@@ -21,12 +21,14 @@ import type { Origin } from "./url-settings.ts";
 
 import { createApp, resolveEndpointUrl } from "./app.ts";
 import { blockedLookupErrorCode, dbAgentFor } from "./blocked-addresses.ts";
+import { resolveDefaultConnection } from "./default-connection.ts";
 import { RejectedRequestBodyError } from "./errors.ts";
 import { createLogger } from "./logging.ts";
 import {
   allowedDbOriginsOf,
   corsOriginsOf,
   createTestEnvironment,
+  defaultConnectionUrlOf,
 } from "./testing.ts";
 
 // node-fetch is globally mocked in test-setup.ts
@@ -300,15 +302,16 @@ describe("createApp", () => {
   });
 
   describe("GET /defaultConnection", () => {
-    const defaultConnectionJson = JSON.stringify({
-      GRAPH_EXP_CONNECTION_URL: "https://db:8182",
-      GRAPH_EXP_USING_PROXY_SERVER: false,
+    const defaultConnection = resolveDefaultConnection({
+      PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf("https://db:8182"),
     });
+    const defaultConnectionJson =
+      '{"GRAPH_EXP_CONNECTION_URL":"https://db:8182","GRAPH_EXP_USING_PROXY_SERVER":false}';
 
     it("serves the in-memory Default Connection as JSON", async () => {
       const app = createApp({
         configPath: ".",
-        defaultConnection: { kind: "connection", json: defaultConnectionJson },
+        defaultConnection,
         staticFilesVirtualPath: "/explorer",
         staticFilesPath: ".",
       });
@@ -321,6 +324,25 @@ describe("createApp", () => {
       expect(response.text).toBe(defaultConnectionJson);
     });
 
+    it("serves a URL holding a quote and a backslash as valid JSON", async () => {
+      const url = 'https://db:8182/a"b\\c';
+      const app = createApp({
+        configPath: ".",
+        defaultConnection: resolveDefaultConnection({
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(url),
+        }),
+        staticFilesVirtualPath: "/explorer",
+        staticFilesPath: ".",
+      });
+      app.locals.logger = createLogger(createTestEnvironment());
+
+      const response = await request(app).get("/defaultConnection");
+
+      expect(JSON.parse(response.text)).toMatchObject({
+        GRAPH_EXP_CONNECTION_URL: url,
+      });
+    });
+
     it("prefers the in-memory Default Connection over defaultConnection.json", async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
       try {
@@ -330,10 +352,7 @@ describe("createApp", () => {
         );
         const app = createApp({
           configPath: tmpDir,
-          defaultConnection: {
-            kind: "connection",
-            json: defaultConnectionJson,
-          },
+          defaultConnection,
           staticFilesVirtualPath: "/explorer",
           staticFilesPath: ".",
         });

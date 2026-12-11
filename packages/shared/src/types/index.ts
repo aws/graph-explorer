@@ -7,6 +7,11 @@ export const neptuneServiceTypeOptions = [
 ] as const;
 export type NeptuneServiceType = (typeof neptuneServiceTypeOptions)[number];
 
+/** Whether text is an AWS region name, such as `us-east-1`, `us-gov-west-1`, `ap-southeast-2`, or `cn-north-1`. */
+export function isAwsRegionName(text: string): boolean {
+  return /^[a-z]{2}(-[a-z]+)+-\d+$/.test(text);
+}
+
 export const logLevelOptions = [
   "error",
   "warn",
