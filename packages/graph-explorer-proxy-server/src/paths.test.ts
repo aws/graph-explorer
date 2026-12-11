@@ -1,5 +1,6 @@
 import { execFileSync } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { describe, expect, test, vi } from "vite-plus/test";
 
@@ -7,6 +8,7 @@ import {
   clientRoot,
   configJsonPath,
   isDirectory,
+  isFile,
   isFileSystemError,
   isMissingFileError,
   isPermissionError,
@@ -61,6 +63,39 @@ describe("isDirectory", () => {
       throw new Error("unexpected");
     });
     expect(() => isDirectory("/any/path")).toThrow("unexpected");
+    vi.restoreAllMocks();
+  });
+});
+
+describe("isFile", () => {
+  test("returns true for a file", () => {
+    expect(isFile(path.join(proxyServerRoot, "package.json"))).toBe(true);
+  });
+
+  test("returns false for a directory", () => {
+    expect(isFile(proxyServerRoot)).toBe(false);
+  });
+
+  test("returns false for a non-existent path", () => {
+    expect(isFile("/does/not/exist")).toBe(false);
+  });
+
+  test("returns false for a path it can't stat", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-is-file-"));
+    const loop = path.join(dir, "loop");
+    fs.symlinkSync(loop, loop);
+    try {
+      expect(isFile(loop)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("rethrows unexpected errors", () => {
+    vi.spyOn(fs, "statSync").mockImplementation(() => {
+      throw new Error("unexpected");
+    });
+    expect(() => isFile("/any/path")).toThrow("unexpected");
     vi.restoreAllMocks();
   });
 });

@@ -64,3 +64,19 @@ export function isDirectory(path: string) {
     throw error;
   }
 }
+
+/**
+ * Returns true if the given path is a regular file. A directory is not, which
+ * is what Docker leaves at a bind mount's missing source. Returns false for a
+ * path the file system can't stat, and rethrows any other error.
+ */
+export function isFile(path: string) {
+  try {
+    return fs.statSync(path).isFile();
+  } catch (error) {
+    if (isFileSystemError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}

@@ -14,13 +14,15 @@ import path from "path";
 import { pipeline } from "stream";
 import { z } from "zod";
 
-import type { DefaultConnection } from "./default-connection.ts";
-
 import {
   blockedResolutionError,
   dbAgentFor,
   isBlockedLookupError,
 } from "./blocked-addresses.ts";
+import {
+  type DefaultConnection,
+  defaultConnectionFileName,
+} from "./default-connection.ts";
 import { errorHandlingMiddleware } from "./error-handler.ts";
 import { HttpError, RequestValidationError } from "./errors.ts";
 import { type HostCheck, hostCheckMiddleware } from "./host-check.ts";
@@ -233,7 +235,7 @@ export function createApp({
   });
   app.use(
     "/defaultConnection",
-    express.static(path.join(configPath, "defaultConnection.json")),
+    express.static(path.join(configPath, defaultConnectionFileName)),
   );
 
   // Host the Graph Explorer UI static files. express.static's built-in

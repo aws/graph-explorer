@@ -246,6 +246,57 @@ describe("node-server.ts", () => {
     );
   }, 20_000);
 
+  it("logs each setting's value and source in one summary, without a URL's query string", async () => {
+    fs.writeFileSync(path.join(configDir, ".env"), "LOG_LEVEL=debug\n");
+    const child = startServer({
+      CONFIGURATION_FOLDER_PATH: configDir,
+      PROXY_SERVER_HTTP_PORT: "0",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      LOG_STYLE: "cloudwatch",
+      GRAPH_CONNECTION_URL: "https://db.example:8182/gremlin?token=fake-token",
+      GRAPH_TYPE: "gremlin",
+    });
+
+    const output = await waitForOutput(
+      child,
+      /Proxy server listening on 127\.0\.0\.1:\d+/,
+      15_000,
+    );
+
+    // The summary is one log entry: its header has the only log prefix, and
+    // every line up to the next entry's prefix belongs to it.
+    const lines = output.split("\n");
+    const start = lines.indexOf("INFO: Startup settings");
+    const end = lines.findIndex(
+      (line, index) => index > start && /^[A-Z]+: /.test(line),
+    );
+    expect(output.match(/Startup settings/g)).toHaveLength(1);
+    expect(lines.slice(start, end)).toStrictEqual([
+      "INFO: Startup settings",
+      "",
+      "Server",
+      "  Listen address: 127.0.0.1  (default)",
+      "  HTTPS: off  (environment, PROXY_SERVER_HTTPS_CONNECTION)",
+      "  Port: assigned when listening  (environment, PROXY_SERVER_HTTP_PORT)",
+      "  HTTP port (deprecated): 0  (environment, PROXY_SERVER_HTTP_PORT)",
+      "  Log level: debug  (.env, LOG_LEVEL)",
+      "  Log style: cloudwatch  (environment, LOG_STYLE)",
+      `  Config folder: ${configDir}  (environment, CONFIGURATION_FOLDER_PATH)`,
+      `  Config file: none found at ${path.join(configDir, "config.json")} or ${configJsonPath}`,
+      "  Not set: HOST, PROXY_SERVER_CORS_ORIGIN, PROXY_SERVER_ALLOWED_DB_ORIGINS",
+      "",
+      "Default Connection",
+      "  URL: https://db.example:8182/gremlin  (environment, GRAPH_CONNECTION_URL)",
+      "  Query language: gremlin  (environment, GRAPH_TYPE)",
+      "  Service: neptune-db  (default)",
+      "  Through proxy: yes  (default)",
+      "  IAM signing: off  (default)",
+      "  Not set: GRAPH_EXP_FETCH_REQUEST_TIMEOUT, GRAPH_EXP_NODE_EXPANSION_LIMIT",
+    ]);
+    expect(output).not.toContain("fake-token");
+    expect(output).not.toContain("Parsed environment values");
+  }, 20_000);
+
   it("stops with the setting it can't use", async () => {
     const child = startServer({
       CONFIGURATION_FOLDER_PATH: configDir,
@@ -261,6 +312,27 @@ describe("node-server.ts", () => {
     expect(stderr).toContain(
       "- GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours). It's set in the environment.",
     );
+  }, 20_000);
+
+  it("stops naming a Default Connection URL with an @ and where it's set, without logging the URL", async () => {
+    const child = startServer({
+      CONFIGURATION_FOLDER_PATH: configDir,
+      PROXY_SERVER_HTTP_PORT: "0",
+      PROXY_SERVER_HTTPS_CONNECTION: "false",
+      LOG_STYLE: "cloudwatch",
+      GRAPH_CONNECTION_URL: "https://user:fake-pass@db.example:8182",
+    });
+    let stdout = "";
+    child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+
+    const { exitCode, stderr } = await exitOf(child);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(
+      "- GRAPH_CONNECTION_URL must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40. It's set in the environment.",
+    );
+    expect(stdout).not.toContain("fake-pass");
+    expect(stderr).not.toContain("fake-pass");
   }, 20_000);
 
   it("stops when config.json isn't plain JSON", async () => {
@@ -394,9 +466,8 @@ describe("node-server.ts", () => {
       15_000,
     );
 
-    expect(output).toContain(
-      `Reading config.json from: ${folderConfigJsonPath}`,
-    );
+    expect(output).toContain(`\n  Config file: ${folderConfigJsonPath}\n`);
+    expect(output).not.toContain("Reading config.json");
   }, 20_000);
 
   it("logs that it found no config.json when neither path has one", async () => {
@@ -416,8 +487,9 @@ describe("node-server.ts", () => {
     );
 
     expect(output).toContain(
-      `No config.json found at: ${path.join(configDir, "config.json")} or ${configJsonPath}`,
+      `\n  Config file: none found at ${path.join(configDir, "config.json")} or ${configJsonPath}\n`,
     );
+    expect(output).not.toContain("No config.json found");
   }, 20_000);
 
   it("stops naming both config.json files when the configuration folder and the repository root each have one", async () => {

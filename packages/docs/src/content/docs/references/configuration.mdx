@@ -23,6 +23,46 @@ For every setting `config.json` can hold, an empty value in the environment, `.e
 
 When the environment sets a setting to a different value than `config.json`, startup logs a warning that names the setting.
 
+## Startup log
+
+At startup, Graph Explorer logs one summary of its settings, grouped into the server and the Default Connection. Each line shows the value Graph Explorer uses and where it came from.
+
+For example, a container started with `-e LOG_LEVEL=debug` and `-e GRAPH_CONNECTION_URL`, and a mounted `config.json` that sets a Neptune connection with a different `GRAPH_CONNECTION_URL`, logs:
+
+```text
+Startup settings
+
+Server
+  Listen address: ::  (image defaults)
+  HTTPS: on  (image defaults)
+  Port: 443  (HTTPS default)
+  Log level: debug  (environment, LOG_LEVEL)
+  Log style: default  (default)
+  Config folder: /graph-explorer/packages/graph-explorer  (default)
+  Config file: /graph-explorer/config.json
+  Not set: HOST, PROXY_SERVER_CORS_ORIGIN, PROXY_SERVER_ALLOWED_DB_ORIGINS
+
+Default Connection
+  URL: https://db.cluster-abc.us-east-1.neptune.amazonaws.com:8182  (environment, overrides config.json, GRAPH_CONNECTION_URL)
+  Unused URL: https://localhost  (config.json, PUBLIC_OR_PROXY_ENDPOINT)
+  Query language: openCypher  (config.json, GRAPH_TYPE)
+  Service: neptune-db  (config.json, SERVICE_TYPE)
+  Through proxy: yes  (config.json, USING_PROXY_SERVER)
+  IAM signing: on, us-east-1  (config.json, IAM, AWS_REGION)
+  Not set: GRAPH_EXP_FETCH_REQUEST_TIMEOUT, GRAPH_EXP_NODE_EXPANSION_LIMIT
+```
+
+Reading the summary:
+
+- A value from a source names the setting after the source, such as `(.env, LOG_LEVEL)`. A default says only that it's a default.
+- When the environment and `config.json` set a setting to different values, the setting's line, when it has one, says `overrides config.json`.
+- Settings without a value appear on a `Not set` line. The deprecated port settings and `AWS_REGION` appear only when set.
+- `Config file` names the `config.json` Graph Explorer read, or each place it looked when it found none.
+- When both `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` are set, an `Unused URL` line shows the one the Default Connection ignores, or says it's refused when it fails its check.
+- A direct connection lists any `SERVICE_TYPE`, `IAM`, or `AWS_REGION` it ignores on an `Ignored for a direct connection` line.
+- Without a Default Connection, the group says `None`, or names `defaultConnection.json` when the server serves that file instead.
+- URLs appear without their query string or fragment. An `AWS_REGION` that isn't a region name like `us-east-1` appears as `not a region name`.
+
 ## Application configuration
 
 These settings control the server's networking, security, and logs.
