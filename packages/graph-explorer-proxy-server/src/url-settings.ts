@@ -108,6 +108,15 @@ export function defaultConnectionUrlSetting(
 /** A Default Connection URL its rule refused, holding the rule's message and none of the value. */
 export type RefusedDefaultConnectionUrl = { refused: string };
 
+/** Whether `reading` is a Default Connection URL its rule refused. */
+export function isRefusedUrl(
+  reading: unknown,
+): reading is RefusedDefaultConnectionUrl {
+  return (
+    typeof reading === "object" && reading !== null && "refused" in reading
+  );
+}
+
 /** A Default Connection URL as a source sets it: a URL its rule accepts, or the refusal. */
 export type DefaultConnectionUrlReading =
   | DefaultConnectionUrl

@@ -125,6 +125,16 @@ function unknownKeyProblem(key: string): string {
   return `${key} isn't a config.json setting. Set other settings with -e flags or in .env.`;
 }
 
+/** The settings a `config.json` holds, and the JSON object they came from, before any setting's rule reads it. */
+export type ConfigJsonFile = {
+  settings: ConfigJsonSettings;
+  json: Record<string, unknown>;
+};
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
  * Reads the settings from the text of a `config.json`, which must be plain
  * JSON: a leading byte-order mark is skipped, and anything `JSON.parse`
@@ -138,6 +148,11 @@ export function parseConfigJson(
   text: string,
   filePath: string,
 ): ConfigJsonSettings {
+  return parseConfigJsonFile(text, filePath).settings;
+}
+
+/** {@link parseConfigJson}, with the JSON object the settings came from. */
+function parseConfigJsonFile(text: string, filePath: string): ConfigJsonFile {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
@@ -150,7 +165,7 @@ export function parseConfigJson(
     throw error;
   }
 
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isJsonObject(parsed)) {
     throw new ConfigJsonError(
       `Graph Explorer can't start, because ${filePath} doesn't hold a JSON object of settings.`,
     );
@@ -166,18 +181,16 @@ export function parseConfigJson(
         .join("")}`,
     );
   }
-  return settings.data;
+  return { settings: settings.data, json: parsed };
 }
 
 /**
- * Reads the settings from the `config.json` at `filePath`. Returns
- * `undefined` when there is no such file. A directory is no file either,
- * which is what Docker leaves at a bind mount's missing source. A file it
- * can't read throws a {@link ConfigJsonError} naming the file.
+ * Reads the `config.json` at `filePath` as {@link parseConfigJson} does.
+ * Returns `undefined` when there is no such file. A directory is no file
+ * either, which is what Docker leaves at a bind mount's missing source. A
+ * file it can't read throws a {@link ConfigJsonError} naming the file.
  */
-export function readConfigJson(
-  filePath: string,
-): ConfigJsonSettings | undefined {
+export function readConfigJson(filePath: string): ConfigJsonFile | undefined {
   if (configJsonStats(filePath) === undefined) {
     return undefined;
   }
@@ -191,7 +204,7 @@ export function readConfigJson(
     }
     throw unreadableError(filePath, error);
   }
-  return parseConfigJson(text, filePath);
+  return parseConfigJsonFile(text, filePath);
 }
 
 /**

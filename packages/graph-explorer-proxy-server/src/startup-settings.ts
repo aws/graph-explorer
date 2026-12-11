@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import path from "path";
 
 import {
+  type ConfigJsonFile,
   ConfigJsonSchema,
   type ConfigJsonSettings,
   readConfigJson,
@@ -17,6 +18,7 @@ import {
   unreadableFileMessage,
 } from "./paths.ts";
 import { StartupError } from "./startup-error.ts";
+import { defaultConnectionUrlSettings, isRefusedUrl } from "./url-settings.ts";
 
 /** Where a setting's value came from. */
 export type SettingSource =
@@ -33,6 +35,8 @@ export type StartupSources = {
   dotEnvLocal: Record<string, string>;
   /** The settings in `config.json`, or none without one. */
   configJson: ConfigJsonSettings;
+  /** Each Default Connection URL setting that `config.json` sets to a value its rule refuses, and the environment to the same text. A refusal keeps no text, so this is how startup tells whether the two match. */
+  refusedUrlsMatchingEnvironment: ReadonlySet<string>;
   /** The variables in the configuration folder's `.env`, or none without one. */
   dotEnv: Record<string, string>;
   /** The lines of `.env` that earlier versions appended, which no setting reads. */
@@ -121,7 +125,7 @@ export function readStartupSources({
   const dotEnvLocal = dotenv.parse(
     readTextFile(path.join(configPath, ".env.local")) ?? "",
   );
-  const configJson = readConfigJson(configJsonPath) ?? {};
+  const configJson = readConfigJson(configJsonPath);
   // Only .env, since earlier versions appended to no other file.
   const dotEnv = stripLegacyStartupBlocks(
     readTextFile(path.join(configPath, ".env")) ?? "",
@@ -129,10 +133,31 @@ export function readStartupSources({
   return {
     environment: { ...environment },
     dotEnvLocal,
-    configJson,
+    configJson: configJson?.settings ?? {},
+    refusedUrlsMatchingEnvironment: refusedUrlsMatching(
+      environment,
+      configJson,
+    ),
     dotEnv: dotenv.parse(dotEnv.text),
     ignoredDotEnvLines: dotEnv.ignoredLines,
   };
+}
+
+/** Each Default Connection URL setting `configJson` sets to a value its rule refuses, and `environment` to the same text. */
+function refusedUrlsMatching(
+  environment: Record<string, string | undefined>,
+  configJson: ConfigJsonFile | undefined,
+): ReadonlySet<string> {
+  if (configJson === undefined) {
+    return new Set();
+  }
+  return new Set(
+    defaultConnectionUrlSettings.filter(
+      setting =>
+        isRefusedUrl(configJson.settings[setting]) &&
+        configJson.json[setting] === environment[setting],
+    ),
+  );
 }
 
 /**
@@ -209,7 +234,7 @@ export function configJsonOverrideWarnings<S extends Record<string, unknown>>(
     if (
       fromEnvironment.status === "set" &&
       fromConfigJson.status === "set" &&
-      !isDeepStrictEqual(fromEnvironment.value, fromConfigJson.value)
+      !sameValue(key, fromEnvironment.value, fromConfigJson.value, sources)
     ) {
       warnings.push(
         `${key} from the environment overrides a different value in config.json.`,
@@ -217,6 +242,18 @@ export function configJsonOverrideWarnings<S extends Record<string, unknown>>(
     }
   }
   return warnings;
+}
+
+/** Whether the environment's and config.json's values for `key` are the same. Two refused URLs hold only their rule's message, so their texts decide. */
+function sameValue(
+  key: string,
+  fromEnvironment: unknown,
+  fromConfigJson: unknown,
+  sources: StartupSources,
+) {
+  return isRefusedUrl(fromEnvironment) && isRefusedUrl(fromConfigJson)
+    ? sources.refusedUrlsMatchingEnvironment.has(key)
+    : isDeepStrictEqual(fromEnvironment, fromConfigJson);
 }
 
 /** Each resolved setting's value, without its source. */

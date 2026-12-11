@@ -522,11 +522,14 @@ describe("readConfigJson", () => {
     );
   });
 
-  it("parses a file", () => {
+  it("parses a file, and keeps the JSON object its settings came from", () => {
     const file = path.join(folder, "real-config.json");
-    fs.writeFileSync(file, '{"IAM": true}');
+    fs.writeFileSync(file, '{"IAM": "TRUE"}');
 
-    expect(readConfigJson(file)).toStrictEqual({ IAM: true });
+    expect(readConfigJson(file)).toStrictEqual({
+      settings: { IAM: true },
+      json: { IAM: "TRUE" },
+    });
   });
 });
 

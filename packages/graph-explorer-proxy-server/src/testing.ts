@@ -37,6 +37,7 @@ export function createStartupSources(
     environment: {},
     dotEnvLocal: {},
     configJson: {},
+    refusedUrlsMatchingEnvironment: new Set(),
     dotEnv: {},
     ignoredDotEnvLines: [],
     ...overrides,
