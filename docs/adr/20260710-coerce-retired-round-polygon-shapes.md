@@ -9,6 +9,8 @@
 > **2026-09-10, cytoscape 3.34.0 → 3.34.3.** No upstream fix for the 24px collapse. The only change in `node-shapes.mjs` is that `getOrCreateCorners` now includes width, height, and `cornerRadius` in its memo key rather than keying on center x/y alone, so resizing a node no longer reuses stale corners. The corner formula is unchanged, so the degeneracy this ADR works around should still occur and the coercion stays. The reversal trigger below has not fired, but the caching change is close enough to the affected code that a visual check of one `round-hexagon` at 24px would settle it.
 >
 > **2026-10-19, import normalization.** A styling-file import now runs `transformVertexStyles` when the import plan is built, so imported shapes are stored coerced. Values already in storage are still never written back.
+>
+> **2026-12-10, field-level import.** A styling-file import now leaves out a shape it doesn't recognize and keeps the rest of that type's style, instead of rejecting the whole file (ADR `styling-file-format`), so the read-time coercion never sees an unrecognized shape. Keeping the six retired shapes in `SHAPE_STYLES` still stands: without them, an older file's retired shape would be left out instead of coerced to its non-round counterpart.
 
 ## Context
 

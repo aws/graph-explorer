@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { SearchXIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 
+import type { DroppedField } from "@/core/styling";
+
 import {
   Button,
   Checkbox,
@@ -28,6 +30,7 @@ import SearchBar from "@/components/SearchBar";
 import type { StyleImportItem, StyleImportPlan } from "./styleImportPlan";
 import type { SelectAllState, StyleImportFilter } from "./styleImportView";
 
+import { DroppedFieldsWarning } from "./DroppedFieldsWarning";
 import { EdgeStyleImportCard } from "./EdgeStyleImportCard";
 import {
   filterCounts,
@@ -66,16 +69,19 @@ const selectAllCheckedState: Record<SelectAllState, boolean | "indeterminate"> =
  * before→after card, all selected by default. A filter tab, search box, and
  * Select-All narrow what is shown; selection stays the source of truth, so the
  * footer and Load button count every checked item regardless of the view.
- * Loading writes the checked styles to the user styles layer via `onLoad`.
+ * Loading writes the checked styles to the user styles layer via `onLoad`. Any
+ * value the file had to leave out is listed in a warning above the cards.
  */
 export function StyleImportModal({
   fileName,
   plan,
+  droppedFields,
   onLoad,
   onClose,
 }: {
   fileName: string;
   plan: StyleImportPlan;
+  droppedFields: DroppedField[];
   onLoad: (items: StyleImportItem[]) => void;
   onClose: () => void;
 }) {
@@ -179,6 +185,7 @@ export function StyleImportModal({
         </div>
       </div>
       <DialogBody className="@container gap-8 border-t pt-3">
+        <DroppedFieldsWarning droppedFields={droppedFields} context="preview" />
         {visibleItems.length === 0 ? (
           <EmptyState>
             <EmptyStateIcon variant="subtle">

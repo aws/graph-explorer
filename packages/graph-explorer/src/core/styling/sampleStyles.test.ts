@@ -22,6 +22,7 @@ describe("air_routes sample styles file", () => {
     const sampleStyles = readFileSync(sampleStylesPath, "utf-8");
 
     const parsed = await parseStylingFile(asFile(sampleStyles, "styles.json"));
+    expect(parsed.droppedFields).toStrictEqual([]);
 
     const airport = parsed.vertexStyles.get(createVertexType("airport"));
     const country = parsed.vertexStyles.get(createVertexType("country"));

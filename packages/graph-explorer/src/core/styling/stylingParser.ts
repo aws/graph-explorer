@@ -14,7 +14,7 @@ import {
   SHAPE_STYLES,
   type VertexStyleStorage,
 } from "@/core/StateProvider/graphStyles";
-import { typedEntries } from "@/utils";
+import { omitFields } from "@/utils";
 import { colorValueSchema } from "@/utils/colorValueSchema";
 
 // --- Format identity ---
@@ -34,12 +34,10 @@ export const STYLING_EXPORT_VERSION = 1;
 // --- Public types ---
 
 /**
- * A structural problem with the file itself — a missing or non-object
- * `vertices`/`edges` container, or input that is not a styling payload at all.
- * Shown at the top of the import report, separate from per-entry issues.
+ * A structural problem that stops the file loading: input that is not a
+ * styling payload, or a missing or non-object `vertices`/`edges` container.
  */
 export type GeneralImportIssue = {
-  scope: "general";
   /** Where in the file, e.g. `"vertices"` or `"(file)"`. */
   location: string;
   /** The rejected value, for display in the import report. */
@@ -48,11 +46,11 @@ export type GeneralImportIssue = {
 };
 
 /**
- * A problem with one vertex/edge entry — either an invalid field value or an
- * entry that is not an object (`field` is `"(entry)"`).
+ * A vertex or edge field the parser left out because its value is invalid or it
+ * goes with an invalid field, or a whole entry left out because it is not an
+ * object (`field` is `"(entry)"`).
  */
-export type EntryImportIssue = {
-  scope: "entry";
+export type DroppedField = {
   entityType: "vertex" | "edge";
   typeName: string;
   field: string;
@@ -61,23 +59,23 @@ export type EntryImportIssue = {
   message: string;
 };
 
-export type ImportIssue = GeneralImportIssue | EntryImportIssue;
-
 export type StylingParseResult = {
   vertexStyles: Map<VertexType, VertexStyleStorage>;
   edgeStyles: Map<EdgeType, EdgeStyleStorage>;
+  /** Each invalid field, or non-object entry, left out of the styles above. */
+  droppedFields: DroppedField[];
 };
 
 /**
- * Thrown when the styling file fails validation. Import is atomic: a single
- * invalid value rejects the whole file and nothing is persisted. Carries every
- * offending location, already mapped for display.
+ * Thrown when the payload is not a styling payload at all, so nothing loads. An
+ * invalid value inside an entry does not throw; the parser leaves it out and
+ * reports it in `droppedFields`.
  */
 export class StylingParseError extends Error {
-  readonly issues: ImportIssue[];
+  readonly issues: GeneralImportIssue[];
 
-  constructor(issues: ImportIssue[]) {
-    super("The styling file contains invalid values");
+  constructor(issues: GeneralImportIssue[]) {
+    super("The styling file is not a valid styling payload");
     this.name = "StylingParseError";
     this.issues = issues;
   }
@@ -171,33 +169,84 @@ export function toEdgeFileEntry(model: EdgeStyleStorage): EdgeStyleFileEntry {
 
 // --- Top-level structural schema ---
 
+const unknownRecordSchema = z.record(z.string(), z.unknown());
+
 /**
- * The whole file is validated in one pass: the entry schemas plug straight into
- * `z.record`, so a single invalid field produces a Zod issue whose `path`
- * (`["vertices", "Person", "color"]`) carries the entity, type, and field
- * needed to report it.
+ * The payload's structure. Entries are left as `unknown` here and parsed one at
+ * a time, so one invalid value cannot reject the file.
  */
 const stylingPayloadSchema = z.object({
-  vertices: z.record(z.string().transform(createVertexType), vertexEntrySchema),
-  edges: z.record(z.string().transform(createEdgeType), edgeEntrySchema),
+  vertices: unknownRecordSchema,
+  edges: unknownRecordSchema,
 });
+
+/**
+ * The fields left out with an invalid field, keyed by that field. Typed by the
+ * entry's file fields, so renaming one fails the type check here.
+ */
+type DroppedWith<Field extends string> = ReadonlyMap<Field, readonly Field[]>;
+
+// An invalid `icon` takes its `iconImageType` with it, as the load transform
+// does, so the default icon is never drawn with the file's image type.
+const VERTEX_DROPPED_WITH: DroppedWith<keyof VertexStyleFileEntry> = new Map([
+  ["icon", ["iconImageType"]],
+]);
+
+const EDGE_DROPPED_WITH: DroppedWith<keyof EdgeStyleFileEntry> = new Map();
+
+/**
+ * The reason reported for a field the file supplied that was left out only
+ * because `field`, which it goes with, is invalid.
+ */
+function droppedWithMessage(field: string): string {
+  return `left out with the ${field}, which isn't valid`;
+}
+
+/** The reason reported for an invalid `iconImageType` refilled from the icon. */
+const ICON_IMAGE_TYPE_REFILLED_MESSAGE =
+  "isn't valid, so it's taken from the icon instead";
+
+/** The media type of a `data:` URI, or `undefined` for any other value. */
+function dataUriMediaType(value: string): string | undefined {
+  return /^data:([^;,]+)/.exec(value)?.[1];
+}
 
 // --- Parser ---
 
 /**
- * Parses a styling payload (the `data` from the envelope). Import is atomic: on
- * any validation failure this throws {@link StylingParseError} carrying every
- * offending location, and nothing is persisted. On success, unknown fields are
- * stripped silently and entries with no recognized fields are dropped.
+ * Parses a styling payload (the `data` from the envelope). Throws
+ * {@link StylingParseError} when the payload lacks object `vertices` and
+ * `edges`. Otherwise each entry parses on its own: an invalid field is left out
+ * and reported in `droppedFields`, and the rest of the entry and the file still
+ * load. Unknown fields are stripped silently, and entries with no recognized
+ * fields are dropped.
  */
 export function parseStylingPayload(rawData: unknown): StylingParseResult {
-  const result = stylingPayloadSchema.safeParse(rawData, { reportInput: true });
-  if (!result.success) {
-    throw new StylingParseError(result.error.issues.map(toImportIssue));
+  const payload = stylingPayloadSchema.safeParse(rawData, {
+    reportInput: true,
+  });
+  if (!payload.success) {
+    throw new StylingParseError(payload.error.issues.map(toGeneralIssue));
   }
+  const vertices = parseEntries(
+    payload.data.vertices,
+    "vertex",
+    createVertexType,
+    rawEntry =>
+      refillIconImageType(
+        parseEntry(rawEntry, vertexEntrySchema, VERTEX_DROPPED_WITH),
+      ),
+  );
+  const edges = parseEntries(
+    payload.data.edges,
+    "edge",
+    createEdgeType,
+    rawEntry => parseEntry(rawEntry, edgeEntrySchema, EDGE_DROPPED_WITH),
+  );
   return {
-    vertexStyles: toStyleMap(result.data.vertices),
-    edgeStyles: toStyleMap(result.data.edges),
+    vertexStyles: vertices.styles,
+    edgeStyles: edges.styles,
+    droppedFields: [...vertices.droppedFields, ...edges.droppedFields],
   };
 }
 
@@ -226,47 +275,130 @@ export function parseStylingPayloadForVersion(
 }
 
 /**
- * Brands each entry with its `type` and drops entries with no recognized
- * fields (an object of only unknown keys parses to `{}`).
+ * Parses each entry, brands it with its `type`, and drops entries with no
+ * recognized fields (an object of only unknown or invalid keys parses to `{}`).
  */
-function toStyleMap<Type extends string, Fields extends object>(
-  records: Record<Type, Fields>,
-): Map<Type, Fields & { type: Type }> {
+function parseEntries<Type extends string, Fields extends object>(
+  entries: Record<string, unknown>,
+  entityType: DroppedField["entityType"],
+  toType: (typeName: string) => Type,
+  parse: (rawEntry: unknown) => ParsedEntry<Fields>,
+): {
+  styles: Map<Type, Fields & { type: Type }>;
+  droppedFields: DroppedField[];
+} {
   const styles = new Map<Type, Fields & { type: Type }>();
-  for (const [type, fields] of typedEntries(records)) {
-    if (Object.keys(fields).length === 0) {
+  const droppedFields: DroppedField[] = [];
+  for (const [typeName, rawEntry] of Object.entries(entries)) {
+    const { fields, dropped } = parse(rawEntry);
+    for (const field of dropped) {
+      droppedFields.push({ entityType, typeName, ...field });
+    }
+    if (fields === undefined || Object.keys(fields).length === 0) {
       continue;
     }
+    const type = toType(typeName);
     styles.set(type, { type, ...fields });
   }
-  return styles;
+  return { styles, droppedFields };
+}
+
+/** A field left out of one entry, before it is tied to its type. */
+type DroppedFromEntry = Pick<DroppedField, "field" | "value" | "message">;
+
+/** One entry's fields, `undefined` when it is not an object, and what it left out. */
+type ParsedEntry<Fields> = {
+  fields: Fields | undefined;
+  dropped: DroppedFromEntry[];
+};
+
+/**
+ * Parses one entry, leaving out each invalid field and the fields that go with
+ * it. An entry that is not an object yields no fields.
+ */
+function parseEntry<Fields>(
+  rawEntry: unknown,
+  entrySchema: z.ZodType<Fields>,
+  droppedWith: DroppedWith<string>,
+): ParsedEntry<Fields> {
+  const result = entrySchema.safeParse(rawEntry, { reportInput: true });
+  if (result.success) {
+    return { fields: result.data, dropped: [] };
+  }
+  const entry = unknownRecordSchema.safeParse(rawEntry);
+  if (!entry.success) {
+    return {
+      fields: undefined,
+      dropped: result.error.issues.map(toDroppedField),
+    };
+  }
+  const invalid = result.error.issues.map(toDroppedField);
+  const invalidFields = new Set(invalid.map(({ field }) => field));
+  const dropped = invalid.flatMap(issue => [
+    issue,
+    ...(droppedWith.get(issue.field) ?? [])
+      .filter(field => Object.hasOwn(entry.data, field))
+      .filter(field => !invalidFields.has(field))
+      .map(field => ({
+        field,
+        value: entry.data[field],
+        message: droppedWithMessage(issue.field),
+      })),
+  ]);
+  const kept = omitFields(
+    entry.data,
+    dropped.map(({ field }) => field),
+  );
+  return { fields: entrySchema.parse(kept), dropped };
 }
 
 /**
- * Maps a Zod issue to an {@link ImportIssue}, classifying by path depth. A
- * field failure has the full `vertices`/`edges` → type → field shape; a
- * malformed entry stops at the type (reported with `field: "(entry)"`); a bad
- * top-level container is a general, file-level issue. The rejected `value` and
- * human `message` come straight from Zod — `reportInput` populates `input`, and
- * Zod's default messages (or a schema-level `error`) already read well.
+ * A data URI names its own image type, so when the file's `iconImageType` is
+ * invalid and a `data:` icon is kept, the icon's media type takes its place and
+ * the report says so.
  */
-function toImportIssue(issue: z.core.$ZodIssue): ImportIssue {
-  const [section, typeName, ...fieldPath] = issue.path;
-  const value = issue.input;
-  const message = issue.message;
-
-  if (section !== "vertices" && section !== "edges") {
-    return { scope: "general", location: "(file)", value, message };
+function refillIconImageType(
+  parsed: ParsedEntry<z.output<typeof vertexEntrySchema>>,
+): ParsedEntry<z.output<typeof vertexEntrySchema>> {
+  const { fields, dropped } = parsed;
+  if (
+    fields?.iconUrl === undefined ||
+    !dropped.some(({ field }) => field === "iconImageType")
+  ) {
+    return parsed;
   }
-  if (typeName === undefined) {
-    return { scope: "general", location: String(section), value, message };
+  const mediaType = dataUriMediaType(fields.iconUrl);
+  if (mediaType === undefined) {
+    return parsed;
   }
   return {
-    scope: "entry",
-    entityType: section === "vertices" ? "vertex" : "edge",
-    typeName: String(typeName),
-    field: fieldPath.length > 0 ? fieldPath.join(".") : "(entry)",
-    value,
-    message,
+    fields: { ...fields, iconImageType: mediaType },
+    dropped: dropped.map(entry =>
+      entry.field === "iconImageType"
+        ? { ...entry, message: ICON_IMAGE_TYPE_REFILLED_MESSAGE }
+        : entry,
+    ),
+  };
+}
+
+/** Maps a structural Zod issue to where it sits in the file. */
+function toGeneralIssue(issue: z.core.$ZodIssue): GeneralImportIssue {
+  const [section] = issue.path;
+  return {
+    location: section === undefined ? "(file)" : String(section),
+    value: issue.input,
+    message: issue.message,
+  };
+}
+
+/**
+ * Maps an entry's Zod issue to the field it drops. An issue at the entry's root
+ * means the entry is not an object, reported as `"(entry)"`.
+ */
+function toDroppedField(issue: z.core.$ZodIssue): DroppedFromEntry {
+  return {
+    field: issue.path.length > 0 ? issue.path.join(".") : "(entry)",
+    value: issue.input,
+    message: issue.message,
   };
 }
