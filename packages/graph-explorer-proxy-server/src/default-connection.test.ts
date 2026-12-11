@@ -619,6 +619,65 @@ describe("loadDefaultConnection", () => {
     },
   );
 
+  describe("without a URL", () => {
+    it("leaves the Default Connection to the configuration folder, warning that it ignores a value it can't use", () => {
+      const loaded = loadDefaultConnection(
+        createStartupSources({
+          environment: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" },
+        }),
+      );
+
+      expect(loaded.defaultConnection).toStrictEqual({
+        kind: "not-configured",
+      });
+      expect(loaded.warnings).toStrictEqual([
+        "Graph Explorer ignores GRAPH_EXP_NODE_EXPANSION_LIMIT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0.",
+      ]);
+    });
+
+    it("warns once for each value it can't use, naming where each is set", () => {
+      expect(
+        loadDefaultConnection(
+          createStartupSources({
+            environment: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" },
+            dotEnv: { GRAPH_EXP_FETCH_REQUEST_TIMEOUT: "0" },
+          }),
+        ).warnings,
+      ).toStrictEqual([
+        "Graph Explorer ignores GRAPH_EXP_FETCH_REQUEST_TIMEOUT, set in .env, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours).",
+        "Graph Explorer ignores GRAPH_EXP_NODE_EXPANSION_LIMIT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0.",
+      ]);
+    });
+
+    it("warns about nothing for values it can use", () => {
+      expect(
+        loadDefaultConnection(
+          createStartupSources({
+            environment: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "500" },
+          }),
+        ).warnings,
+      ).toStrictEqual([]);
+    });
+  });
+
+  it.for<Record<string, string>>([
+    { GRAPH_CONNECTION_URL: dbUrl },
+    { PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250" },
+  ])("stops for a value it can't use once a source names a URL: %o", url => {
+    const error = catchError(() =>
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { ...url, GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" },
+        }),
+      ),
+    );
+
+    expect(error).toBeInstanceOf(StartupError);
+    expect(error.message).toBe(
+      "Graph Explorer can't start, because it can't use these settings:\n- GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0. It's set in the environment.",
+    );
+  });
+
   describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
     "a %s with a percent-encoded @",
     key => {

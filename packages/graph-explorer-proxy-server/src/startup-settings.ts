@@ -184,6 +184,13 @@ function refusedUrlsMatching(
   );
 }
 
+/** A setting whose value takes effect but that its text rule refuses, with where it is set and the rule's message. */
+export type RefusedSetting = {
+  key: string;
+  source: SettingSource;
+  problem: string;
+};
+
 /**
  * Takes each setting from the first source that sets it, one setting at a
  * time: the environment, `.env.local`, `config.json`, then `.env`. An empty
@@ -196,6 +203,18 @@ export function resolveSettings<S extends Record<string, unknown>>(
   sources: StartupSources,
   definition: SettingsDefinition<S>,
 ): ResolvedSettings<S> {
+  const { resolved, refused } = readSettings(sources, definition);
+  if (refused.length > 0) {
+    throw unusableSettingsError(refused.map(refusedSettingProblem));
+  }
+  return resolved;
+}
+
+/** {@link resolveSettings}, returning each refused value instead of throwing. */
+export function readSettings<S extends Record<string, unknown>>(
+  sources: StartupSources,
+  definition: SettingsDefinition<S>,
+): { resolved: ResolvedSettings<S>; refused: RefusedSetting[] } {
   const tiers: Tier<S>[] = [
     textTier("environment", sources.environment, definition.text),
     textTier(".env.local", sources.dotEnvLocal, definition.text),
@@ -203,7 +222,7 @@ export function resolveSettings<S extends Record<string, unknown>>(
     textTier(".env", sources.dotEnv, definition.text),
   ];
   const resolved: ResolvedSettings<S> = {};
-  const problems: string[] = [];
+  const refused: RefusedSetting[] = [];
   for (const key in definition.text) {
     for (const tier of tiers) {
       const reading = tier.read(key);
@@ -213,18 +232,17 @@ export function resolveSettings<S extends Record<string, unknown>>(
       if (reading.status === "set") {
         resolved[key] = { value: reading.value, source: tier.source };
       } else {
-        problems.push(
-          `- ${reading.problem} It's set in ${placeOf(tier.source)}.`,
-        );
+        refused.push({ key, source: tier.source, problem: reading.problem });
       }
       break;
     }
   }
+  return { resolved, refused };
+}
 
-  if (problems.length > 0) {
-    throw unusableSettingsError(problems);
-  }
-  return resolved;
+/** The `- <problem> It's set in <place>.` line {@link unusableSettingsError} lists for a refused value. */
+export function refusedSettingProblem({ source, problem }: RefusedSetting) {
+  return `- ${problem} It's set in ${placeOf(source)}.`;
 }
 
 /** The {@link StartupError} for settings startup can't use, one `- <problem> It's set in <place>.` line each. */

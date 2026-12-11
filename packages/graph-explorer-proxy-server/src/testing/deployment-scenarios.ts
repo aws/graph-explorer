@@ -1057,6 +1057,28 @@ export const deployments: Deployment[] = [
     expected: servingConnection(proxiedConnection()),
   },
   {
+    name: "a mounted defaultConnection.json with -e GRAPH_EXP_NODE_EXPANSION_LIMIT=0",
+    mountedDefaultConnection: {
+      GRAPH_EXP_CONNECTION_URL: "https://mounted:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: true,
+    },
+    dockerEnv: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" },
+    // 3.3 served the mounted file whatever -e held, so without a URL the bad
+    // limit only warns and the mounted file is still served.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: {
+          GRAPH_EXP_CONNECTION_URL: "https://mounted:8182",
+          GRAPH_EXP_USING_PROXY_SERVER: true,
+        },
+      },
+      warnings: [
+        "Graph Explorer ignores GRAPH_EXP_NODE_EXPANSION_LIMIT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0.",
+      ],
+    }),
+  },
+  {
     name: "config.json with // comments and a trailing comma",
     configJson: `{
   // Connection to my cluster
