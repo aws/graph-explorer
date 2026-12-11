@@ -4,7 +4,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
-import { ConfigJsonError } from "./config-json.ts";
+import { ConfigJsonError, parseConfigJson } from "./config-json.ts";
 import { serverSettingsDefinition } from "./env.ts";
 import { unreadableFileMessage } from "./paths.ts";
 import { StartupError } from "./startup-error.ts";
@@ -20,6 +20,10 @@ import {
   createStartupSources,
   legacyStartupBlock,
 } from "./testing.ts";
+import {
+  type DefaultConnectionUrlReading,
+  defaultConnectionUrlReading,
+} from "./url-settings.ts";
 
 type TestSettings = {
   AWS_REGION: string;
@@ -305,6 +309,54 @@ describe("configJsonOverrideWarnings", () => {
     expect(warning).not.toContain("eu-west-1");
     expect(warning).not.toContain("us-east-1");
   });
+
+  describe("for a URL its rule refuses in both", () => {
+    const urlDefinition: SettingsDefinition<{
+      PUBLIC_OR_PROXY_ENDPOINT: DefaultConnectionUrlReading;
+    }> = {
+      text: {
+        PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlReading(
+          "PUBLIC_OR_PROXY_ENDPOINT",
+        ),
+      },
+      fromConfigJson: configJson => ({
+        PUBLIC_OR_PROXY_ENDPOINT: configJson.PUBLIC_OR_PROXY_ENDPOINT,
+      }),
+    };
+    const refused = parseConfigJson(
+      JSON.stringify({ PUBLIC_OR_PROXY_ENDPOINT: "https://ops:one@public" }),
+      "config.json",
+    );
+
+    it("warns when the two texts differ, though both get the same refusal", () => {
+      expect(
+        configJsonOverrideWarnings(
+          createStartupSources({
+            environment: { PUBLIC_OR_PROXY_ENDPOINT: "https://ops:two@public" },
+            configJson: refused,
+          }),
+          urlDefinition,
+        ),
+      ).toStrictEqual([
+        "PUBLIC_OR_PROXY_ENDPOINT from the environment overrides a different value in config.json.",
+      ]);
+    });
+
+    it("doesn't warn when the two texts match", () => {
+      expect(
+        configJsonOverrideWarnings(
+          createStartupSources({
+            environment: { PUBLIC_OR_PROXY_ENDPOINT: "https://ops:one@public" },
+            configJson: refused,
+            refusedUrlsMatchingEnvironment: new Set([
+              "PUBLIC_OR_PROXY_ENDPOINT",
+            ]),
+          }),
+          urlDefinition,
+        ),
+      ).toStrictEqual([]);
+    });
+  });
 });
 
 describe("readStartupSources", () => {
@@ -334,6 +386,7 @@ describe("readStartupSources", () => {
       environment: { AWS_REGION: "eu-west-1" },
       dotEnvLocal: {},
       configJson: {},
+      refusedUrlsMatchingEnvironment: new Set(),
       dotEnv: {},
       ignoredDotEnvLines: [],
     });
@@ -353,6 +406,7 @@ describe("readStartupSources", () => {
       environment: {},
       dotEnvLocal: { AWS_REGION: "from-env-local" },
       configJson: { AWS_REGION: "from-config-json" },
+      refusedUrlsMatchingEnvironment: new Set(),
       dotEnv: { AWS_REGION: "from-env" },
       ignoredDotEnvLines: [],
     });
@@ -402,6 +456,35 @@ describe("readStartupSources", () => {
         .configJson,
     ).toStrictEqual({});
   });
+
+  it.for<[string, string, string[]]>([
+    [
+      "https://ops:one@public:9250",
+      "https://ops:one@public:9250",
+      ["PUBLIC_OR_PROXY_ENDPOINT"],
+    ],
+    ["https://ops:one@public:9250", "https://ops:two@public:9250", []],
+    ["https://ops:one@public:9250", "https://public:9250", []],
+  ])(
+    "for config.json's refused URL %j and the environment's %j, lists the settings whose texts match",
+    ([configJsonUrl, environmentUrl, expected]) => {
+      fs.writeFileSync(
+        configJsonPath,
+        JSON.stringify({ PUBLIC_OR_PROXY_ENDPOINT: configJsonUrl }),
+      );
+
+      const sources = readStartupSources({
+        environment: { PUBLIC_OR_PROXY_ENDPOINT: environmentUrl },
+        configPath,
+        configJsonPath,
+      });
+
+      expect([...sources.refusedUrlsMatchingEnvironment]).toStrictEqual(
+        expected,
+      );
+      expect(JSON.stringify(sources.configJson)).not.toContain("ops");
+    },
+  );
 
   it("throws for a .env it can't read, naming the file", () => {
     const dotEnvPath = path.join(configPath, ".env");
