@@ -144,6 +144,15 @@ describe("loadStartup", () => {
     });
   });
 
+  it("starts with a warning for a Default Connection value it can't use when no source names a URL", () => {
+    const startup = start({ GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" });
+
+    expect(startup.defaultConnection).toStrictEqual({ kind: "not-configured" });
+    expect(startup.warnings).toStrictEqual([
+      "Graph Explorer ignores GRAPH_EXP_NODE_EXPANSION_LIMIT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0.",
+    ]);
+  });
+
   it("warns when the environment overrides a different config.json value", () => {
     fs.writeFileSync(
       configJsonPath,

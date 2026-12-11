@@ -303,6 +303,7 @@ describe("node-server.ts", () => {
       PROXY_SERVER_HTTP_PORT: "0",
       PROXY_SERVER_HTTPS_CONNECTION: "false",
       LOG_STYLE: "cloudwatch",
+      GRAPH_CONNECTION_URL: "https://db:8182",
       GRAPH_EXP_FETCH_REQUEST_TIMEOUT: "soon",
     });
 

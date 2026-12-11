@@ -233,7 +233,7 @@ A `GRAPH_TYPE` other than `gremlin`, `openCypher`, or `sparql`, or an `IAM` othe
 
 With `IAM=true` and `AWS_REGION` set, a proxied connection's `GRAPH_CONNECTION_URL` must start with `https://`, or the proxy refuses every query. Startup logs a warning that names where `GRAPH_CONNECTION_URL` is set.
 
-A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't such a whole number stops startup, with an error that names the setting and where it's set.
+When a source sets `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT`, a `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't such a whole number stops startup, with an error that names the setting and where it's set. Without either, Graph Explorer serves the configuration folder's `defaultConnection.json` when it has one, and such a value in the environment, `.env.local`, or `.env` only logs a warning that names it. In `config.json`, such a value stops startup either way, as [JSON configuration approach](#json-configuration-approach) describes.
 
 ### JSON configuration approach
 

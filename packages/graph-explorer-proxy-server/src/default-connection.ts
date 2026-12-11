@@ -11,8 +11,10 @@ import {
   configJsonOverrides,
   type LoadedSettings,
   placeOf,
+  readSettings,
+  type RefusedSetting,
+  refusedSettingProblem,
   type ResolvedSettings,
-  resolveSettings,
   settingOrigins,
   type SettingsDefinition,
   settingValues,
@@ -173,12 +175,16 @@ export type LoadedDefaultConnection = LoadedSettings<
  * The {@link DefaultConnection} that every settings source makes together.
  * Throws a {@link StartupError} for a value it can't use, including a URL the
  * connection uses that its rule refuses. A refused URL the connection doesn't
- * use is dropped with a warning.
+ * use is dropped with a warning. Without a URL, the configuration folder's
+ * `defaultConnection.json` applies, so a value it can't use only warns.
  */
 export function loadDefaultConnection(
   sources: StartupSources,
 ): LoadedDefaultConnection {
-  const resolved = resolveSettings(sources, defaultConnectionDefinition);
+  const { resolved, refused } = readSettings(
+    sources,
+    defaultConnectionDefinition,
+  );
   const readings = settingValues(resolved);
   const loaded: LoadedSettings<Partial<DefaultConnectionReadings>> = {
     values: readings,
@@ -192,7 +198,7 @@ export function loadDefaultConnection(
     return {
       ...loaded,
       defaultConnection: { kind: "not-configured" },
-      warnings: [],
+      warnings: refused.map(ignoredWithoutUrlWarning),
     };
   }
 
@@ -200,7 +206,7 @@ export function loadDefaultConnection(
   const urls: Partial<
     Record<DefaultConnectionUrlSetting, DefaultConnectionUrl>
   > = {};
-  const problems: string[] = [];
+  const problems = refused.map(refusedSettingProblem);
   const warnings: string[] = [];
   for (const setting of defaultConnectionUrlSettings) {
     const reading = resolved[setting];
@@ -232,6 +238,10 @@ export function loadDefaultConnection(
     defaultConnection,
     warnings: [...warnings, ...connectionWarnings(defaultConnection, resolved)],
   };
+}
+
+function ignoredWithoutUrlWarning({ key, source, problem }: RefusedSetting) {
+  return `Graph Explorer ignores ${key}, set in ${placeOf(source)}, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: ${problem}`;
 }
 
 /**
