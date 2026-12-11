@@ -14,12 +14,13 @@ export function resolveServerConfig(env: EnvironmentValues) {
   const certificateFilePath = path.join(certificateDir, "server.crt");
 
   const useHttps = env.PROXY_SERVER_HTTPS_CONNECTION;
-  const { port, warnings } = resolvePort(env, useHttps);
+  const { port, portSetting, warnings } = resolvePort(env, useHttps);
 
   return {
     listenAddress: env.PROXY_SERVER_LISTEN_ADDRESS,
     hostCheck: resolveHostCheck(env),
     port,
+    portSetting,
     startupWarnings: warnings,
     useHttps,
     baseUrl: buildBaseUrl(useHttps, env.HOST ?? "localhost", port),
@@ -35,6 +36,8 @@ type Scheme = "http" | "https";
 type DeprecatedPortVariable =
   | "PROXY_SERVER_HTTP_PORT"
   | "PROXY_SERVER_HTTPS_PORT";
+
+type PortSetting = "PROXY_SERVER_PORT" | DeprecatedPortVariable;
 
 type ListenerPorts = {
   defaultPort: number;
@@ -88,8 +91,13 @@ function resolvePort(env: EnvironmentValues, useHttps: boolean) {
     );
   }
 
-  const port = env.PROXY_SERVER_PORT ?? deprecatedPort ?? defaultPort;
-  return { port, warnings };
+  const [portSetting, port]: [PortSetting | undefined, number] =
+    env.PROXY_SERVER_PORT !== undefined
+      ? ["PROXY_SERVER_PORT", env.PROXY_SERVER_PORT]
+      : deprecatedPort !== undefined
+        ? [portVariable, deprecatedPort]
+        : [undefined, defaultPort];
+  return { port, portSetting, warnings };
 }
 
 export function logStartupWarnings(

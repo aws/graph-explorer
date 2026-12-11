@@ -169,6 +169,26 @@ describe("resolveServerConfig", () => {
     });
   });
 
+  it("names the setting the port came from, or none for the default", () => {
+    expect(
+      resolveServerConfig(createTestEnvironment({ PROXY_SERVER_PORT: 8080 }))
+        .portSetting,
+    ).toBe("PROXY_SERVER_PORT");
+    expect(
+      resolveServerConfig(
+        createTestEnvironment({
+          PROXY_SERVER_HTTPS_CONNECTION: false,
+          PROXY_SERVER_HTTP_PORT: 8081,
+        }),
+      ).portSetting,
+    ).toBe("PROXY_SERVER_HTTP_PORT");
+    const fromDefault = resolveServerConfig(
+      createTestEnvironment({ PROXY_SERVER_HTTPS_CONNECTION: true }),
+    );
+    expect(fromDefault.portSetting).toBeUndefined();
+    expect(fromDefault.port).toBe(443);
+  });
+
   it("passes through the listen address from env", () => {
     const config = resolveServerConfig(
       createTestEnvironment({ PROXY_SERVER_LISTEN_ADDRESS: "192.0.2.10" }),
@@ -194,7 +214,7 @@ describe("resolveServerConfig", () => {
         loadServerSettings(
           createStartupSources({ environment: { HOST: "my-host", ...env } }),
           { useImageDefaults: false },
-        ),
+        ).values,
       );
       return { port, startupWarnings, baseUrl };
     }

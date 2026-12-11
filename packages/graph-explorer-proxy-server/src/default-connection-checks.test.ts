@@ -9,6 +9,33 @@ import { createStartupSources, defaultConnectionUrlOf } from "./testing.ts";
 
 const db = defaultConnectionUrlOf("https://db:8182");
 
+describe("Default Connection setting origins", () => {
+  it("names each setting's source, and unset for the rest", () => {
+    const { origins } = loadDefaultConnection(
+      createStartupSources({
+        configJson: {
+          GRAPH_CONNECTION_URL: defaultConnectionUrlOf(
+            "https://from-config-json:8182",
+          ),
+        },
+        dotEnvLocal: { AWS_REGION: "us-west-2" },
+      }),
+    );
+
+    expect(origins).toStrictEqual({
+      PUBLIC_OR_PROXY_ENDPOINT: "unset",
+      GRAPH_TYPE: "unset",
+      SERVICE_TYPE: "unset",
+      USING_PROXY_SERVER: "unset",
+      IAM: "unset",
+      GRAPH_CONNECTION_URL: "config.json",
+      AWS_REGION: ".env.local",
+      GRAPH_EXP_FETCH_REQUEST_TIMEOUT: "unset",
+      GRAPH_EXP_NODE_EXPANSION_LIMIT: "unset",
+    });
+  });
+});
+
 describe("resolved Default Connection", () => {
   it("fills in a proxied connection's defaults and names GRAPH_CONNECTION_URL", () => {
     const { defaultConnection: connection } = loadDefaultConnection(

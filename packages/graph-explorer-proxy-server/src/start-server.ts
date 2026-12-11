@@ -1,7 +1,6 @@
 import packageJson from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
 import { CertificateError } from "./certificates.ts";
-import { type ConfigJsonLocation, locateConfigJson } from "./config-json.ts";
 import { handleError } from "./error-handler.ts";
 import { createLogger } from "./logging.ts";
 import { certificateDir, clientRoot, isDirectory } from "./paths.ts";
@@ -36,17 +35,12 @@ export function startServer({
   }
 
   let startup: Startup;
-  let configJson: ConfigJsonLocation;
   try {
     const args = parseServerArgs(argv);
-    configJson = locateConfigJson({
-      configurationFolder: process.env.CONFIGURATION_FOLDER_PATH,
-      repoRootPath: configJsonPath,
-    });
     startup = loadStartup({
       environment: { ...process.env },
       configPath,
-      configJsonPath: configJson.path,
+      configJsonPath,
       useImageDefaults: args["use-image-defaults"],
     });
   } catch (error) {
@@ -61,15 +55,7 @@ export function startServer({
 
   const { env } = startup;
   const logger = createLogger(env);
-  if (configJson.found) {
-    logger.info("Reading config.json from: %s", configJson.path);
-  } else {
-    logger.info(
-      "No config.json found at: %s",
-      configJson.searched.join(" or "),
-    );
-  }
-  logger.info("Parsed environment values: %o", env);
+  logger.info(startup.settingsSummary);
   logStartupWarnings(startup.warnings, logger);
 
   try {

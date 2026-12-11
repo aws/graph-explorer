@@ -8,9 +8,12 @@ import { z } from "zod";
 
 import { alternatives } from "./config-json.ts";
 import {
+  configJsonOverrides,
+  type LoadedSettings,
   placeOf,
   type ResolvedSettings,
   resolveSettings,
+  settingOrigins,
   type SettingsDefinition,
   settingValues,
   type StartupSources,
@@ -55,7 +58,7 @@ function wholeNumberText(max: number, error: string) {
     .pipe(z.number().int().min(1, { error }).max(max, { error }));
 }
 
-export const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionReadings> =
+const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionReadings> =
   {
     text: {
       PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlReading(
@@ -86,6 +89,9 @@ export const defaultConnectionDefinition: SettingsDefinition<DefaultConnectionRe
     fromConfigJson: configJson => configJson,
   };
 
+/** The file in the configuration folder that `/defaultConnection` serves when no setting names a URL. */
+export const defaultConnectionFileName = "defaultConnection.json";
+
 /**
  * What `/defaultConnection` serves: the {@link ResolvedDefaultConnection}
  * when a source names a URL, or `not-configured` when none does, so a
@@ -111,7 +117,7 @@ export type ResolvedDefaultConnection =
     }
   | { kind: "no-connection" };
 
-/** What browsers and the proxy make of a connection's settings, which its startup warnings read. */
+/** What browsers and the proxy make of a connection's settings, which its startup warnings and the startup summary both read. */
 export type ConnectionChecks = {
   /** Whether browsers know the query language, or there is none. They ignore a connection with one they don't know. */
   knownQueryLanguage: boolean;
@@ -154,11 +160,14 @@ export type DefaultConnectionFields = {
   GRAPH_EXP_NODE_EXPANSION_LIMIT: number | undefined;
 };
 
-/** A {@link DefaultConnection}, and the startup warnings it gives, which name settings and never their values. */
-export type LoadedDefaultConnection = {
-  defaultConnection: DefaultConnection;
-  warnings: string[];
-};
+/**
+ * A {@link DefaultConnection}, the startup warnings it gives, which name
+ * settings and never their values, and the reading each source sets, with
+ * where each came from.
+ */
+export type LoadedDefaultConnection = LoadedSettings<
+  Partial<DefaultConnectionReadings>
+> & { defaultConnection: DefaultConnection; warnings: string[] };
 
 /**
  * The {@link DefaultConnection} that every settings source makes together.
@@ -171,11 +180,20 @@ export function loadDefaultConnection(
 ): LoadedDefaultConnection {
   const resolved = resolveSettings(sources, defaultConnectionDefinition);
   const readings = settingValues(resolved);
+  const loaded: LoadedSettings<Partial<DefaultConnectionReadings>> = {
+    values: readings,
+    origins: settingOrigins(resolved, defaultConnectionDefinition),
+    overrides: configJsonOverrides(sources, defaultConnectionDefinition),
+  };
   if (
     readings.GRAPH_CONNECTION_URL === undefined &&
     readings.PUBLIC_OR_PROXY_ENDPOINT === undefined
   ) {
-    return { defaultConnection: { kind: "not-configured" }, warnings: [] };
+    return {
+      ...loaded,
+      defaultConnection: { kind: "not-configured" },
+      warnings: [],
+    };
   }
 
   const used = usedUrlSetting(readings);
@@ -210,6 +228,7 @@ export function loadDefaultConnection(
     PUBLIC_OR_PROXY_ENDPOINT: urls.PUBLIC_OR_PROXY_ENDPOINT,
   });
   return {
+    ...loaded,
     defaultConnection,
     warnings: [...warnings, ...connectionWarnings(defaultConnection, resolved)],
   };

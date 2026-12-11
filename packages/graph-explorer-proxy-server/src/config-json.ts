@@ -208,13 +208,14 @@ export function readConfigJson(filePath: string): ConfigJsonFile | undefined {
 }
 
 /**
- * Where startup's `config.json` is: the file it reads, or, when there is
- * none, every path it looked at. `path` is the one startup passes on either
- * way.
+ * Where startup's `config.json` is: the `path` startup reads, whether a file
+ * was `found` there, and every path `searched`, in the order looked at.
  */
-export type ConfigJsonLocation =
-  | { found: true; path: string }
-  | { found: false; path: string; searched: string[] };
+export type ConfigJsonLocation = {
+  found: boolean;
+  path: string;
+  searched: string[];
+};
 
 /**
  * The `config.json` startup reads: the one in `configurationFolder`, the
@@ -232,20 +233,17 @@ export function locateConfigJson({
 }): ConfigJsonLocation {
   const rootFile = configJsonStats(repoRootPath);
   if (configurationFolder === undefined) {
-    return rootFile === undefined
-      ? { found: false, path: repoRootPath, searched: [repoRootPath] }
-      : { found: true, path: repoRootPath };
+    return {
+      found: rootFile !== undefined,
+      path: repoRootPath,
+      searched: [repoRootPath],
+    };
   }
   const folderPath = path.join(configurationFolder, "config.json");
+  const searched = [folderPath, repoRootPath];
   const folderFile = configJsonStats(folderPath);
   if (folderFile === undefined) {
-    return rootFile === undefined
-      ? {
-          found: false,
-          path: repoRootPath,
-          searched: [folderPath, repoRootPath],
-        }
-      : { found: true, path: repoRootPath };
+    return { found: rootFile !== undefined, path: repoRootPath, searched };
   }
   if (
     rootFile !== undefined &&
@@ -255,7 +253,7 @@ export function locateConfigJson({
       `Graph Explorer can't start, because both ${folderPath} and ${repoRootPath} exist, and it reads only one config.json. Remove ${repoRootPath} to use the configuration folder's file, or remove ${folderPath} to keep using ${repoRootPath}.`,
     );
   }
-  return { found: true, path: folderPath };
+  return { found: true, path: folderPath, searched };
 }
 
 /**

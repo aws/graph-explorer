@@ -4,8 +4,13 @@ import { z } from "zod";
 import { oneOf } from "./config-json.ts";
 import { StartupError } from "./startup-error.ts";
 import {
+  configJsonOverrides,
+  type LoadedSettings,
   placeOf,
   resolveSettings,
+  type SettingOrigin,
+  type SettingOrigins,
+  settingOrigins,
   type SettingSource,
   type SettingsDefinition,
   settingValues,
@@ -59,6 +64,12 @@ export type EnvironmentValues = Omit<ServerSettings, UnsetByDefault> &
     NEPTUNE_NOTEBOOK: boolean;
   };
 
+/** The server's settings, and where each one came from. */
+export type LoadedServerSettings = LoadedSettings<EnvironmentValues>;
+
+/** A setting's value, and where it came from: a source, what fills it when no source sets it, or `"unset"` for its code default. */
+type FilledSetting<V> = { value: V; source: SettingOrigin };
+
 const portError = "PROXY_SERVER_PORT must be a port number from 1 to 65535.";
 
 /** Any number, as loose as the deprecated port settings have always been. */
@@ -66,7 +77,7 @@ function deprecatedPort(setting: string) {
   return z.coerce.number<string>({ error: `${setting} must be a number.` });
 }
 
-export const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
+const serverSettingsDefinition: SettingsDefinition<ServerSettings> = {
   text: {
     HOST: z.string(),
     PROXY_SERVER_LISTEN_ADDRESS: z.string().refine(value => isIP(value) !== 0, {
@@ -104,14 +115,14 @@ function notebookConflictMessage(source: SettingSource) {
 
 /**
  * The settings every source makes together, then the Neptune Notebook preset
- * for what is still unset, then the image defaults, then the defaults. Throws
- * a {@link StartupError} for a value it can't use, or for the preset with
- * HTTPS on.
+ * for what is still unset, then the image defaults, then the defaults, and
+ * where each one came from. Throws a {@link StartupError} for a value it
+ * can't use, or for the preset with HTTPS on.
  */
 export function loadServerSettings(
   sources: StartupSources,
   { useImageDefaults }: { useImageDefaults: boolean },
-): EnvironmentValues {
+): LoadedServerSettings {
   const resolved = resolveSettings(sources, serverSettingsDefinition);
   // Only the environment applies the preset, and only an exact "true", as 3.3 did.
   const notebook = sources.environment.NEPTUNE_NOTEBOOK === "true";
@@ -124,30 +135,62 @@ export function loadServerSettings(
   }
 
   const settings = settingValues(resolved);
-  return {
+  // The preset fills the port only when neither PROXY_SERVER_PORT nor
+  // PROXY_SERVER_HTTP_PORT is set, and fills PROXY_SERVER_PORT so the
+  // deprecated variable's warning doesn't fire.
+  const notebookPort =
+    notebook && settings.PROXY_SERVER_HTTP_PORT === undefined;
+  // A published port needs every interface inside the container.
+  const listenAddress: FilledSetting<string> =
+    resolved.PROXY_SERVER_LISTEN_ADDRESS ??
+    (useImageDefaults
+      ? { value: "::", source: "image defaults" }
+      : { value: "127.0.0.1", source: "unset" });
+  const httpsConnection: FilledSetting<boolean> =
+    https ??
+    (notebook
+      ? { value: false, source: "notebook preset" }
+      : useImageDefaults
+        ? { value: true, source: "image defaults" }
+        : { value: false, source: "unset" });
+  const port: FilledSetting<number | undefined> =
+    resolved.PROXY_SERVER_PORT ??
+    (notebookPort
+      ? { value: 9250, source: "notebook preset" }
+      : { value: undefined, source: "unset" });
+  const logStyle: FilledSetting<EnvironmentValues["LOG_STYLE"]> =
+    resolved.LOG_STYLE ??
+    (notebook
+      ? { value: "cloudwatch", source: "notebook preset" }
+      : { value: "default", source: "unset" });
+  const values: EnvironmentValues = {
     HOST: settings.HOST,
     NEPTUNE_NOTEBOOK: notebook,
-    // A published port needs every interface inside the container.
-    PROXY_SERVER_LISTEN_ADDRESS:
-      settings.PROXY_SERVER_LISTEN_ADDRESS ??
-      (useImageDefaults ? "::" : "127.0.0.1"),
-    PROXY_SERVER_HTTPS_CONNECTION:
-      settings.PROXY_SERVER_HTTPS_CONNECTION ??
-      (notebook ? false : useImageDefaults),
-    // The preset fills the port only when neither PROXY_SERVER_PORT nor
-    // PROXY_SERVER_HTTP_PORT is set, and fills PROXY_SERVER_PORT so the
-    // deprecated variable's warning doesn't fire.
-    PROXY_SERVER_PORT:
-      settings.PROXY_SERVER_PORT ??
-      (notebook && settings.PROXY_SERVER_HTTP_PORT === undefined
-        ? 9250
-        : undefined),
+    PROXY_SERVER_LISTEN_ADDRESS: listenAddress.value,
+    PROXY_SERVER_HTTPS_CONNECTION: httpsConnection.value,
+    PROXY_SERVER_PORT: port.value,
     PROXY_SERVER_HTTPS_PORT: settings.PROXY_SERVER_HTTPS_PORT,
     PROXY_SERVER_HTTP_PORT: settings.PROXY_SERVER_HTTP_PORT,
     LOG_LEVEL: settings.LOG_LEVEL ?? "info",
-    LOG_STYLE: settings.LOG_STYLE ?? (notebook ? "cloudwatch" : "default"),
+    LOG_STYLE: logStyle.value,
     PROXY_SERVER_CORS_ORIGIN: settings.PROXY_SERVER_CORS_ORIGIN,
     PROXY_SERVER_ALLOWED_DB_ORIGINS: settings.PROXY_SERVER_ALLOWED_DB_ORIGINS,
+  };
+  const origins: SettingOrigins<EnvironmentValues> = {
+    NEPTUNE_NOTEBOOK:
+      sources.environment.NEPTUNE_NOTEBOOK === undefined
+        ? "unset"
+        : "environment",
+    ...settingOrigins(resolved, serverSettingsDefinition),
+    PROXY_SERVER_LISTEN_ADDRESS: listenAddress.source,
+    PROXY_SERVER_HTTPS_CONNECTION: httpsConnection.source,
+    PROXY_SERVER_PORT: port.source,
+    LOG_STYLE: logStyle.source,
+  };
+  return {
+    values,
+    origins,
+    overrides: configJsonOverrides(sources, serverSettingsDefinition),
   };
 }
 

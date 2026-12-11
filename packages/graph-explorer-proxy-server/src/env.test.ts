@@ -11,9 +11,8 @@ function load(
   sources: Partial<StartupSources> = {},
   { useImageDefaults = false }: { useImageDefaults?: boolean } = {},
 ) {
-  return loadServerSettings(createStartupSources(sources), {
-    useImageDefaults,
-  });
+  return loadServerSettings(createStartupSources(sources), { useImageDefaults })
+    .values;
 }
 
 function fromEnvironment(environment: Record<string, string>) {
@@ -814,4 +813,127 @@ describe("ignoredNotebookWarnings", () => {
       ).toStrictEqual([]);
     },
   );
+});
+
+describe("setting origins", () => {
+  function originsOf(
+    sources: Partial<StartupSources> = {},
+    { useImageDefaults = false }: { useImageDefaults?: boolean } = {},
+  ) {
+    return loadServerSettings(createStartupSources(sources), {
+      useImageDefaults,
+    }).origins;
+  }
+
+  it("marks every setting unset when no source sets anything", () => {
+    expect(originsOf()).toStrictEqual({
+      NEPTUNE_NOTEBOOK: "unset",
+      HOST: "unset",
+      PROXY_SERVER_LISTEN_ADDRESS: "unset",
+      PROXY_SERVER_HTTPS_CONNECTION: "unset",
+      PROXY_SERVER_PORT: "unset",
+      PROXY_SERVER_HTTPS_PORT: "unset",
+      PROXY_SERVER_HTTP_PORT: "unset",
+      LOG_LEVEL: "unset",
+      LOG_STYLE: "unset",
+      PROXY_SERVER_CORS_ORIGIN: "unset",
+      PROXY_SERVER_ALLOWED_DB_ORIGINS: "unset",
+    });
+  });
+
+  it("takes HTTPS and the listen address from the image defaults in the image", () => {
+    const origins = originsOf({}, { useImageDefaults: true });
+
+    expect({
+      PROXY_SERVER_LISTEN_ADDRESS: origins.PROXY_SERVER_LISTEN_ADDRESS,
+      PROXY_SERVER_HTTPS_CONNECTION: origins.PROXY_SERVER_HTTPS_CONNECTION,
+    }).toStrictEqual({
+      PROXY_SERVER_LISTEN_ADDRESS: "image defaults",
+      PROXY_SERVER_HTTPS_CONNECTION: "image defaults",
+    });
+  });
+
+  it("takes the listen address from .env over the image defaults", () => {
+    expect(
+      originsOf(
+        { dotEnv: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" } },
+        { useImageDefaults: true },
+      ).PROXY_SERVER_LISTEN_ADDRESS,
+    ).toBe(".env");
+  });
+
+  it("takes HTTPS, the port, and the log style from the notebook preset", () => {
+    const origins = originsOf({ environment: { NEPTUNE_NOTEBOOK: "true" } });
+
+    expect({
+      NEPTUNE_NOTEBOOK: origins.NEPTUNE_NOTEBOOK,
+      PROXY_SERVER_HTTPS_CONNECTION: origins.PROXY_SERVER_HTTPS_CONNECTION,
+      PROXY_SERVER_PORT: origins.PROXY_SERVER_PORT,
+      LOG_STYLE: origins.LOG_STYLE,
+    }).toStrictEqual({
+      NEPTUNE_NOTEBOOK: "environment",
+      PROXY_SERVER_HTTPS_CONNECTION: "notebook preset",
+      PROXY_SERVER_PORT: "notebook preset",
+      LOG_STYLE: "notebook preset",
+    });
+  });
+
+  it("takes the port and the log style from the environment over the notebook preset", () => {
+    const origins = originsOf({
+      environment: {
+        NEPTUNE_NOTEBOOK: "true",
+        PROXY_SERVER_PORT: "9000",
+        LOG_STYLE: "default",
+      },
+    });
+
+    expect({
+      PROXY_SERVER_PORT: origins.PROXY_SERVER_PORT,
+      LOG_STYLE: origins.LOG_STYLE,
+    }).toStrictEqual({
+      PROXY_SERVER_PORT: "environment",
+      LOG_STYLE: "environment",
+    });
+  });
+
+  it("leaves the port unset under the notebook preset when PROXY_SERVER_HTTP_PORT is set", () => {
+    const origins = originsOf({
+      environment: { NEPTUNE_NOTEBOOK: "true", PROXY_SERVER_HTTP_PORT: "8080" },
+    });
+
+    expect({
+      PROXY_SERVER_PORT: origins.PROXY_SERVER_PORT,
+      PROXY_SERVER_HTTP_PORT: origins.PROXY_SERVER_HTTP_PORT,
+    }).toStrictEqual({
+      PROXY_SERVER_PORT: "unset",
+      PROXY_SERVER_HTTP_PORT: "environment",
+    });
+  });
+
+  it("takes HOST from the environment", () => {
+    expect(originsOf({ environment: { HOST: "graph.example.com" } }).HOST).toBe(
+      "environment",
+    );
+  });
+
+  it("takes HOST from .env when only .env sets it", () => {
+    expect(originsOf({ dotEnv: { HOST: "graph.example.com" } }).HOST).toBe(
+      ".env",
+    );
+  });
+
+  it("names .env for a setting only .env sets", () => {
+    expect(originsOf({ dotEnv: { LOG_LEVEL: "debug" } }).LOG_LEVEL).toBe(
+      ".env",
+    );
+  });
+
+  it("names config.json over the image defaults", () => {
+    expect(
+      originsOf(
+        { configJson: { PROXY_SERVER_HTTPS_CONNECTION: false } },
+        { useImageDefaults: true },
+      ).PROXY_SERVER_HTTPS_CONNECTION,
+    ).toBe("config.json");
+  });
 });

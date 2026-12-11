@@ -20,12 +20,33 @@ import {
 import { StartupError } from "./startup-error.ts";
 import { defaultConnectionUrlSettings, isRefusedUrl } from "./url-settings.ts";
 
+/** Every settings source, highest precedence first. */
+export const settingSources = [
+  "environment",
+  ".env.local",
+  "config.json",
+  ".env",
+] as const;
+
 /** Where a setting's value came from. */
-export type SettingSource =
-  | "environment"
-  | ".env.local"
-  | "config.json"
-  | ".env";
+export type SettingSource = (typeof settingSources)[number];
+
+/** Where a setting the server starts with came from: a settings source, the preset or image defaults that fill it, or `"unset"` when none of them sets it, so it has its code default or no value. */
+export type SettingOrigin =
+  | SettingSource
+  | "notebook preset"
+  | "image defaults"
+  | "unset";
+
+/** Each setting's {@link SettingOrigin}. */
+export type SettingOrigins<S> = { [K in keyof S]-?: SettingOrigin };
+
+/** A group of settings, where each one came from, and each one the environment sets to a value other than config.json's. */
+export type LoadedSettings<S> = {
+  values: S;
+  origins: SettingOrigins<S>;
+  overrides: (keyof S)[];
+};
 
 /** What each settings source holds. */
 export type StartupSources = {
@@ -33,8 +54,8 @@ export type StartupSources = {
   environment: Record<string, string | undefined>;
   /** The variables in the configuration folder's `.env.local`, or none without one. */
   dotEnvLocal: Record<string, string>;
-  /** The settings in `config.json`, or none without one. */
-  configJson: ConfigJsonSettings;
+  /** The settings in `config.json`, or `undefined` without one. */
+  configJson: ConfigJsonSettings | undefined;
   /** Each Default Connection URL setting that `config.json` sets to a value its rule refuses, and the environment to the same text. A refusal keeps no text, so this is how startup tells whether the two match. */
   refusedUrlsMatchingEnvironment: ReadonlySet<string>;
   /** The variables in the configuration folder's `.env`, or none without one. */
@@ -92,8 +113,11 @@ function textTier<S extends Record<string, unknown>>(
 
 /** The `config.json` source, whose values already have their types. */
 function configJsonTier<S extends Record<string, unknown>>(
-  values: Partial<S>,
+  configJson: ConfigJsonSettings | undefined,
+  definition: SettingsDefinition<S>,
 ): Tier<S> {
+  const values: Partial<S> =
+    configJson === undefined ? {} : definition.fromConfigJson(configJson);
   return {
     source: "config.json",
     read<K extends keyof S & string>(key: K): TierReading<S[K]> {
@@ -133,7 +157,7 @@ export function readStartupSources({
   return {
     environment: { ...environment },
     dotEnvLocal,
-    configJson: configJson?.settings ?? {},
+    configJson: configJson?.settings,
     refusedUrlsMatchingEnvironment: refusedUrlsMatching(
       environment,
       configJson,
@@ -175,7 +199,7 @@ export function resolveSettings<S extends Record<string, unknown>>(
   const tiers: Tier<S>[] = [
     textTier("environment", sources.environment, definition.text),
     textTier(".env.local", sources.dotEnvLocal, definition.text),
-    configJsonTier(definition.fromConfigJson(sources.configJson)),
+    configJsonTier(sources.configJson, definition),
     textTier(".env", sources.dotEnv, definition.text),
   ];
   const resolved: ResolvedSettings<S> = {};
@@ -211,23 +235,18 @@ export function unusableSettingsError(problems: string[]) {
   );
 }
 
-/**
- * A startup warning for each setting the environment sets to a value other
- * than the one config.json gives, naming the setting and never either value.
- */
-export function configJsonOverrideWarnings<S extends Record<string, unknown>>(
+/** Each setting the environment sets to a value other than the one config.json gives. */
+export function configJsonOverrides<S extends Record<string, unknown>>(
   sources: StartupSources,
   definition: SettingsDefinition<S>,
-): string[] {
+): Array<keyof S & string> {
   const environment = textTier(
     "environment",
     sources.environment,
     definition.text,
   );
-  const configJson = configJsonTier(
-    definition.fromConfigJson(sources.configJson),
-  );
-  const warnings: string[] = [];
+  const configJson = configJsonTier(sources.configJson, definition);
+  const overrides: Array<keyof S & string> = [];
   for (const key in definition.text) {
     const fromEnvironment = environment.read(key);
     const fromConfigJson = configJson.read(key);
@@ -236,12 +255,10 @@ export function configJsonOverrideWarnings<S extends Record<string, unknown>>(
       fromConfigJson.status === "set" &&
       !sameValue(key, fromEnvironment.value, fromConfigJson.value, sources)
     ) {
-      warnings.push(
-        `${key} from the environment overrides a different value in config.json.`,
-      );
+      overrides.push(key);
     }
   }
-  return warnings;
+  return overrides;
 }
 
 /** Whether the environment's and config.json's values for `key` are the same. Two refused URLs hold only their rule's message, so their texts decide. */
@@ -254,6 +271,24 @@ function sameValue(
   return isRefusedUrl(fromEnvironment) && isRefusedUrl(fromConfigJson)
     ? sources.refusedUrlsMatchingEnvironment.has(key)
     : isDeepStrictEqual(fromEnvironment, fromConfigJson);
+}
+
+/** The startup warning for a setting the environment sets to a value other than config.json's, naming the setting and never either value. */
+export function configJsonOverrideWarning(key: string): string {
+  return `${key} from the environment overrides a different value in config.json.`;
+}
+
+/** Each setting's source, or `"unset"` for one that no source sets. */
+export function settingOrigins<S extends Record<string, unknown>>(
+  resolved: ResolvedSettings<S>,
+  definition: SettingsDefinition<S>,
+): SettingOrigins<S> {
+  const origins: Partial<SettingOrigins<S>> = {};
+  for (const key in definition.text) {
+    origins[key] = resolved[key]?.source ?? "unset";
+  }
+  // The loop sets every key definition.text has, which is every key of S.
+  return origins as SettingOrigins<S>;
 }
 
 /** Each resolved setting's value, without its source. */

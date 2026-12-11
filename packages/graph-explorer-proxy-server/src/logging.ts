@@ -70,15 +70,25 @@ export function logRequestAndResponse(req: Request, res: Response) {
   }
 }
 
+function unicodeEscape(char: string) {
+  return `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}
+
 /**
  * Replaces DEL and the C1 control characters with `\uXXXX` escapes. Pino's
  * JSON serialization already escapes the C0 characters, but not these.
  */
 export function escapeControlCharacters(text: string) {
-  return text.replace(
-    /[\u007f-\u009f]/g,
-    char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+  return text.replace(/[\u007f-\u009f]/g, unicodeEscape);
+}
+
+/**
+ * Replaces every control character, line breaks and tabs included, and the
+ * Unicode line and paragraph separators with `\uXXXX` escapes, for a value
+ * inside a multi-line message, which pino-pretty prints as it is.
+ */
+export function escapeEveryControlCharacter(text: string) {
+  return text.replace(/[\p{Cc}\u2028\u2029]/gu, unicodeEscape);
 }
 
 /** Path of the route that records log entries sent by the browser. */

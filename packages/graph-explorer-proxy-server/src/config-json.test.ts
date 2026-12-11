@@ -564,7 +564,7 @@ describe("locateConfigJson", () => {
         configurationFolder: undefined,
         repoRootPath: rootPath,
       }),
-    ).toEqual({ found: true, path: rootPath });
+    ).toEqual({ found: true, path: rootPath, searched: [rootPath] });
   });
 
   it("returns the configuration folder's config.json when it has one", () => {
@@ -572,7 +572,11 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: folderPath });
+    ).toEqual({
+      found: true,
+      path: folderPath,
+      searched: [folderPath, rootPath],
+    });
   });
 
   it("falls back to the repository root's config.json when the configuration folder has none", () => {
@@ -580,7 +584,11 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: rootPath });
+    ).toEqual({
+      found: true,
+      path: rootPath,
+      searched: [folderPath, rootPath],
+    });
   });
 
   it("falls back when the configuration folder's config.json is a directory, as Docker creates at a missing bind source", () => {
@@ -589,7 +597,11 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: rootPath });
+    ).toEqual({
+      found: true,
+      path: rootPath,
+      searched: [folderPath, rootPath],
+    });
   });
 
   it("reports the repository root's path as the only one searched when CONFIGURATION_FOLDER_PATH is unset and it has no config.json", () => {
@@ -635,7 +647,7 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: root, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: rootPath });
+    ).toEqual({ found: true, path: rootPath, searched: [rootPath, rootPath] });
   });
 
   it("returns the folder's path when the configuration folder is a link to the repository root", () => {
@@ -645,7 +657,11 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: link, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: path.join(link, "config.json") });
+    ).toEqual({
+      found: true,
+      path: path.join(link, "config.json"),
+      searched: [path.join(link, "config.json"), rootPath],
+    });
   });
 
   it("returns the folder's path when its config.json is a hard link to the repository root's", () => {
@@ -654,7 +670,11 @@ describe("locateConfigJson", () => {
 
     expect(
       locateConfigJson({ configurationFolder: config, repoRootPath: rootPath }),
-    ).toEqual({ found: true, path: folderPath });
+    ).toEqual({
+      found: true,
+      path: folderPath,
+      searched: [folderPath, rootPath],
+    });
   });
 
   it("returns the folder's path when a relative configuration folder names the repository root", () => {
@@ -666,7 +686,11 @@ describe("locateConfigJson", () => {
         configurationFolder: relativeRoot,
         repoRootPath: rootPath,
       }),
-    ).toEqual({ found: true, path: path.join(relativeRoot, "config.json") });
+    ).toEqual({
+      found: true,
+      path: path.join(relativeRoot, "config.json"),
+      searched: [path.join(relativeRoot, "config.json"), rootPath],
+    });
   });
 
   it("throws for a configuration folder it can't read, naming the path and the error code", ({
