@@ -112,6 +112,11 @@ describe("deployment scenarios: image startup", () => {
     );
     seedTemplates(generatedCertDir);
     generateCertificates(generatedCertDir, "localhost");
+    // Stands in for names.crt, the certificate generation reads the server certificate's names from.
+    fs.copyFileSync(
+      path.join(generatedCertDir, "server.crt"),
+      path.join(generatedCertDir, "names.crt"),
+    );
   });
 
   afterAll(() => {
