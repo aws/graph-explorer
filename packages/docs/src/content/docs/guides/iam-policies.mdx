@@ -34,7 +34,7 @@ Replace each placeholder, including its square brackets, before you attach the p
 - `[NEPTUNE_CLUSTER_RESOURCE_ID]`: the cluster resource ID of your Neptune cluster, shown on its **Configuration** tab and starting with `cluster-`. This is not the cluster identifier.
 - `[NEPTUNE_GRAPH_RESOURCE_ID]`: the graph identifier of your Neptune Analytics graph, starting with `g-`
 
-If Neptune still refuses requests after you attach the policy, see [Requests Refused by Neptune](../troubleshooting/#requests-refused-by-neptune).
+If Neptune still refuses requests after you attach the policy, see [Requests refused by Neptune](../troubleshooting/#requests-refused-by-neptune).
 
 ## Resource scope
 
@@ -44,4 +44,4 @@ The `/*` at the end of the Neptune Database ARN is part of the format Neptune re
 
 ## SageMaker notebooks
 
-The sample policies for SageMaker notebooks are separate and grant every database action, because the notebook role is shared with other tools on the instance. See [Minimum Database Permissions](../deploy-to-sagemaker/#minimum-database-permissions).
+The sample policies for SageMaker notebooks are separate and grant every database action, because the notebook role is shared with other tools on the instance. See [Minimum database permissions](../deploy-to-sagemaker/#minimum-database-permissions).
