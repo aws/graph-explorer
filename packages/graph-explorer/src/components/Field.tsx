@@ -61,12 +61,12 @@ const fieldVariants = cva({
       horizontal: [
         "flex-row items-center",
         "*:data-[slot=field-label]:flex-auto",
-        "has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        "has-[>[data-slot=field-content]]:items-start",
       ],
       responsive: [
         "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto [&>.sr-only]:w-auto",
         "@md/field-group:*:data-[slot=field-label]:flex-auto",
-        "@md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        "@md/field-group:has-[>[data-slot=field-content]]:items-start",
       ],
     },
   },
@@ -99,6 +99,24 @@ function FieldContent({ className, ...props }: ComponentPropsWithRef<"div">) {
       data-slot="field-content"
       className={cn(
         "group/field-content flex flex-1 flex-col gap-1.5 leading-snug",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * Holds a switch, radio, or checkbox beside a FieldContent, centered on the
+ * label's first line. Its height is one line of the label's default type, so a
+ * row that resizes its label passes the same text size and leading here.
+ */
+function FieldControl({ className, ...props }: ComponentPropsWithRef<"div">) {
+  return (
+    <div
+      data-slot="field-control"
+      className={cn(
+        "flex h-[1lh] shrink-0 items-center text-sm leading-snug",
         className,
       )}
       {...props}
@@ -245,5 +263,6 @@ export {
   FieldSeparator,
   FieldSet,
   FieldContent,
+  FieldControl,
   FieldTitle,
 };

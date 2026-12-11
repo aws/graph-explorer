@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { ColorPopover } from "../ColorPopover";
 import { NumberInput } from "../NumberInput";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "../Select";
+import { Switch } from "../Switch";
 import { useFieldParts, useIsFieldInvalid } from "./fieldParts";
 import { useFieldContext } from "./formContexts";
 
@@ -23,6 +24,30 @@ export function BoundNumberInput(
       name={field.name}
       value={field.state.value}
       onValueChange={field.handleChange}
+      onBlur={field.handleBlur}
+      aria-invalid={isInvalid}
+      aria-describedby={describedBy}
+    />
+  );
+}
+
+/** Switch bound to the surrounding boolean field. */
+export function BoundSwitch(
+  props: Omit<
+    ComponentPropsWithRef<typeof Switch>,
+    "id" | "name" | "checked" | "onCheckedChange" | "onBlur"
+  >,
+) {
+  const field = useFieldContext<boolean>();
+  const { controlId, describedBy } = useFieldParts("field.Switch");
+  const isInvalid = useIsFieldInvalid();
+  return (
+    <Switch
+      {...props}
+      id={controlId}
+      name={field.name}
+      checked={field.state.value}
+      onCheckedChange={field.handleChange}
       onBlur={field.handleBlur}
       aria-invalid={isInvalid}
       aria-describedby={describedBy}
