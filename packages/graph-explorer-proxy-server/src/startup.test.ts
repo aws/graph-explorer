@@ -68,7 +68,7 @@ describe("loadStartup", () => {
     expect(startup.warnings).toStrictEqual([
       "Ignored lines 2-7 of .env, which earlier versions of Graph Explorer added at every start. You can delete them.",
       "PROXY_SERVER_HTTPS_PORT is deprecated. Use PROXY_SERVER_PORT instead.",
-      "There's no Default Connection, because USING_PROXY_SERVER is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.",
+      "There's no Default Connection, because USING_PROXY_SERVER, set in the environment, is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.",
     ]);
   });
 
