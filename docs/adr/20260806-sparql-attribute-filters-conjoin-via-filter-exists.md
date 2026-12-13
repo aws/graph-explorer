@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-06
-- **Related:** `connector/sparql/fetchNeighbors/oneHopNeighborsTemplate.ts` (`getFilterTemplate`), reached by `oneHopNeighborsTemplate` and, via `findNeighborsUsingFilters`, by `oneHopNeighborsBlankNodesIdsTemplate.ts`. `docs/agents/connectors.md`. Builds on `docs/adr/20260805-sparql-literal-escaping-and-iri-forbidding.md` (#2054, IRI forbidding) and #2058 (`CONTAINS`/`LCASE` substring matching).
+- **Related:** `connector/sparql/fetchNeighbors/oneHopNeighborsTemplate.ts` (`getFilterTemplate`), reached by `oneHopNeighborsTemplate` and, via `findNeighborsUsingFilters`, by `oneHopNeighborsBlankNodesIdsTemplate.ts`. `AGENTS.md`. Builds on `docs/adr/20260805-sparql-literal-escaping-and-iri-forbidding.md` (#2054, IRI forbidding) and #2058 (`CONTAINS`/`LCASE` substring matching).
 
 ## Context
 
