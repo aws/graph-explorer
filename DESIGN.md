@@ -9,12 +9,12 @@ The visual design system for the Graph Explorer app. The docs site has its own t
 Colors flow in one direction:
 
 1. **Palette scales** — raw oklch color ramps defined in `@theme` (e.g. `brand-50` through `brand-950`, `gray-50` through `gray-950`). These are the source values.
-2. **Semantic tokens** — named roles that reference palette values (e.g. `--color-primary: var(--color-brand-500)`). Defined in `@theme` in `index.css`.
+2. **Semantic tokens** — named roles that reference palette values (e.g. `--color-primary: var(--color-brand-500)`).
 3. **Components** — use semantic tokens via Tailwind classes (`bg-primary`, `text-foreground`). Components should not reach for palette scales directly.
 
 ### The gray palette
 
-The Tailwind neutral scales (`slate`, `zinc`, `neutral`, `stone`) are removed. `gray-*` is redefined with zinc's oklch values — a single neutral scale under a familiar name. When you write `bg-gray-100`, you get zinc-100. This is intentional and documented, not an accident.
+The Tailwind neutral scales (`slate`, `zinc`, `neutral`, `stone`) are removed. `gray-*` is redefined with zinc's oklch values — a single neutral scale under a familiar name. When you write `bg-gray-100`, you get zinc-100.
 
 ### Semantic token vocabulary
 

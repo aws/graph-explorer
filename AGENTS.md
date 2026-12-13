@@ -53,7 +53,7 @@ Correct behavior is necessary but not sufficient — structural quality is a har
 
 Read the relevant doc before working in that area:
 
-- `docs/agents/design.md` — visual design system: color tokens, dark mode policy, Tailwind conventions
+- `DESIGN.md` — visual design system: color tokens, dark mode policy, Tailwind conventions
 - `packages/docs/DESIGN.md` — the docs site's own theme: palette, type scale, cards, buttons, light and dark themes
 - `docs/agents/react.md` — components, hooks, state, forms, concurrent rendering, accessibility, query-language translation
 - `docs/agents/testing.md` — Vitest patterns, DbState, factories, backward-compat

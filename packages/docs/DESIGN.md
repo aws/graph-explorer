@@ -67,7 +67,7 @@ components:
 
 # Graph Explorer docs site design
 
-Governs the styling of `packages/docs`: `src/styles/tokens.css`, `src/styles/custom.css`, and the components in `src/components/`. The Graph Explorer application has its own system in `docs/agents/design.md`. The two share the blue brand (hue about 247, `packages/graph-explorer/src/index.css`), not tokens.
+Governs the styling of `packages/docs`: `src/styles/tokens.css`, `src/styles/custom.css`, and the components in `src/components/`. The Graph Explorer application has its own system in the root `DESIGN.md`. The two share the blue brand (hue about 247, `packages/graph-explorer/src/index.css`), not tokens.
 
 The site is Starlight with the Starlight CSS variables overridden. Change a color, font, or shadow by setting the `--sl-*` variable in `tokens.css`, not by restating the value on an element.
 

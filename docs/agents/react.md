@@ -24,7 +24,7 @@
 - **Select vs. Combobox:** `Select`/`SelectField` wrap Radix and are for small, bounded option lists. `Combobox` wraps Base UI + TanStack Virtual and is for schema-sized or unbounded lists that need type-to-filter and virtualization. Don't introduce a third picker primitive — extend `Combobox` instead. See `docs/adr/20260814-base-ui-combobox-for-virtualized-search.md`.
 - Build interactive primitives on Radix through the unified `radix-ui` package, not the scoped `@radix-ui/*` packages
 - Follow shadcn/ui patterns without depending on it: copy the primitive into `src/components/` and adapt it
-- Compose classes with `cn()` from `src/utils/cn.ts`. For conditional styles, use the `data-*` variants in `docs/agents/design.md`
+- Compose classes with `cn()` from `src/utils/cn.ts`. For conditional styles, use the `data-*` variants in `DESIGN.md`
 
 ## Accessibility
 
