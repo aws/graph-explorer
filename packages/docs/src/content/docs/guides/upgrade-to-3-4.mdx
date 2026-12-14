@@ -11,7 +11,7 @@ Before you upgrade, note how you run Graph Explorer and where its settings come 
 
 Find your setup below, and read the sections it lists.
 
-- **Amazon SageMaker notebooks that run the sample script:** usually nothing to do. Read [Amazon SageMaker sample script](#amazon-sagemaker-sample-script) if your lifecycle configuration downloads the script from its old URL, or if you edited its `docker run` command.
+- **Amazon SageMaker notebooks:** the Graph Explorer that comes with a Neptune notebook needs no changes. Read only [Supported browsers](#supported-browsers).
 - **The Docker image on your own host:** read [Where settings come from](#where-settings-come-from), [Settings that stop startup](#settings-that-stop-startup), [Certificates](#certificates), and [Port and log settings](#port-and-log-settings). If you build your own image or override the entrypoint, also read [Images you build or start your own way](#images-you-build-or-start-your-own-way) and [Who can reach Graph Explorer](#who-can-reach-graph-explorer).
 - **Kubernetes:** read the same sections as for the Docker image. Also check for a Service named `proxy-server` and for `command:` or `args` entries on the container.
 - **Running from source:** read [Who can reach Graph Explorer](#who-can-reach-graph-explorer), [Certificates](#certificates), [Port and log settings](#port-and-log-settings), and [Where settings come from](#where-settings-come-from).
