@@ -5,6 +5,7 @@ overrides:
   semver@<7.0.0: ">=7.7.3"
   "@babel/core@<7.29.1": ">=7.29.1 <8"
   brace-expansion@>=5.0.0 <5.0.7: ">=5.0.7"
+  css-what@<8.1.0: ">=8.1.0"
   dompurify@<3.5.0: ">=3.5.0"
   esbuild@>=0.17.0 <0.28.1: ">=0.28.1"
   flatted@<3.4.2: ">=3.4.2"
@@ -36,14 +37,6 @@ blockExoticSubdeps: true
 # Refuse to install a package version whose trust evidence is weaker than a
 # previously published version of that package
 trustPolicy: no-downgrade
-# tsrs's first release was a staged publish, so pnpm ranks its later
-# trusted-publisher releases as weaker. Exclude only the version Vite+
-# bundles, so every other tsrs release still gets checked. When Vite+ bundles
-# another tsrs, check that release's provenance before moving the version, and
-# drop the entry once vp install succeeds without it.
-# See https://github.com/oxc-project/tsrs/issues/945
-trustPolicyExclude:
-  - tsrs@7.1.0-beta.tsrs2
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vite-plus: 1.7.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite-plus: 1.10.0

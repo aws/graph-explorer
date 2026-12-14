@@ -56,7 +56,7 @@ Dependabot bumps `vite-plus` in `pnpm-workspace.yaml` but not the `vite` catalog
 
 1. Set the `vite` catalog entry to the alias that `vite-plus` release declares, which `pnpm view vite-plus@<version> dependencies.vite` prints. Since Vite+ 1.7.0, the `@voidzero-dev/vite-plus-core` version encodes the bundled Vite version, such as `8.3.8000` for Vite 8.3.8, so it no longer matches the `vite-plus` version.
 2. Run `vp install`, which also refreshes the Vite+ block in `AGENTS.md`.
-3. If the install fails with a trust downgrade for `tsrs`, the new release bundles a different `tsrs`, which `pnpm view vite-plus@<version> dependencies.tsrs` prints. Confirm on npm that the version is a trusted-publisher release with provenance, then move the `trustPolicyExclude` entry in `pnpm-workspace.yaml` to it. Drop the entry once `vp install` succeeds without it. The cause is tracked in [tsrs#945](https://github.com/oxc-project/tsrs/issues/945).
+3. If the install fails with a trust downgrade for `tsrs`, the new release bundles a different `tsrs`, which `pnpm view vite-plus@<version> dependencies.tsrs` prints. Confirm on npm that the version is a trusted-publisher release with provenance, then add a `trustPolicyExclude` entry for that exact version to `pnpm-workspace.yaml`, with its reason in a comment. Drop the entry once `vp install` succeeds without it. The cause is tracked in [tsrs#945](https://github.com/oxc-project/tsrs/issues/945).
 4. Run `pnpm checks` and `pnpm test` to confirm nothing else broke.
 5. Commit `pnpm-workspace.yaml`, `pnpm-lock.yaml`, and `AGENTS.md` to the Dependabot pull request.
 
@@ -270,7 +270,7 @@ The `pnpm-workspace.yaml` file includes several settings that harden the project
 - **`allowBuilds`** — A map giving each dependency that wants to run a build script (e.g. `postinstall`) an explicit `true` or `false`. Anything absent from the map fails the install, because pnpm's own `strictDepBuilds` is on by default.
 - **`blockExoticSubdeps`** — Transitive dependencies cannot resolve to git repositories or raw tarball URLs. Only direct dependencies in `package.json` may use exotic sources.
 - **`trustPolicy`** — Refuses to install a package version whose publish-time trust evidence (provenance, signatures) is weaker than a previously published version of that package.
-- **`trustPolicyExclude`** — Exact package versions exempt from `trustPolicy`, each with its reason in a comment. It holds the `tsrs` version Vite+ bundles, because `tsrs` was first published with a stronger method than its later releases, so pnpm reads every real release as a downgrade.
+- **`trustPolicyExclude`** — Exact package versions exempt from `trustPolicy`, each with its reason in a comment. It's unset today. Earlier Vite+ releases needed it for the `tsrs` version they bundled, because `tsrs` was first published with a stronger method than its later releases, so pnpm read those releases as a downgrade.
 
 If `pnpm install` fails due to one of these checks, evaluate whether the dependency is safe and update `pnpm-workspace.yaml` accordingly.
 
