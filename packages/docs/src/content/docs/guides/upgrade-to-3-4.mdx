@@ -178,8 +178,6 @@ spec:
 These changes affect few setups.
 
 - **Two `config.json` files:** a different `config.json` in the configuration folder and at `/graph-explorer/config.json` stops startup, so Graph Explorer never ignores a file you mounted. Keep one. The same file mounted at both paths keeps working.
-- **`NEPTUNE_NOTEBOOK` in `config.json`:** the preset is an environment setting, so the key now stops startup. Remove it, and pass `-e NEPTUNE_NOTEBOOK=true` to turn the preset on.
-- **`-e NEPTUNE_NOTEBOOK=true` with `/graph-explorer/config.json`:** the Neptune Notebook preset now applies, where 3.3 turned it off unless that file set `NEPTUNE_NOTEBOOK` to `true`. Remove `-e NEPTUNE_NOTEBOOK=true` to keep serving as 3.3 did.
 - **A mounted `defaultConnection.json` with `USING_PROXY_SERVER=true` and `PUBLIC_OR_PROXY_ENDPOINT`, without `GRAPH_CONNECTION_URL`:** Graph Explorer no longer serves the file, and startup logs a warning. Remove `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER` to keep using the file, or set `GRAPH_CONNECTION_URL`.
 - **A bad `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT`:** the Default Connection now uses these settings, with the same limits as the connection form. With a Default Connection URL set, a value that isn't a whole number in range stops startup. Use 1 to 86400000 milliseconds for the timeout, and a number greater than 0 for the limit. Without a URL, only a bad value in `config.json` stops startup.
 - **A backslash in a Default Connection URL:** startup now stops. Replace each `\` with `/`, or write a literal backslash as `%5C`.
