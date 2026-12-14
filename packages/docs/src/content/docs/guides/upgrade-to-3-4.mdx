@@ -7,6 +7,17 @@ This page lists what changes when you upgrade Graph Explorer from version 3.3 to
 
 Before you upgrade, note how you run Graph Explorer and where its settings come from, such as `-e` flags, a `config.json`, or a `.env` file in the configuration folder.
 
+## Who needs to act
+
+Find your setup below, and read the sections it lists.
+
+- **Amazon SageMaker notebooks that run the sample script:** usually nothing to do. Read [Amazon SageMaker sample script](#amazon-sagemaker-sample-script) if your lifecycle configuration downloads the script from its old URL, or if you edited its `docker run` command.
+- **The Docker image on your own host:** read [Where settings come from](#where-settings-come-from), [Settings that stop startup](#settings-that-stop-startup), [Certificates](#certificates), and [Port and log settings](#port-and-log-settings). If you build your own image or override the entrypoint, also read [Images you build or start your own way](#images-you-build-or-start-your-own-way) and [Who can reach Graph Explorer](#who-can-reach-graph-explorer).
+- **Kubernetes:** read the same sections as for the Docker image. Also check for a Service named `proxy-server` and for `command:` or `args` entries on the container.
+- **Running from source:** read [Who can reach Graph Explorer](#who-can-reach-graph-explorer), [Certificates](#certificates), [Port and log settings](#port-and-log-settings), and [Where settings come from](#where-settings-come-from).
+- **Gremlin Server and JanusGraph connections:** read [Gremlin queries that use Groovy](#gremlin-queries-that-use-groovy).
+- **Every deployment:** read [Supported browsers](#supported-browsers).
+
 ## Supported browsers
 
 Applies to: every deployment.
@@ -35,7 +46,7 @@ Each setting comes from the first of these that sets it: the environment, `.env.
 - When you run from source, Graph Explorer reads a `config.json` at the repository root. Git ignores it.
 - A `PROXY_SERVER_HTTPS_CONNECTION` line in `.env` takes effect when no higher source sets it. Graph Explorer ignores lines that match what earlier versions appended to `.env`, and startup logs them, such as `Ignored lines 4-9 of .env`.
 - A `HOST` in `.env`, `.env.local`, or `config.json` also names the self-signed certificate. With HTTPS on, the server reuses the certificate it generated for that hostname. If there is none, it generates one, and you must trust the new root CA again.
-- `NEPTUNE_NOTEBOOK` comes from the environment only. With `-e NEPTUNE_NOTEBOOK=true` and a `config.json` at `/graph-explorer/config.json`, the Neptune Notebook preset now applies, where 3.3 turned it off. The server then serves HTTP on port 9250 and logs in the `cloudwatch` style.
+- `NEPTUNE_NOTEBOOK` comes from the environment only. With `-e NEPTUNE_NOTEBOOK=true` and a `config.json` at `/graph-explorer/config.json`, the Neptune Notebook preset now applies. 3.3 turned it off unless that `config.json` set `NEPTUNE_NOTEBOOK` to `true`. The server then serves HTTP on port 9250 and logs in the `cloudwatch` style.
 
 **What to do:**
 
@@ -43,7 +54,7 @@ Each setting comes from the first of these that sets it: the environment, `.env.
 - **An old `config.json` in the configuration folder:** remove it or update it.
 - **`PROXY_SERVER_HTTPS_CONNECTION=false` in `.env`, to keep HTTPS:** remove the line.
 - **`PROXY_SERVER_HTTPS_CONNECTION=false` in `.env`, to keep HTTPS off:** Graph Explorer ignores a `false` inside the lines earlier versions appended. Move the line above or below those lines, or pass `-e PROXY_SERVER_HTTPS_CONNECTION=false`. Plain HTTP is supported only behind a reverse proxy that terminates TLS, or on your own machine. See [Serving HTTP Behind a Reverse Proxy](../../references/security/#serving-http-behind-a-reverse-proxy).
-- **`HOST` in a file, with certificate files in `cert-info` you want to keep using:** leave `HOST` unset in every source.
+- **`HOST` in a file, with a certificate Graph Explorer generated for another hostname in `cert-info` that you want to keep:** leave `HOST` unset in every source.
 - **`USING_PROXY_SERVER=true` and `PUBLIC_OR_PROXY_ENDPOINT` without `GRAPH_CONNECTION_URL`, with a mounted `defaultConnection.json`:** Graph Explorer no longer serves the file. There is no Default Connection, and startup logs a warning that names the file. To keep using the file, remove `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER` from every source. To connect through the proxy instead, set `GRAPH_CONNECTION_URL`.
 - **`-e NEPTUNE_NOTEBOOK=true` with a mounted `config.json`:** to keep serving as 3.3 did, remove `-e NEPTUNE_NOTEBOOK=true`. With the preset on, a `config.json` that sets `PROXY_SERVER_HTTPS_CONNECTION` to `true` stops startup.
 
@@ -64,7 +75,9 @@ Startup now stops with an error that names the problem when it finds any of the 
 - **A backslash (`\`) in the `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT` the Default Connection uses:** replace each backslash with `/`, or write a literal backslash as `%5C`. 3.3 read each `\` as `/`. A value the Default Connection doesn't use only logs a warning.
 - **An entry with an `@` in `PROXY_SERVER_CORS_ORIGIN` or `PROXY_SERVER_ALLOWED_DB_ORIGINS`, such as `https://ops@app.example.com`:** write the entry as its scheme, host, and port only, such as `https://app.example.com`.
 - **Arguments passed to the image, such as a Compose `command:` or Kubernetes `args` entry:** remove them, and pass settings with `-e`, `.env`, or `config.json` instead. Startup prints `Graph Explorer doesn't take the argument "<name>"` and exits with code 1.
-- **With `HOST` set, `cert-info` files Graph Explorer can't use:** to generate a new certificate, keep `HOST` set and remove `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt` from `cert-info`. To serve your own certificate, put readable `server.key` and `server.crt` there, and remove the `rootCA.*` and `server.csr` files Graph Explorer generated. See [Using your own certificates](../../references/security/#using-your-own-certificates) and [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
+- **With `HOST` set, `cert-info` files Graph Explorer can't use:** to generate a new certificate, keep `HOST` set and remove `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt` from `cert-info`. To serve your own certificate, put readable `server.key` and `server.crt` there. See [Using your own certificates](../../references/security/#using-your-own-certificates) and [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
+- **With HTTPS on, a `HOST` that holds characters other than letters, digits, `.`, `-`, `_`, `:`, and `*`:** change `HOST` to a hostname or an IP address. The value names the self-signed certificate.
+- **A `.env`, `.env.local`, or `config.json` in the configuration folder that Graph Explorer can't read, such as a folder or a file without read permission:** make the file readable, or remove it.
 - **A custom `cert.conf` without a `DNS.1 = ` line, when Graph Explorer generates a certificate:** add the line. See [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
 - **A custom `cert.conf` whose `[alt_names]` holds lines other than `DNS.<n>` and `IP.<n>`, such as `email.1` or `URI.1`:** remove those lines. Startup stops with an error the next time Graph Explorer generates a certificate. See [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
 - **A custom `csr.conf` with an `emailAddress`:** remove the `emailAddress` line. Startup stops with an error the next time Graph Explorer generates a certificate.
@@ -109,7 +122,13 @@ Applies to: deployments that serve HTTPS.
 
 One `PROXY_SERVER_HTTPS_CONNECTION` value, from every source including `--use-image-defaults`, decides both HTTPS and the certificate. In 3.3, the image decided about the certificate apart from the server, so the two could disagree. When Graph Explorer serves HTTPS, it sets up a certificate. When it serves HTTP, it doesn't.
 
-`HOST` decides which certificate. With `HOST` set, Graph Explorer reuses or generates a self-signed certificate for that hostname. Without `HOST`, it serves the `server.key` and `server.crt` already in `cert-info`, and startup stops if either is missing.
+`HOST` and the files in `cert-info` decide which certificate:
+
+- **Your own certificate in `cert-info`:** Graph Explorer serves `server.key` and `server.crt` as they are, even with `HOST` set, and logs that it doesn't use `HOST` for them. 3.3 replaced them whenever `HOST` was set.
+- **No `HOST`:** Graph Explorer serves the `server.key` and `server.crt` already in `cert-info`.
+- **`HOST` set, and no certificate of your own:** Graph Explorer reuses or generates a self-signed certificate for that hostname.
+
+In the first two cases, startup stops if `server.key` or `server.crt` is missing.
 
 With `HOST` set, Graph Explorer reuses the certificate it generated when all of these are true:
 
