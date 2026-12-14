@@ -6,6 +6,7 @@ import {
   type DefaultConnection,
   defaultConnectionFileName,
   loadDefaultConnection,
+  type LoadedDefaultConnection,
 } from "./default-connection.ts";
 import { legacyLinesWarnings } from "./env-file.ts";
 import {
@@ -17,7 +18,10 @@ import { isFile } from "./paths.ts";
 import { resolveServerConfig, type ServerConfig } from "./server-config.ts";
 import {
   configJsonOverrideWarning,
+  placeOf,
   readStartupSources,
+  type SettingOrigin,
+  settingSources,
   type StartupSources,
 } from "./startup-settings.ts";
 import { startupSettingsSummary } from "./startup-summary.ts";
@@ -64,6 +68,9 @@ export function loadStartup({
   const connection = loadDefaultConnection(sources);
   const server = loadServerSettings(sources, { useImageDefaults });
   const serverConfig = resolveServerConfig(server.values);
+  const defaultConnectionFileExists = isFile(
+    path.join(configPath, defaultConnectionFileName),
+  );
   return {
     sources,
     env: server.values,
@@ -77,6 +84,7 @@ export function loadStartup({
       ),
       ...serverConfig.startupWarnings,
       ...connection.warnings,
+      ...defaultConnectionFileWarnings(connection, defaultConnectionFileExists),
     ],
     settingsSummary: startupSettingsSummary({
       configFolder: {
@@ -91,11 +99,55 @@ export function loadStartup({
       server,
       serverConfig,
       connection,
-      defaultConnectionFileExists:
-        connection.defaultConnection.kind === "not-configured" &&
-        isFile(path.join(configPath, defaultConnectionFileName)),
+      defaultConnectionFileExists,
     }),
   };
+}
+
+/**
+ * The startup warnings for a `defaultConnection.json` in the config folder:
+ * one when the settings keep `/defaultConnection` from serving it, or, when
+ * it serves the file, one for each Default Connection setting a source sets,
+ * which it ignores. Each names where its setting is set and never a value. A
+ * refused value already warns through {@link loadDefaultConnection}.
+ */
+function defaultConnectionFileWarnings(
+  { defaultConnection, origins }: LoadedDefaultConnection,
+  fileExists: boolean,
+): string[] {
+  if (!fileExists) {
+    return [];
+  }
+  switch (defaultConnection.kind) {
+    case "connection":
+      return [];
+    case "no-connection": {
+      const place = placeOfOrigin(origins.PUBLIC_OR_PROXY_ENDPOINT);
+      if (place === undefined) {
+        throw new Error(
+          "A warning names PUBLIC_OR_PROXY_ENDPOINT, which no source sets.",
+        );
+      }
+      return [
+        `Graph Explorer doesn't serve ${defaultConnectionFileName} from the config folder while PUBLIC_OR_PROXY_ENDPOINT, set in ${place}, is set. To serve it, remove PUBLIC_OR_PROXY_ENDPOINT and USING_PROXY_SERVER.`,
+      ];
+    }
+    case "not-configured":
+      return Object.entries(origins).flatMap(([key, origin]) => {
+        const place = placeOfOrigin(origin);
+        return place === undefined
+          ? []
+          : [
+              `Graph Explorer ignores ${key}, set in ${place}, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT, so it serves ${defaultConnectionFileName} from the config folder as written.`,
+            ];
+      });
+  }
+}
+
+/** Where a setting from `origin` is set, or `undefined` when no source sets it. */
+function placeOfOrigin(origin: SettingOrigin): string | undefined {
+  const source = settingSources.find(candidate => candidate === origin);
+  return source && placeOf(source);
 }
 
 /**

@@ -836,8 +836,14 @@ export const deployments: Deployment[] = [
     readOnly: "defaultConnection.json",
     // A proxied legacy connection needs GRAPH_CONNECTION_URL, which isn't set,
     // so there is no Default Connection. A URL key is set, so the server
-    // doesn't serve the empty file the row makes read-only.
-    expected: served(https, { warnings: [noConnectionWarning] }),
+    // doesn't serve the empty file the row makes read-only, and warns that it
+    // doesn't.
+    expected: served(https, {
+      warnings: [
+        noConnectionWarning,
+        "Graph Explorer doesn't serve defaultConnection.json from the config folder while PUBLIC_OR_PROXY_ENDPOINT, set in the environment, is set. To serve it, remove PUBLIC_OR_PROXY_ENDPOINT and USING_PROXY_SERVER.",
+      ],
+    }),
   },
   {
     name: "PROXY_SERVER_HTTPS_CONNECTION=false in a mounted .env",

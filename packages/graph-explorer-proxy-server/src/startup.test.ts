@@ -48,6 +48,13 @@ describe("loadStartup", () => {
     fs.writeFileSync(path.join(configPath, ".env"), text);
   }
 
+  function writeDefaultConnectionFile() {
+    fs.writeFileSync(
+      path.join(configPath, "defaultConnection.json"),
+      JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+    );
+  }
+
   it("ignores the lines earlier versions appended to .env, with a warning", () => {
     writeDotEnv(`LOG_LEVEL=debug\n${appendedBlock}`);
 
@@ -328,6 +335,42 @@ describe("loadStartup", () => {
           "  Not set: GRAPH_TYPE, GRAPH_EXP_FETCH_REQUEST_TIMEOUT, GRAPH_EXP_NODE_EXPANSION_LIMIT",
         ].join("\n"),
       );
+    });
+
+    it("lists defaultConnection.json in the config folder as ignored, sourced to the URL setting the connection uses", () => {
+      writeDefaultConnectionFile();
+
+      const summary = start({
+        PUBLIC_OR_PROXY_ENDPOINT: "https://public:9250",
+      }).settingsSummary;
+
+      expect(connectionGroup(summary)).toBe(
+        [
+          "Default Connection",
+          "  URL: https://public:9250  (environment, PUBLIC_OR_PROXY_ENDPOINT)",
+          "  Ignored file: defaultConnection.json in the config folder  (environment, PUBLIC_OR_PROXY_ENDPOINT)",
+          "  Through proxy: no  (default)",
+          "  Not set: GRAPH_TYPE, GRAPH_EXP_FETCH_REQUEST_TIMEOUT, GRAPH_EXP_NODE_EXPANSION_LIMIT",
+        ].join("\n"),
+      );
+    });
+
+    it("lists defaultConnection.json in the config folder as ignored for a connection to GRAPH_CONNECTION_URL", () => {
+      writeDefaultConnectionFile();
+
+      expect(settingsSummary()).toContain(
+        "  URL: https://db:8182  (environment, GRAPH_CONNECTION_URL)\n  Ignored file: defaultConnection.json in the config folder  (environment, GRAPH_CONNECTION_URL)\n",
+      );
+    });
+
+    it("lists no ignored file for a connection when the config folder has no defaultConnection.json", () => {
+      expect(settingsSummary()).not.toContain("Ignored file");
+    });
+
+    it("lists no ignored file for a connection when defaultConnection.json in the config folder is a directory", () => {
+      fs.mkdirSync(path.join(configPath, "defaultConnection.json"));
+
+      expect(settingsSummary()).not.toContain("Ignored file");
     });
 
     it("lists no ignored settings for a direct connection whose SERVICE_TYPE picks the query language", () => {
@@ -649,6 +692,81 @@ describe("loadStartup", () => {
 
       expect(start().settingsSummary).toMatch(/Default Connection\n {2}None$/);
     });
+  });
+
+  describe("defaultConnection.json in the config folder", () => {
+    const noConnectionWarning =
+      "There's no Default Connection, because USING_PROXY_SERVER, set in the environment, is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
+
+    it("warns that the file isn't served while PUBLIC_OR_PROXY_ENDPOINT is set and the settings make no connection, naming where it's set", () => {
+      writeDefaultConnectionFile();
+      fs.writeFileSync(
+        configJsonPath,
+        JSON.stringify({ PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182" }),
+      );
+
+      expect(start({ USING_PROXY_SERVER: "true" }).warnings).toStrictEqual([
+        noConnectionWarning,
+        "Graph Explorer doesn't serve defaultConnection.json from the config folder while PUBLIC_OR_PROXY_ENDPOINT, set in config.json, is set. To serve it, remove PUBLIC_OR_PROXY_ENDPOINT and USING_PROXY_SERVER.",
+      ]);
+    });
+
+    it("gives no file warning when the settings make no connection and the config folder has no defaultConnection.json", () => {
+      expect(
+        start({
+          PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182",
+          USING_PROXY_SERVER: "true",
+        }).warnings,
+      ).toStrictEqual([noConnectionWarning]);
+    });
+
+    it("gives no file warning when the settings make a connection", () => {
+      writeDefaultConnectionFile();
+
+      expect(
+        start({ GRAPH_CONNECTION_URL: "https://db:8182" }).warnings,
+      ).toStrictEqual([]);
+    });
+
+    it("warns about each Default Connection setting a source sets when it serves the file, naming where each is set and not its value", () => {
+      writeDefaultConnectionFile();
+      fs.writeFileSync(
+        configJsonPath,
+        JSON.stringify({ SERVICE_TYPE: "neptune-graph" }),
+      );
+      writeDotEnv("USING_PROXY_SERVER=true\n");
+
+      expect(start({ GRAPH_TYPE: "sparql" }).warnings).toStrictEqual([
+        "Graph Explorer ignores GRAPH_TYPE, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT, so it serves defaultConnection.json from the config folder as written.",
+        "Graph Explorer ignores SERVICE_TYPE, set in config.json, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT, so it serves defaultConnection.json from the config folder as written.",
+        "Graph Explorer ignores USING_PROXY_SERVER, set in .env, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT, so it serves defaultConnection.json from the config folder as written.",
+      ]);
+    });
+
+    it("warns about a refused setting only once when it serves the file", () => {
+      writeDefaultConnectionFile();
+
+      expect(
+        start({ GRAPH_EXP_FETCH_REQUEST_TIMEOUT: "soon" }).warnings,
+      ).toStrictEqual([
+        "Graph Explorer ignores GRAPH_EXP_FETCH_REQUEST_TIMEOUT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours).",
+      ]);
+    });
+
+    it.for([
+      ["no defaultConnection.json", () => {}],
+      [
+        "a directory at defaultConnection.json",
+        () => fs.mkdirSync(path.join(configPath, "defaultConnection.json")),
+      ],
+    ] as const)(
+      "gives no warning for a Default Connection setting when the config folder has %s",
+      ([, arrange]) => {
+        arrange();
+
+        expect(start({ GRAPH_TYPE: "sparql" }).warnings).toStrictEqual([]);
+      },
+    );
   });
 
   it("reads HOST from .env, with the environment winning", () => {
