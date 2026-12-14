@@ -143,6 +143,7 @@ When you run from source, Graph Explorer sets up a certificate too. With HTTPS o
 **What to do:**
 
 - **Docker image:** keep `cert-info` in a volume to keep the certificate across containers. See [Keeping the certificate across container replacements](../../references/security/#keeping-the-certificate-across-container-replacements).
+- **A `cert-info` volume that holds a certificate 3.3 generated:** With `HOST` set, Graph Explorer keeps using a root CA that 3.3 generated. To use the root CA that 3.4 generates, which is limited to the server certificate's names, remove the old `rootCA.crt` from your trust store. Then delete `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt` from `cert-info`. After the next startup, trust the new `rootCA.crt`.
 - **Running from source:** install `openssl`. See [Serve HTTPS from source](https://github.com/aws/graph-explorer/blob/main/docs/development.md#serve-https-from-source).
 
 ## Port and log settings
