@@ -152,7 +152,7 @@ With HTTPS on and `HOST` set, `pnpm start` now generates a self-signed certifica
 
 `PROXY_SERVER_PORT` replaces `PROXY_SERVER_HTTP_PORT` and `PROXY_SERVER_HTTPS_PORT`, so one setting sets the port whether Graph Explorer serves HTTP or HTTPS. The old variables still choose the same port and log a deprecation warning. Rename them to [`PROXY_SERVER_PORT`](../../references/configuration/#proxy_server_port).
 
-When you run from source on macOS, the default port, `80` or `443` with HTTPS, stops the server with a permission error, because macOS lets only root use ports below 1024 on `127.0.0.1`. Add this line to `packages/graph-explorer/.env.local`:
+When you run from source on macOS, the default port, `80` or `443` with HTTPS, now stops the server with a permission error, because macOS lets only root use ports below 1024 on `127.0.0.1`. In 3.3, the server listened on every interface, which macOS allows below 1024, but it now listens on `127.0.0.1` (see [Listen address](#listen-address)). Add this line to `packages/graph-explorer/.env.local`:
 
 ```ini
 PROXY_SERVER_PORT=9250
