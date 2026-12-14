@@ -1,8 +1,11 @@
+import type { AddressInfo } from "net";
+
 import { execFileSync } from "child_process";
 import { X509Certificate } from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import tls from "tls";
 import {
   afterEach,
   beforeEach,
@@ -44,6 +47,99 @@ function describeCertificate(certDir: string, file: string) {
     ["x509", "-noout", "-text", "-in", path.join(certDir, file)],
     { encoding: "utf-8" },
   );
+}
+
+/** The trimmed lines under the `heading` extension in `openssl x509 -text` output. */
+function extensionLines(text: string, heading: string) {
+  const lines = text.split("\n").map(line => line.trim());
+  const start = lines.indexOf(heading);
+  if (start === -1) {
+    return [];
+  }
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(
+    line =>
+      line === "" ||
+      line.startsWith("X509v3 ") ||
+      line.startsWith("Signature Algorithm"),
+  );
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/** Signs `other.crt` in `certDir` for `altName`, such as `DNS:example.com`, with the root CA there and `server.key`. */
+function signOtherCertificate(certDir: string, altName: string) {
+  const inCertDir = (name: string) => path.join(certDir, name);
+  fs.writeFileSync(inCertDir("other.ext"), `subjectAltName = ${altName}\n`);
+  for (const args of [
+    [
+      "req",
+      "-new",
+      "-key",
+      inCertDir("server.key"),
+      "-subj",
+      "/O=Other",
+      "-out",
+      inCertDir("other.csr"),
+    ],
+    [
+      "x509",
+      "-req",
+      "-in",
+      inCertDir("other.csr"),
+      "-CA",
+      inCertDir("rootCA.crt"),
+      "-CAkey",
+      inCertDir("rootCA.key"),
+      "-set_serial",
+      "2",
+      "-days",
+      "1",
+      "-sha256",
+      "-extfile",
+      inCertDir("other.ext"),
+      "-out",
+      inCertDir("other.crt"),
+    ],
+  ]) {
+    execFileSync("openssl", args, { stdio: "ignore" });
+  }
+}
+
+/**
+ * Why a TLS client that trusts only `rootCA.crt` in `certDir` rejects
+ * `certificateFile` served with `server.key`, or `undefined` when it
+ * accepts it. Node's bundled OpenSSL checks the chain alike on every
+ * machine, where LibreSSL's `openssl verify` rejects the `HOST:*` name
+ * once the root limits names.
+ */
+async function chainError(certDir: string, certificateFile: string) {
+  const server = tls.createServer({
+    key: fs.readFileSync(path.join(certDir, "server.key")),
+    cert: fs.readFileSync(path.join(certDir, certificateFile)),
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    return await new Promise<string | undefined>(resolve => {
+      const socket = tls.connect(
+        {
+          host: "127.0.0.1",
+          port,
+          ca: fs.readFileSync(path.join(certDir, "rootCA.crt")),
+          checkServerIdentity: () => undefined,
+        },
+        () => {
+          resolve(undefined);
+          socket.destroy();
+        },
+      );
+      // `authorizationError` carries only the code UNSPECIFIED for a name
+      // constraint; the rejection's message names the violation.
+      socket.on("error", (error: Error) => resolve(error.message));
+    });
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 }
 
 /**
@@ -163,6 +259,198 @@ describe("generateCertificates", () => {
       fs.readFileSync(path.join(certDir, "server.crt")),
     );
     expect(server.verify(root.publicKey)).toBe(true);
+  });
+
+  it.for(["localhost", "10.0.0.5", "::1"])(
+    "makes a root CA that vouches only for the name of HOST %s, and only for TLS servers, and a server certificate it accepts",
+    async host => {
+      generateCertificates(certDir, host);
+
+      const text = describeCertificate(certDir, "rootCA.crt");
+      expect(readCertificate(certDir, "rootCA.crt").ca).toBe(true);
+      expect(
+        extensionLines(text, "X509v3 Basic Constraints: critical"),
+      ).toStrictEqual(["CA:TRUE, pathlen:0"]);
+      expect(extensionLines(text, "X509v3 Key Usage: critical")).toStrictEqual([
+        "Certificate Sign, CRL Sign",
+      ]);
+      expect(extensionLines(text, "X509v3 Extended Key Usage:")).toStrictEqual([
+        "TLS Web Server Authentication",
+      ]);
+      expect(
+        extensionLines(text, "X509v3 Subject Key Identifier:"),
+      ).toStrictEqual([
+        expect.stringMatching(/^([0-9A-F]{2}:){19}[0-9A-F]{2}$/),
+      ]);
+      expect(
+        extensionLines(text, "X509v3 Name Constraints: critical"),
+      ).toStrictEqual([
+        "Permitted:",
+        `DNS:${host}:*`,
+        "email:.invalid",
+        "URI:.invalid",
+        "Excluded:",
+        "IP:0.0.0.0/0.0.0.0",
+        "IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0",
+      ]);
+      expect(await chainError(certDir, "server.crt")).toBeUndefined();
+    },
+  );
+
+  it("makes a root CA that a certificate for another name can't chain to", async () => {
+    generateCertificates(certDir, "localhost");
+    signOtherCertificate(certDir, "DNS:example.com");
+
+    expect(await chainError(certDir, "other.crt")).toBe(
+      "permitted subtree violation",
+    );
+  });
+
+  it.for(["IP:10.0.0.5", "IP:::1"])(
+    "makes a root CA that a certificate for %s can't chain to",
+    async altName => {
+      generateCertificates(certDir, "localhost");
+      signOtherCertificate(certDir, altName);
+
+      expect(await chainError(certDir, "other.crt")).toBe(
+        "excluded subtree violation",
+      );
+    },
+  );
+
+  it.for(["email:someone@example.com", "URI:https://example.com"])(
+    "makes a root CA that a certificate for %s can't chain to",
+    async altName => {
+      generateCertificates(certDir, "localhost");
+      signOtherCertificate(certDir, altName);
+
+      expect(await chainError(certDir, "other.crt")).toBe(
+        "permitted subtree violation",
+      );
+    },
+  );
+
+  describe("with a cert.conf that adds names", () => {
+    beforeEach(() => {
+      fs.appendFileSync(
+        path.join(certDir, "cert.conf"),
+        "\nDNS.2 = graph.example.com\nIP.1 = 10.0.0.5\nIP.2 = ::1\n",
+      );
+    });
+
+    it("makes a root CA that vouches for the server certificate's names, and a server certificate it accepts", async () => {
+      generateCertificates(certDir, "localhost");
+
+      expect(
+        extensionLines(
+          describeCertificate(certDir, "rootCA.crt"),
+          "X509v3 Name Constraints: critical",
+        ),
+      ).toStrictEqual([
+        "Permitted:",
+        "DNS:localhost:*",
+        "DNS:graph.example.com",
+        "IP:10.0.0.5/255.255.255.255",
+        "IP:0:0:0:0:0:0:0:1/FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF",
+        "email:.invalid",
+        "URI:.invalid",
+      ]);
+      expect(await chainError(certDir, "server.crt")).toBeUndefined();
+    });
+
+    it.for(["DNS:example.com", "IP:10.0.0.6", "IP:::2"])(
+      "makes a root CA that a certificate for %s can't chain to",
+      async altName => {
+        generateCertificates(certDir, "localhost");
+        signOtherCertificate(certDir, altName);
+
+        expect(await chainError(certDir, "other.crt")).toBe(
+          "permitted subtree violation",
+        );
+      },
+    );
+  });
+
+  describe("with a cert.conf that gives the server certificate only an IPv4 address", () => {
+    beforeEach(() => {
+      fs.writeFileSync(
+        path.join(certDir, "cert.conf"),
+        "basicConstraints = CA:FALSE\nsubjectAltName = IP:10.0.0.5\n\n[alt_names]\nDNS.1 = \n",
+      );
+    });
+
+    it("makes a root CA that vouches for no DNS name, and a server certificate it accepts", async () => {
+      generateCertificates(certDir, "localhost");
+
+      expect(
+        extensionLines(
+          describeCertificate(certDir, "rootCA.crt"),
+          "X509v3 Name Constraints: critical",
+        ),
+      ).toStrictEqual([
+        "Permitted:",
+        "IP:10.0.0.5/255.255.255.255",
+        "DNS:.invalid",
+        "email:.invalid",
+        "URI:.invalid",
+      ]);
+      expect(await chainError(certDir, "server.crt")).toBeUndefined();
+    });
+
+    it.for(["DNS:example.com", "IP:::1"])(
+      "makes a root CA that a certificate for %s can't chain to",
+      async altName => {
+        generateCertificates(certDir, "localhost");
+        signOtherCertificate(certDir, altName);
+
+        expect(await chainError(certDir, "other.crt")).toBe(
+          "permitted subtree violation",
+        );
+      },
+    );
+  });
+
+  it.for([
+    ["email.1 = someone@example.com", "email:someone@example.com"],
+    ["DNS.2 = graph/example.com", "DNS:graph/example.com"],
+  ])(
+    "throws naming cert.conf, writing no certificate files, when it names %s",
+    ([line, name]) => {
+      fs.appendFileSync(path.join(certDir, "cert.conf"), `\n${line}\n`);
+
+      expect(() => generateCertificates(certDir, "localhost")).toThrow(
+        new CertificateError(
+          `${path.join(certDir, "cert.conf")} gives the server certificate the name ${name}, which the self-signed certificate can't hold. Name only DNS names of letters, digits, ".", "-", "_", ":", and "*", and IP addresses, in it.`,
+        ),
+      );
+      expect(fs.readdirSync(certDir).sort()).toStrictEqual([
+        "cert.conf",
+        "csr.conf",
+      ]);
+    },
+  );
+
+  it("throws naming csr.conf, writing no certificate files, when it gives the server certificate an email address", () => {
+    const csrConfig = path.join(certDir, "csr.conf");
+    fs.writeFileSync(
+      csrConfig,
+      fs
+        .readFileSync(csrConfig, "utf-8")
+        .replace(
+          "CN = Graph Explorer",
+          "CN = Graph Explorer\nemailAddress = someone@example.com",
+        ),
+    );
+
+    expect(() => generateCertificates(certDir, "localhost")).toThrow(
+      new CertificateError(
+        `${csrConfig} gives the server certificate the email address someone@example.com, which the self-signed certificate can't hold. Remove emailAddress from it.`,
+      ),
+    );
+    expect(fs.readdirSync(certDir).sort()).toStrictEqual([
+      "cert.conf",
+      "csr.conf",
+    ]);
   });
 
   it("issues the root and server certificates for 365 days with 2048-bit RSA keys, and a server certificate browsers can use for TLS", () => {

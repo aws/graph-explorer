@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process";
 import { X509Certificate } from "crypto";
 import fs from "fs";
+import { isIPv4, isIPv6 } from "net";
 import path from "path";
 
 import {
@@ -52,6 +53,69 @@ function certificateDnsName(host: string) {
   return `${host}:*`;
 }
 
+/**
+ * Writes the openssl config for the root CA to `workDir` and returns its path.
+ * The root may vouch only for TLS servers, and only for the names
+ * `permittedSubtrees` permit.
+ */
+function writeRootConfig(permittedSubtrees: string[], workDir: string) {
+  const subtrees = [...permittedSubtrees];
+  if (!subtrees.some(subtree => subtree.startsWith("permitted;DNS:"))) {
+    subtrees.push("permitted;DNS:.invalid");
+  }
+  if (!subtrees.some(subtree => subtree.startsWith("permitted;IP:"))) {
+    // IPv6 is spelled out, since LibreSSL rejects `::/0`.
+    subtrees.push(
+      "excluded;IP:0.0.0.0/0.0.0.0",
+      "excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0",
+    );
+  }
+  // No name can sit under `.invalid`, so a type the server certificate
+  // doesn't use permits nothing.
+  subtrees.push("permitted;email:.invalid", "permitted;URI:.invalid");
+  const configPath = path.join(workDir, "root.conf");
+  fs.writeFileSync(
+    configPath,
+    [
+      "[ req ]",
+      "distinguished_name = dn",
+      "",
+      "[ dn ]",
+      "",
+      // Every extension is named, since LibreSSL's `req -x509` adds none of its own.
+      "[ root_ext ]",
+      "basicConstraints = critical,CA:TRUE,pathlen:0",
+      "keyUsage = critical,keyCertSign,cRLSign",
+      "extendedKeyUsage = serverAuth",
+      "subjectKeyIdentifier = hash",
+      `nameConstraints = critical,${subtrees.join(",")}`,
+      "",
+    ].join("\n"),
+  );
+  return configPath;
+}
+
+const ipv4HostMask = "255.255.255.255";
+const ipv6HostMask = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff";
+
+/** The name constraint that permits `name`, an alternative name as `X509Certificate` prints it, and for a DNS name the names under it. */
+function permittedSubtree(name: string, certConfigPath: string) {
+  const dnsName = name.match(/^DNS:(.*)$/)?.[1];
+  if (dnsName !== undefined && hostCharacters.test(dnsName)) {
+    return `permitted;DNS:${dnsName}`;
+  }
+  const address = name.match(/^IP Address:(.*)$/)?.[1];
+  if (address !== undefined && isIPv4(address)) {
+    return `permitted;IP:${address}/${ipv4HostMask}`;
+  }
+  if (address !== undefined && isIPv6(address)) {
+    return `permitted;IP:${address}/${ipv6HostMask}`;
+  }
+  throw new CertificateError(
+    `${certConfigPath} gives the server certificate the name ${name}, which the self-signed certificate can't hold. Name only DNS names of letters, digits, ".", "-", "_", ":", and "*", and IP addresses, in it.`,
+  );
+}
+
 /** The subject generation gives the root CA, as openssl's `-subj` takes it. */
 const rootSubject = "/CN=Graph Explorer/C=US/L=Seattle";
 /** {@link rootSubject} as `X509Certificate` prints it. */
@@ -59,12 +123,16 @@ const rootSubjectName = rootSubject.slice(1).replaceAll("/", "\n");
 
 /**
  * Generates a root CA and a server certificate signed by it in `certDir`,
- * valid for `host`. It reads the openssl templates `csr.conf` and `cert.conf`
- * from `certDir` and leaves them as they are. The files replace those in
- * `certDir` only once every openssl step has succeeded. Throws before writing
- * anything when `cert.conf`, which sets the server certificate's names, has no
- * `DNS.1 = ` line to hold the host. Throws a {@link CertificateError} naming a
- * certificate path that isn't a writable file, before any file moves.
+ * valid for `host`. The root may vouch only for the server certificate's
+ * names, and only for TLS servers. It reads the openssl templates `csr.conf`
+ * and `cert.conf` from `certDir` and leaves them as they are. The files
+ * replace those in `certDir` only once every openssl step has succeeded.
+ * Throws before writing anything when `cert.conf`, which sets the server
+ * certificate's names, has no `DNS.1 = ` line to hold the host, or names
+ * something other than a DNS name or an IP address, or when `csr.conf` gives
+ * the server certificate an email address. Throws a {@link CertificateError}
+ * naming a certificate path that isn't a writable file, before any file
+ * moves.
  */
 export function generateCertificates(certDir: string, host: string): void {
   const csrTemplate = readTemplate("csr.conf", certDir);
@@ -80,7 +148,21 @@ export function generateCertificates(certDir: string, host: string): void {
     const csrConfig = writeConfigFor(host, "csr.conf", csrTemplate, workDir);
     const certConfig = writeConfigFor(host, "cert.conf", certTemplate, workDir);
     const inWorkDir = (name: string) => path.join(workDir, name);
-
+    openssl(certDir, ["genrsa", "-out", inWorkDir("server.key"), "2048"]);
+    openssl(certDir, [
+      "req",
+      "-new",
+      "-key",
+      inWorkDir("server.key"),
+      "-out",
+      inWorkDir("server.csr"),
+      "-config",
+      csrConfig,
+    ]);
+    const rootConfig = writeRootConfig(
+      serverNameSubtrees(certDir, certConfig, workDir),
+      workDir,
+    );
     openssl(certDir, [
       "req",
       "-x509",
@@ -92,21 +174,14 @@ export function generateCertificates(certDir: string, host: string): void {
       "rsa:2048",
       "-subj",
       rootSubject,
+      "-config",
+      rootConfig,
+      "-extensions",
+      "root_ext",
       "-keyout",
       inWorkDir("rootCA.key"),
       "-out",
       inWorkDir("rootCA.crt"),
-    ]);
-    openssl(certDir, ["genrsa", "-out", inWorkDir("server.key"), "2048"]);
-    openssl(certDir, [
-      "req",
-      "-new",
-      "-key",
-      inWorkDir("server.key"),
-      "-out",
-      inWorkDir("server.csr"),
-      "-config",
-      csrConfig,
     ]);
     openssl(certDir, [
       "x509",
@@ -142,6 +217,47 @@ export function generateCertificates(certDir: string, host: string): void {
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The name constraints that permit the names openssl gives the server
+ * certificate from `certConfig` and the request in `workDir`, read from a
+ * certificate the request signs for itself, since the root that signs the
+ * real one must name them first. Throws a {@link CertificateError} naming
+ * `csr.conf` when the subject holds an email address, or `cert.conf` for an
+ * alternative name that isn't a DNS name or an IP address.
+ */
+function serverNameSubtrees(
+  certDir: string,
+  certConfig: string,
+  workDir: string,
+) {
+  const namesCertificate = path.join(workDir, "names.crt");
+  openssl(certDir, [
+    "x509",
+    "-req",
+    "-in",
+    path.join(workDir, "server.csr"),
+    "-signkey",
+    path.join(workDir, "server.key"),
+    "-days",
+    "1",
+    "-extfile",
+    certConfig,
+    "-out",
+    namesCertificate,
+  ]);
+  const certificate = new X509Certificate(fs.readFileSync(namesCertificate));
+  const email = certificate.subject.match(/^emailAddress=(.*)$/m)?.[1];
+  if (email !== undefined) {
+    throw new CertificateError(
+      `${path.join(certDir, "csr.conf")} gives the server certificate the email address ${email}, which the self-signed certificate can't hold. Remove emailAddress from it.`,
+    );
+  }
+  const certConfigPath = path.join(certDir, "cert.conf");
+  return (certificate.subjectAltName?.split(", ") ?? []).map(name =>
+    permittedSubtree(name, certConfigPath),
+  );
 }
 
 /** Throws when `target` exists and isn't a file that can be written. */

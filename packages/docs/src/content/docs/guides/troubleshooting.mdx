@@ -57,7 +57,7 @@ An `--entrypoint` of your own that starts `node-server.ts` without `--use-image-
 
 ### Startup stops with a certificate error
 
-When the server serves HTTPS and can't set up its certificate, it logs an error and exits. These are the certificate errors Graph Explorer reports, each with its fix. Other system errors, such as a full disk, appear as the system reports them. In each message, `<cert-info>` is the certificate folder, `/graph-explorer/packages/graph-explorer-proxy-server/cert-info` in the Docker image. `<HOST>`, `<file>`, `<files>`, `<name>`, and `<reason>` stand for the values the message names. For which certificate the server uses, see [HTTPS connections](../../references/security/#https-connections).
+When the server serves HTTPS and can't set up its certificate, it logs an error and exits. These are the certificate errors Graph Explorer reports, each with its fix. Other system errors, such as a full disk, appear as the system reports them. In each message, `<cert-info>` is the certificate folder, `/graph-explorer/packages/graph-explorer-proxy-server/cert-info` in the Docker image. `<HOST>`, `<file>`, `<files>`, `<name>`, `<email>`, and `<reason>` stand for the values the message names. For which certificate the server uses, see [HTTPS connections](../../references/security/#https-connections).
 
 #### Before the server reads the files
 
@@ -80,6 +80,8 @@ When the server serves HTTPS and can't set up its certificate, it logs an error 
 
 - `The openssl template <name> is missing from <cert-info>, so the self-signed certificate can't be generated. Copy csr.conf and cert.conf from the image into <cert-info>, or mount your own certificate files in <cert-info> and leave HOST unset.` The folder mounted on `cert-info` lacks the templates. Copy them in, or mount your own certificate files and leave `HOST` unset.
 - `<cert-info>/cert.conf has no "DNS.1 = " line to hold HOST <HOST>, so the self-signed certificate can't be generated. Add a "DNS.1 = " line to it.` Add a `DNS.1 = ` line under `[alt_names]` in `cert.conf`, as in the image's copy.
+- `<cert-info>/cert.conf gives the server certificate the name <name>, which the self-signed certificate can't hold. Name only DNS names of letters, digits, ".", "-", "_", ":", and "*", and IP addresses, in it.` Under `[alt_names]` in `cert.conf`, keep only `IP.<n>` lines and `DNS.<n>` lines whose names use those characters. Remove lines such as `email.1` or `URI.1`.
+- `<cert-info>/csr.conf gives the server certificate the email address <email>, which the self-signed certificate can't hold. Remove emailAddress from it.` Remove the `emailAddress` line from `csr.conf`.
 - `The certificate folder <cert-info> must be writable to generate a self-signed certificate for HOST <HOST>. Make it writable, or leave HOST unset to use the certificate files already in it.` On a read-only root filesystem, mount a writable volume on `cert-info`.
 - `<file> can't be checked (<reason>), so the self-signed certificate for HOST <HOST> can't replace it. Fix its permissions, or remove it.` This happens with a file such as a symlink that loops back on itself.
 - `<file> isn't a file, so the self-signed certificate for HOST <HOST> can't replace it. Remove it, or mount a certificate file there.` This happens with a folder at a certificate file's path.
