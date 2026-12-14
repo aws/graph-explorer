@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-04
-- **Related:** `connector/gremlin/fragments.ts` (`SHORT_ESCAPES`, the one place this is implemented); `docs/agents/connectors.md`. Issue #2020.
+- **Related:** `connector/gremlin/fragments.ts` (`SHORT_ESCAPES`, the one place this is implemented); `AGENTS.md`. Issue #2020.
 
 ## Context
 
