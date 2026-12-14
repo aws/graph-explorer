@@ -324,8 +324,8 @@ describe("createApp", () => {
       expect(response.text).toBe(defaultConnectionJson);
     });
 
-    it("serves a URL holding a quote and a backslash as valid JSON", async () => {
-      const url = 'https://db:8182/a"b\\c';
+    it("serves a URL holding a quote as valid JSON", async () => {
+      const url = 'https://db:8182/a"b';
       const app = createApp({
         configPath: ".",
         defaultConnection: resolveDefaultConnection({

@@ -679,11 +679,14 @@ describe("loadDefaultConnection", () => {
   });
 
   describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
-    "a %s with a percent-encoded @",
+    "a %s with an @ outside user info",
     key => {
       it.for([
         "https://db.example.com:8182/a%40b",
         "https://db.example.com:8182?q=a%40b",
+        "https://db.example.com:8182/a@b/sparql?x=a@b#c@d",
+        "https://ops:4321?x@db.example.com",
+        "https://ops/x@db.example.com",
       ])("connects to %j from .env.local unchanged", value => {
         expect(loadParsed({ dotEnvLocal: { [key]: value } })).toMatchObject({
           GRAPH_EXP_CONNECTION_URL: value,
@@ -695,9 +698,9 @@ describe("loadDefaultConnection", () => {
   describe.each(["GRAPH_CONNECTION_URL", "PUBLIC_OR_PROXY_ENDPOINT"])(
     "a %s it can't use",
     key => {
-      /** The message startup stops with for the setting holding an @, set in `place`. */
+      /** The message startup stops with for the setting holding user info, set in `place`. */
       function urlRefusal(place: string) {
-        return `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40. It's set in ${place}.`;
+        return `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be a URL without user info, such as https://example.com:8182. Remove the user info before the host. It's set in ${place}.`;
       }
 
       function refusalOf(sources: Partial<StartupSources>) {
@@ -711,8 +714,7 @@ describe("loadDefaultConnection", () => {
       it.for([
         "https://ops:4321@db.example.com:8182",
         "https://ops@db.example.com:8182",
-        "https://ops:4321?x@db.example.com",
-        "https://ops/x@db.example.com",
+        "https://:4321@db.example.com:8182",
       ])(
         "stops on %j in .env.local, naming the setting and its source",
         value => {
@@ -738,6 +740,18 @@ describe("loadDefaultConnection", () => {
           );
         },
       );
+
+      it("stops on a URL with a backslash, which WHATWG URL reads as /", () => {
+        expect(
+          refusalOf({
+            dotEnvLocal: {
+              [key]: "https://other.example.com\\@db.example.com",
+            },
+          }),
+        ).toBe(
+          `Graph Explorer can't start, because it can't use these settings:\n- ${key} must be a URL without a backslash, such as https://example.com:8182. Replace each backslash with /, or write it as %5C. It's set in .env.local.`,
+        );
+      });
 
       it("stops on a URL with user info in the environment, naming the environment", () => {
         expect(
@@ -774,7 +788,7 @@ describe("loadDefaultConnection", () => {
       ignored: "PUBLIC_OR_PROXY_ENDPOINT",
       url: "https://db.example.com:8182",
       problem:
-        "PUBLIC_OR_PROXY_ENDPOINT must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.",
+        "PUBLIC_OR_PROXY_ENDPOINT must be a URL without user info, such as https://example.com:8182. Remove the user info before the host.",
     },
     {
       name: "GRAPH_CONNECTION_URL under a direct connection to PUBLIC_OR_PROXY_ENDPOINT",
