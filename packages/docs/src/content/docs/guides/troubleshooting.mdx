@@ -8,6 +8,8 @@ Find the message or symptom you see, then go to its section.
 | Message or symptom | Section |
 | --- | --- |
 | The container stops right after it starts | [Container doesn't start](#container-doesnt-start) |
+| Startup stops with "Graph Explorer doesn't take the argument" | [Startup stops after you pass arguments to the image](#startup-stops-after-you-pass-arguments-to-the-image) |
+| A custom `--entrypoint` serves HTTP on `127.0.0.1` | [Custom entrypoint serves HTTP on 127.0.0.1](#custom-entrypoint-serves-http-on-127001) |
 | Startup stops with an error that names the certificate, `cert-info`, or `HOST` | [Startup stops with a certificate error](#startup-stops-with-a-certificate-error) |
 | `docker run` fails because port 443 is in use | [Port 443 is already in use](#port-443-is-already-in-use) |
 | The browser warns about the certificate | [Browser shows a certificate warning](#browser-shows-a-certificate-warning) |
@@ -38,6 +40,20 @@ docker logs graph-explorer
 ```
 
 If you gave the container another name, use that name instead of `graph-explorer`. The last lines of the log say why startup stopped.
+
+### Startup stops after you pass arguments to the image
+
+The image takes no arguments. An argument after the image name in `docker run`, in a Compose service's `command`, or in a Kubernetes container's `args` stops startup with this message:
+
+```text
+Graph Explorer doesn't take the argument "<argument>". Remove it from the container's command or args, and set settings with -e, .env, or config.json instead.
+```
+
+Remove the argument, and set what it set with `-e`, `.env`, or `config.json`, as [Configuration](../../references/configuration/) describes.
+
+### Custom entrypoint serves HTTP on 127.0.0.1
+
+An `--entrypoint` of your own that starts `node-server.ts` without `--use-image-defaults` gets the server's own defaults: HTTP on port 80, listening on `127.0.0.1`. Published ports can't reach the server on that address. Add `--use-image-defaults` to the command to get the image's defaults back, as [The image's start command](../../references/configuration/#the-images-start-command) describes.
 
 ### Startup stops with a certificate error
 

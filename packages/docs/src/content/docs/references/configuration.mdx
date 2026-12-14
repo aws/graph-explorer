@@ -15,7 +15,7 @@ Graph Explorer reads each setting from the first of these sources that sets it:
 2. `.env.local` in the [configuration folder](#configuration_folder_path)
 3. `config.json`, for [the settings it can hold](#json-configuration-approach)
 4. `.env` in the configuration folder
-5. The setting's default. The Docker image changes two defaults: `PROXY_SERVER_HTTPS_CONNECTION` is `true` and `PROXY_SERVER_LISTEN_ADDRESS` is `::`.
+5. The setting's default. The Docker image changes two defaults: `PROXY_SERVER_HTTPS_CONNECTION` is `true` and `PROXY_SERVER_LISTEN_ADDRESS` is `::`, as [The image's start command](#the-images-start-command) describes.
 
 Graph Explorer picks a source for each setting on its own, so a lower source still applies to any setting a higher one leaves out. `CONFIGURATION_FOLDER_PATH` itself comes from the environment only.
 
@@ -115,9 +115,23 @@ In Docker, set it by how the container reaches the network:
 | --- | --- |
 | Published ports, such as `-p 127.0.0.1:443:443` | Leave it unset |
 | Host networking, `--network host` | `127.0.0.1` to keep it private |
-| Your own `--entrypoint` | `::`, unless it runs the image's own start command |
+| Your own `--entrypoint` | `::`, unless its command passes `--use-image-defaults` or runs `docker-entrypoint.sh` |
 
-With published ports, `127.0.0.1` makes the container unreachable through any port you publish. To keep Graph Explorer private to its host, publish on `127.0.0.1` instead, as the first row shows. Host networking shares the host's interfaces, so `::` there listens on every one of them. An `--entrypoint` of your own that runs anything other than the image's own start command skips the image's defaults, so with the setting unset the server listens on `127.0.0.1`.
+With published ports, `127.0.0.1` makes the container unreachable through any port you publish. To keep Graph Explorer private to its host, publish on `127.0.0.1` instead, as the first row shows. Host networking shares the host's interfaces, so `::` there listens on every one of them. An `--entrypoint` of your own gets the image's defaults only when it passes `--use-image-defaults` or runs `docker-entrypoint.sh`, as [The image's start command](#the-images-start-command) describes.
+
+#### The image's start command
+
+The Docker image starts Graph Explorer with this command:
+
+```text
+node /graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts --use-image-defaults
+```
+
+`--use-image-defaults` turns on the image's defaults: HTTPS on port 443, listening on `::`. A setting from any source still overrides each of them. Without the flag, the server uses its own defaults: HTTP on port 80, listening on `127.0.0.1`. An `--entrypoint` of your own that starts `node-server.ts` without the flag gets those defaults, and the container's published ports can't reach a server on `127.0.0.1`. Add `--use-image-defaults` to its command to get the image's behavior back.
+
+The image takes no arguments. An argument after the image name in `docker run`, in a Compose service's `command`, or in a Kubernetes container's `args` stops startup with an error that names the argument. Set settings with `-e`, `.env`, or `config.json` instead.
+
+`docker-entrypoint.sh` is kept for older setups that override the entrypoint with it. It runs the same command and ignores any arguments passed to it. `process-environment.sh` is no longer in the image, so an entrypoint that calls it fails to start, which Docker reports as exit code 127.
 
 ### `PROXY_SERVER_HTTPS_CONNECTION`
 
