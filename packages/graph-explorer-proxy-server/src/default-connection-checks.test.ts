@@ -213,19 +213,22 @@ describe("loadDefaultConnection warnings", () => {
     },
   );
 
-  it("warns about nothing when IAM is true with a region name and an https:// URL", () => {
-    expect(
-      loadDefaultConnection(
-        createStartupSources({
-          environment: {
-            GRAPH_CONNECTION_URL: db,
-            IAM: "true",
-            AWS_REGION: " us-east-1 ",
-          },
-        }),
-      ).warnings,
-    ).toStrictEqual([]);
-  });
+  it.for([" us-east-1 ", "eusc-de-east-1"])(
+    "warns about nothing when IAM is true with the region name %j and an https:// URL",
+    region => {
+      expect(
+        loadDefaultConnection(
+          createStartupSources({
+            environment: {
+              GRAPH_CONNECTION_URL: db,
+              IAM: "true",
+              AWS_REGION: region,
+            },
+          }),
+        ).warnings,
+      ).toStrictEqual([]);
+    },
+  );
 
   it("warns about nothing for a region a direct connection ignores", () => {
     expect(
