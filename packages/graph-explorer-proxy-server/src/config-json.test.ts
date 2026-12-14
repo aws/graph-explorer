@@ -40,8 +40,10 @@ function rejected(...problems: string[]) {
 const flagMessage = (key: string) => `${key} must be true or false.`;
 const urlMessage = (key: string) =>
   `${key} must be an HTTP or HTTPS URL, such as https://example.com:8182.`;
-const urlWithAtMessage = (key: string) =>
-  `${key} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.`;
+const userInfoMessage = (key: string) =>
+  `${key} must be a URL without user info, such as https://example.com:8182. Remove the user info before the host.`;
+const backslashMessage = (key: string) =>
+  `${key} must be a URL without a backslash, such as https://example.com:8182. Replace each backslash with /, or write it as %5C.`;
 const timeoutMessage =
   "GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes.";
 const expansionLimitMessage =
@@ -228,8 +230,8 @@ describe("parseConfigJson", () => {
   });
 
   describe("NEPTUNE_NOTEBOOK", () => {
-    it.for([true, false, "true"])(
-      "refuses %j, saying to pass -e instead",
+    it.for([false, "false", "FALSE"])(
+      "refuses %j, saying to remove it",
       value => {
         expect(() =>
           parseConfigJson(
@@ -238,11 +240,21 @@ describe("parseConfigJson", () => {
           ),
         ).toThrow(
           rejected(
-            "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.",
+            "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.",
           ),
         );
       },
     );
+
+    it.for([true, "true"])("refuses %j, saying to pass -e instead", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ NEPTUNE_NOTEBOOK: value }), filePath),
+      ).toThrow(
+        rejected(
+          "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.",
+        ),
+      );
+    });
   });
 
   describe("HOST", () => {
@@ -316,6 +328,9 @@ describe("parseConfigJson", () => {
         "https://db.example.com:8182",
         "https://db.example.com:8182/a%40b",
         "https://db.example.com:8182?q=a%40b",
+        "https://db.example.com:8182/a@b/sparql?x=a@b#c@d",
+        "https://ops:4321?x@db.example.com",
+        "https://@db.example.com:8182",
       ])("reads the URL %j unchanged", value => {
         expect(
           parseConfigJson(JSON.stringify({ [key]: value }), filePath),
@@ -343,11 +358,22 @@ describe("parseConfigJson", () => {
       it.for([
         "https://ops:4321@db.example.com:8182",
         "https://ops@db.example.com",
-        "https://ops:4321?x@db.example.com",
-      ])("reads %j as refused, saying it must not hold an @", value => {
+        "https://:4321@db.example.com",
+        "https://a%40b@db.example.com",
+      ])("reads %j as refused, saying it must not hold user info", value => {
         expect(
           parseConfigJson(JSON.stringify({ [key]: value }), filePath),
-        ).toStrictEqual({ [key]: { refused: urlWithAtMessage(key) } });
+        ).toStrictEqual({ [key]: { refused: userInfoMessage(key) } });
+      });
+
+      it.for([
+        "https://other.example.com\\@db.example.com",
+        "https://db.example.com\\.other.example.com",
+        "https://db.example.com:8182\\sparql",
+      ])("reads %j as refused, saying it must not hold a backslash", value => {
+        expect(
+          parseConfigJson(JSON.stringify({ [key]: value }), filePath),
+        ).toStrictEqual({ [key]: { refused: backslashMessage(key) } });
       });
 
       it.for([null, 8182, true])(

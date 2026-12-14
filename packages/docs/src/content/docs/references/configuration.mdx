@@ -226,7 +226,7 @@ The server builds the Default Connection when it starts and serves it at `/defau
 - When the settings make a connection, it serves that connection, and the startup summary says it ignores any `defaultConnection.json` in the configuration folder.
 - When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change and where it's set. When the configuration folder has a `defaultConnection.json`, another warning says the server doesn't serve it while `PUBLIC_OR_PROXY_ENDPOINT` is set. To serve the file, remove `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER`.
 
-`GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without an `@`. Only the value from the source that takes effect is checked. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it's set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it's set, and ignores the value. Write an `@` that belongs in a path, query, or fragment as `%40`.
+`GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without user info before the host and without a backslash (`\`). An `@` in a path, query, or fragment is fine. Only the value from the source that takes effect is checked. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it's set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it's set, and ignores the value.
 
 ### Environment variables
 
@@ -353,7 +353,7 @@ Watch for mixed sources, since each setting comes from its own source. With `-e 
 
 <Badge text="string" />
 
-The database URL of a direct Default Connection, an HTTP or HTTPS URL without an `@`. The table under [`USING_PROXY_SERVER`](#using_proxy_server) shows when it applies. Prefer `GRAPH_CONNECTION_URL`, and set `USING_PROXY_SERVER=false` only when the Default Connection should connect from the browser.
+The database URL of a direct Default Connection, an HTTP or HTTPS URL without user info before the host and without a backslash (`\`). The table under [`USING_PROXY_SERVER`](#using_proxy_server) shows when it applies. Prefer `GRAPH_CONNECTION_URL`, and set `USING_PROXY_SERVER=false` only when the Default Connection should connect from the browser.
 
 ### `GRAPH_EXP_HTTPS_CONNECTION`
 

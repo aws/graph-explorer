@@ -7,7 +7,7 @@ import { z } from "zod";
 /** An origin read from a startup setting, as `URL.origin` writes it. */
 export type Origin = string & z.$brand<"Origin">;
 
-/** A Default Connection URL read from a startup setting: an HTTP or HTTPS URL holding no `@`. */
+/** A Default Connection URL read from a startup setting: an HTTP or HTTPS URL with no user info and no `\`. */
 export type DefaultConnectionUrl = string & z.$brand<"DefaultConnectionUrl">;
 
 /** The settings that hold a Default Connection URL. */
@@ -36,6 +36,22 @@ function originList<Item extends z.ZodType<unknown, string>>(item: Item) {
     .transform(value => value || undefined)
     .transform(value => value?.split(",").map(origin => origin.trim()))
     .pipe(z.array(item).optional());
+}
+
+/**
+ * True when the database URL carries no user info.
+ *
+ * node-fetch refuses to build a request from a URL with an embedded username
+ * or password, so such a connection has never been able to run a query.
+ */
+export function hasNoUserInfo(value: string) {
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    // Not a URL at all; the format check reports that on its own.
+    return true;
+  }
 }
 
 /** An HTTP or HTTPS URL, refused with `error`. */
@@ -95,13 +111,17 @@ export function defaultConnectionUrlSetting(
     `${setting} must be an HTTP or HTTPS URL, such as https://example.com:8182.`,
   )
     .refine(
-      // Refusing every @ covers user info and an @ in a path, query, or
-      // fragment.
-      value => !value.includes("@"),
+      // WHATWG URL reads a \ as /, so the text would name another host than
+      // the one the proxy connects to, as in https://a.example\@b.example.
+      value => !value.includes("\\"),
       {
-        error: `${setting} must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40.`,
+        error: `${setting} must be a URL without a backslash, such as https://example.com:8182. Replace each backslash with /, or write it as %5C.`,
+        abort: true,
       },
     )
+    .refine(hasNoUserInfo, {
+      error: `${setting} must be a URL without user info, such as https://example.com:8182. Remove the user info before the host.`,
+    })
     .pipe(z.string().brand<"DefaultConnectionUrl">());
 }
 

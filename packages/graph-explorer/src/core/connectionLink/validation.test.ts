@@ -253,6 +253,7 @@ describe("reading a connection link", () => {
       "ap-southeast-2",
       "eu-central-1",
       "cn-north-1",
+      "eusc-de-east-1",
     ])("accepts %s", region => {
       expect(
         paramsOf(

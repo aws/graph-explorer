@@ -154,25 +154,91 @@ describe("loadDefaultConnection warnings", () => {
     ]);
   });
 
-  it.for<Record<string, string>>([
-    { IAM: "false", AWS_REGION: "us-east-1" },
-    { IAM: "true" },
-    { IAM: "true", AWS_REGION: "  " },
-  ])(
-    "warns about nothing for a URL that isn't https:// when %j signs nothing",
-    environment => {
+  it("warns about nothing for a URL that isn't https:// when IAM is false", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: {
+            GRAPH_CONNECTION_URL: "http://db:8182",
+            IAM: "false",
+            AWS_REGION: "us-east-1",
+          },
+        }),
+      ).warnings,
+    ).toStrictEqual([]);
+  });
+
+  it.for(["https://db:8182", "http://db:8182"])(
+    "says the proxy can't sign queries when IAM is true and AWS_REGION isn't set, with %s",
+    url => {
+      expect(
+        loadDefaultConnection(
+          createStartupSources({
+            environment: { GRAPH_CONNECTION_URL: url },
+            dotEnv: { IAM: "true" },
+          }),
+        ).warnings,
+      ).toStrictEqual([
+        "IAM, set in .env, is true but AWS_REGION isn't set, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.",
+      ]);
+    },
+  );
+
+  it("reads an empty AWS_REGION as unset when IAM is true", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { GRAPH_CONNECTION_URL: db, IAM: "true" },
+          dotEnvLocal: { AWS_REGION: "" },
+        }),
+      ).warnings,
+    ).toStrictEqual([
+      "IAM, set in the environment, is true but AWS_REGION isn't set, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.",
+    ]);
+  });
+
+  it.for(["  ", "Virginia", "us-east-1 db"])(
+    "says the proxy can't sign queries when IAM is true and AWS_REGION is %j, naming where it's set, without the text",
+    region => {
+      expect(
+        loadDefaultConnection(
+          createStartupSources({
+            environment: { GRAPH_CONNECTION_URL: db, IAM: "true" },
+            dotEnvLocal: { AWS_REGION: region },
+          }),
+        ).warnings,
+      ).toStrictEqual([
+        "IAM, set in the environment, is true but AWS_REGION, set in .env.local, isn't a region name, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.",
+      ]);
+    },
+  );
+
+  it.for([" us-east-1 ", "eusc-de-east-1"])(
+    "warns about nothing when IAM is true with the region name %j and an https:// URL",
+    region => {
       expect(
         loadDefaultConnection(
           createStartupSources({
             environment: {
-              GRAPH_CONNECTION_URL: "http://db:8182",
-              ...environment,
+              GRAPH_CONNECTION_URL: db,
+              IAM: "true",
+              AWS_REGION: region,
             },
           }),
         ).warnings,
       ).toStrictEqual([]);
     },
   );
+
+  it("warns about nothing for a region a direct connection ignores", () => {
+    expect(
+      loadDefaultConnection(
+        createStartupSources({
+          environment: { PUBLIC_OR_PROXY_ENDPOINT: db, IAM: "true" },
+        }),
+      ).warnings,
+    ).toStrictEqual([]);
+  });
 
   it("warns about nothing for IAM text that a direct connection ignores", () => {
     expect(

@@ -315,7 +315,7 @@ describe("node-server.ts", () => {
     );
   }, 20_000);
 
-  it("stops naming a Default Connection URL with an @ and where it's set, without logging the URL", async () => {
+  it("stops naming a Default Connection URL with user info and where it's set, without logging the URL", async () => {
     const child = startServer({
       CONFIGURATION_FOLDER_PATH: configDir,
       PROXY_SERVER_HTTP_PORT: "0",
@@ -330,7 +330,7 @@ describe("node-server.ts", () => {
 
     expect(exitCode).toBe(1);
     expect(stderr).toContain(
-      "- GRAPH_CONNECTION_URL must be a URL without an @, such as https://example.com:8182. Remove any user info before the host, and write an @ in a path, query, or fragment as %40. It's set in the environment.",
+      "- GRAPH_CONNECTION_URL must be a URL without user info, such as https://example.com:8182. Remove the user info before the host. It's set in the environment.",
     );
     expect(stdout).not.toContain("fake-pass");
     expect(stderr).not.toContain("fake-pass");

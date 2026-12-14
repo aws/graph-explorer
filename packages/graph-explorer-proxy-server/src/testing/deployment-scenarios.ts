@@ -107,6 +107,10 @@ export function notebookConflict(place: string): ServerFailure {
 const notebookKeyProblem =
   "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
 
+/** The problem the server reports for a `NEPTUNE_NOTEBOOK` key set to false in `config.json`. */
+const notebookFalseKeyProblem =
+  "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.";
+
 /** Expects the server to stop on a `config.json` whose settings have the `problems`, in order. */
 export function configJsonRefusal(...problems: string[]): ServerFailure {
   return {
@@ -294,6 +298,11 @@ function proxiedConnection(
     GRAPH_EXP_USING_PROXY_SERVER: true,
     ...extra,
   };
+}
+
+/** The warning for IAM on without AWS_REGION, with IAM set in `place`. */
+function noRegionWarning(place: string) {
+  return `IAM, set in ${place}, is true but AWS_REGION isn't set, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.`;
 }
 
 /** A start that serves `body` as the Default Connection, over `base`. */
@@ -740,8 +749,8 @@ export const deployments: Deployment[] = [
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: false },
     // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
-    // whatever its value.
-    expected: configJsonRefusal(notebookKeyProblem),
+    // whatever its value, saying to remove a false one.
+    expected: configJsonRefusal(notebookFalseKeyProblem),
   },
   {
     name: "config.json NEPTUNE_NOTEBOOK true",
@@ -1037,7 +1046,14 @@ export const deployments: Deployment[] = [
     name: "-e IAM=True with GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "True" },
     // The server reads IAM text in any letter case as the flag.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: true })),
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("the environment")],
+    }),
   },
   {
     name: "a mounted defaultConnection.json",
@@ -1553,8 +1569,15 @@ export const deployments: Deployment[] = [
   ).map(([value, flag]): Deployment => ({
     name: `-e IAM=${value} with GRAPH_CONNECTION_URL`,
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: value },
-    // The server reads IAM text in any letter case as the flag.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: flag })),
+    // The server reads IAM text in any letter case as the flag. Without
+    // AWS_REGION, a true one also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: flag }),
+      },
+      warnings: flag ? [noRegionWarning("the environment")] : [],
+    }),
   })),
   {
     name: "-e IAM=yes with GRAPH_CONNECTION_URL",
@@ -1576,7 +1599,14 @@ export const deployments: Deployment[] = [
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: value },
     // The server trims the space or line break around IAM text, so it reads
     // as the flag.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: true })),
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("the environment")],
+    }),
   })),
   {
     name: "-e GRAPH_TYPE=Gremlin with GRAPH_CONNECTION_URL",
@@ -1605,7 +1635,14 @@ export const deployments: Deployment[] = [
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "true" },
     // The server reads config.json's flag text in any letter case, so the
     // string reads as the boolean.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: true })),
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("config.json")],
+    }),
   },
   {
     name: "config.json GRAPH_EXP_FETCH_REQUEST_TIMEOUT as the bare number 1e999 with GRAPH_CONNECTION_URL",
