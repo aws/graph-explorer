@@ -279,6 +279,18 @@ function connectionWarnings(
           `IAM, set in ${place("IAM")}, must be true or false, so browsers ignore the Default Connection. Set IAM to true or false.`,
         );
       }
+      if (
+        defaultConnection.fields.GRAPH_EXP_IAM === true &&
+        checks.region.kind !== "name"
+      ) {
+        const region =
+          resolved.AWS_REGION === undefined
+            ? "AWS_REGION isn't set"
+            : `AWS_REGION, set in ${place("AWS_REGION")}, isn't a region name`;
+        warnings.push(
+          `IAM, set in ${place("IAM")}, is true but ${region}, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.`,
+        );
+      }
       if (checks.iamSigning === "refused") {
         warnings.push(
           `IAM signing needs an https:// ${urlSetting}, set in ${place(urlSetting)}, so the proxy refuses every query. Change it to https://, or set IAM to false.`,
