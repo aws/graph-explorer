@@ -19,7 +19,7 @@ The oldest supported browsers are Chrome 124, Edge 124, Firefox 125, and Safari 
 
 Applies to: Gremlin Server and JanusGraph connections. Neptune is unaffected.
 
-Graph Explorer sends Gremlin queries to the `gremlin-lang` script engine, which runs Gremlin traversals only. A query that uses Groovy, such as variables or closures, shows "Malformed Query", or "Database not reachable from the browser" on a connection set to **Directly from your browser**.
+Graph Explorer sends Gremlin queries to the `gremlin-lang` script engine, which runs Gremlin traversals only. A query that uses Groovy, such as variables or closures, fails with "Malformed Query". On a connection set to **Directly from your browser**, it fails with "Database not reachable from the browser" instead.
 
 **What to do:** rewrite the query as a plain Gremlin traversal. See [Gremlin queries that use Groovy](../troubleshooting/#gremlin-queries-that-use-groovy).
 
@@ -27,22 +27,23 @@ Graph Explorer sends Gremlin queries to the `gremlin-lang` script engine, which 
 
 Applies to: the Docker image and running from source.
 
-Each setting comes from the first of these that sets it: the environment, `.env.local`, `config.json`, then `.env`. `config.json` holds only the settings listed under [JSON Configuration Approach](../../references/configuration/#json-configuration-approach), and `CONFIGURATION_FOLDER_PATH` comes from the environment only. See [Precedence](../../references/configuration/#precedence). This changes what applies in several setups:
+Each setting comes from the first of these that sets it: the environment, `.env.local`, `config.json`, then `.env`. `config.json` holds only the settings listed under [JSON Configuration Approach](../../references/configuration/#json-configuration-approach), and `CONFIGURATION_FOLDER_PATH` comes from the environment only. See [Precedence](../../references/configuration/#precedence). The new order changes which value applies in these setups:
 
 - The environment and `.env.local` now beat `config.json`.
 - `.env` and `.env.local` in the configuration folder now supply the Default Connection settings. A `.env` that sets `GRAPH_CONNECTION_URL` creates the Default Connection.
-- With `CONFIGURATION_FOLDER_PATH` set, a `config.json` in that folder now takes effect. It supplies the Default Connection, `HOST`, and `PROXY_SERVER_HTTPS_CONNECTION`, and startup logs which `config.json` it reads.
-- Runs from source read a `config.json` at the repository root. Git ignores it.
-- A `PROXY_SERVER_HTTPS_CONNECTION` line in `.env` takes effect when no higher source sets it. Lines that match what earlier versions appended to `.env` are ignored, and startup logs which lines, such as `Ignored lines 4-9 of .env`.
-- A `HOST` in `.env`, `.env.local`, or `config.json` also names the self-signed certificate. With HTTPS on, the server reuses the certificate Graph Explorer generated for that hostname, and otherwise generates one, and you trust the new root CA again.
+- With `CONFIGURATION_FOLDER_PATH` set, a `config.json` in that folder now takes effect. It supplies the Default Connection, `HOST`, and `PROXY_SERVER_HTTPS_CONNECTION`. Startup logs the path of the `config.json` it reads.
+- When you run from source, Graph Explorer reads a `config.json` at the repository root. Git ignores it.
+- A `PROXY_SERVER_HTTPS_CONNECTION` line in `.env` takes effect when no higher source sets it. Graph Explorer ignores lines that match what earlier versions appended to `.env`, and startup logs them, such as `Ignored lines 4-9 of .env`.
+- A `HOST` in `.env`, `.env.local`, or `config.json` also names the self-signed certificate. With HTTPS on, the server reuses the certificate it generated for that hostname. If there is none, it generates one, and you must trust the new root CA again.
 - `NEPTUNE_NOTEBOOK` comes from the environment only. With `-e NEPTUNE_NOTEBOOK=true` and a `config.json` at `/graph-explorer/config.json`, the Neptune Notebook preset now applies, where 3.3 turned it off. The server then serves HTTP on port 9250 and logs in the `cloudwatch` style.
 
 **What to do:**
 
 - **A setting in both the environment and `config.json`:** remove it from the environment and `.env.local` to keep the `config.json` value.
 - **An old `config.json` in the configuration folder:** remove it or update it.
-- **`PROXY_SERVER_HTTPS_CONNECTION=false` in `.env`:** remove the line to keep HTTPS. A `false` inside the lines earlier versions appended is ignored with them, so to keep HTTPS off, add the line above or below those lines, or pass `-e PROXY_SERVER_HTTPS_CONNECTION=false`. Plain HTTP is supported only behind a reverse proxy that terminates TLS, or on your own machine. See [Serving HTTP Behind a Reverse Proxy](../../references/security/#serving-http-behind-a-reverse-proxy).
-- **`HOST` in a file, with other files in `cert-info` you want to keep using:** leave `HOST` unset in every source.
+- **`PROXY_SERVER_HTTPS_CONNECTION=false` in `.env`, to keep HTTPS:** remove the line.
+- **`PROXY_SERVER_HTTPS_CONNECTION=false` in `.env`, to keep HTTPS off:** Graph Explorer ignores a `false` inside the lines earlier versions appended. Move the line above or below those lines, or pass `-e PROXY_SERVER_HTTPS_CONNECTION=false`. Plain HTTP is supported only behind a reverse proxy that terminates TLS, or on your own machine. See [Serving HTTP Behind a Reverse Proxy](../../references/security/#serving-http-behind-a-reverse-proxy).
+- **`HOST` in a file, with certificate files in `cert-info` you want to keep using:** leave `HOST` unset in every source.
 - **`USING_PROXY_SERVER=true` and `PUBLIC_OR_PROXY_ENDPOINT` without `GRAPH_CONNECTION_URL`, with a mounted `defaultConnection.json`:** Graph Explorer no longer serves the file. There is no Default Connection, and startup logs a warning that names the file. To keep using the file, remove `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER` from every source. To connect through the proxy instead, set `GRAPH_CONNECTION_URL`.
 - **`-e NEPTUNE_NOTEBOOK=true` with a mounted `config.json`:** to keep serving as 3.3 did, remove `-e NEPTUNE_NOTEBOOK=true`. With the preset on, a `config.json` that sets `PROXY_SERVER_HTTPS_CONNECTION` to `true` stops startup.
 
@@ -50,32 +51,36 @@ Each setting comes from the first of these that sets it: the environment, `.env.
 
 Applies to: the Docker image and running from source.
 
-Startup now stops, with an error that names the problem, when it finds one of these.
+Startup now stops with an error that names the problem when it finds any of the settings below.
 
 **What to do:**
 
-- **A `config.json` that isn't plain JSON:** remove comments and trailing commas, and don't leave the file empty. An unknown key, a value of the wrong type, or a number out of range stops startup with one error that lists every problem. A `NEPTUNE_NOTEBOOK` key counts as unknown. Remove it, and pass `-e NEPTUNE_NOTEBOOK=true` to turn the preset on. See [JSON Configuration Approach](../../references/configuration/#json-configuration-approach).
+- **A `config.json` that isn't plain JSON:** remove comments and trailing commas, and don't leave the file empty. See [JSON Configuration Approach](../../references/configuration/#json-configuration-approach).
+- **An unknown key, a value of the wrong type, or a number out of range in `config.json`:** fix each problem that the error lists. Startup reports every problem in one error.
+- **A `NEPTUNE_NOTEBOOK` key in `config.json`:** remove it. To turn the preset on, pass `-e NEPTUNE_NOTEBOOK=true`. Startup treats the key as unknown.
 - **Two different `config.json` files, in the configuration folder and at `/graph-explorer/config.json`:** keep one of them. The error names both files. The same file mounted at both paths keeps working.
-- **A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't a whole number in range, when a source sets `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT`:** use a whole number of milliseconds from 1 to 86400000 for the timeout, and a whole number greater than 0 for the limit. With no URL set, a bad value in the environment, `.env.local`, or `.env` only logs a warning and is ignored, while one in `config.json` still stops startup.
-- **A Default Connection URL without `http://` or `https://`, such as `localhost:8182`, or with user info before the host, such as `ops@`:** write the full URL, such as `https://localhost:8182`, with no user info. This covers whichever of `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` the Default Connection uses.
+- **A `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` or `GRAPH_EXP_NODE_EXPANSION_LIMIT` that isn't a whole number in range, when a source sets `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT`:** use a whole number of milliseconds from 1 to 86400000 for the timeout, and a whole number greater than 0 for the limit. With no URL set, a bad value in the environment, `.env.local`, or `.env` logs a warning, and Graph Explorer ignores it. A bad value in `config.json` still stops startup.
+- **A Default Connection URL without `http://` or `https://`, such as `localhost:8182`, or with user info before the host, such as `ops@`:** write the full URL, such as `https://localhost:8182`, with no user info. The check applies to whichever of `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` the Default Connection uses.
 - **A backslash (`\`) in the `GRAPH_CONNECTION_URL` or `PUBLIC_OR_PROXY_ENDPOINT` the Default Connection uses:** replace each backslash with `/`, or write a literal backslash as `%5C`. 3.3 read each `\` as `/`. A value the Default Connection doesn't use only logs a warning.
 - **An entry with an `@` in `PROXY_SERVER_CORS_ORIGIN` or `PROXY_SERVER_ALLOWED_DB_ORIGINS`, such as `https://ops@app.example.com`:** write the entry as its scheme, host, and port only, such as `https://app.example.com`.
-- **Arguments passed to the image, such as a Compose `command:` or Kubernetes `args` entry:** remove them, and set settings with `-e`, `.env`, or `config.json` instead. Startup prints `Graph Explorer doesn't take the argument "<name>"` and exits with code 1.
+- **Arguments passed to the image, such as a Compose `command:` or Kubernetes `args` entry:** remove them, and pass settings with `-e`, `.env`, or `config.json` instead. Startup prints `Graph Explorer doesn't take the argument "<name>"` and exits with code 1.
 - **With `HOST` set, `cert-info` files Graph Explorer can't use:** to generate a new certificate, keep `HOST` set and remove `rootCA.key`, `rootCA.crt`, `server.key`, `server.csr`, and `server.crt` from `cert-info`. To serve your own certificate, put readable `server.key` and `server.crt` there, and remove the `rootCA.*` and `server.csr` files Graph Explorer generated. See [Using your own certificates](../../references/security/#using-your-own-certificates) and [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
-- **A custom `cert.conf` without a `DNS.1 = ` line, when a certificate is generated:** add the line.
-- **A custom `cert.conf` whose `[alt_names]` holds lines other than `DNS.<n>` and `IP.<n>`, such as `email.1` or `URI.1`:** remove those lines. Startup stops with an error the next time the certificate is generated. See [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
-- **A custom `csr.conf` with an `emailAddress`:** remove the `emailAddress` line. Startup stops with an error the next time the certificate is generated.
+- **A custom `cert.conf` without a `DNS.1 = ` line, when Graph Explorer generates a certificate:** add the line. See [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
+- **A custom `cert.conf` whose `[alt_names]` holds lines other than `DNS.<n>` and `IP.<n>`, such as `email.1` or `URI.1`:** remove those lines. Startup stops with an error the next time Graph Explorer generates a certificate. See [Startup stops with a certificate error](../troubleshooting/#startup-stops-with-a-certificate-error).
+- **A custom `csr.conf` with an `emailAddress`:** remove the `emailAddress` line. Startup stops with an error the next time Graph Explorer generates a certificate.
 
 ## Images you build or start your own way
 
 Applies to: images you build, derived images, and setups that override the image's entrypoint or command.
 
-The image starts the server directly and no longer writes to the configuration folder, so a read-only configuration folder starts. Its entrypoint is `node /graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts --use-image-defaults`. The image no longer has `setup-ssl.sh` or `process-environment.sh`. It keeps `docker-entrypoint.sh` only for setups that override the entrypoint to it, and that script starts the server the same way. Images you build from source no longer include `packages/graph-explorer/.env`.
+The image starts the server directly. It no longer writes to the configuration folder, so the image starts with a read-only configuration folder. Its entrypoint is `node /graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts --use-image-defaults`.
+
+The image no longer has `setup-ssl.sh` or `process-environment.sh`. It keeps `docker-entrypoint.sh` only for setups that override the entrypoint to it. That script starts the server the same way. Images you build from source no longer include `packages/graph-explorer/.env`.
 
 **What to do:**
 
 - **Derived images:** remove any call to `/graph-explorer/setup-ssl.sh` from your `Dockerfile`. The server sets up the certificate itself.
-- **Compose `entrypoint:`, `docker run --entrypoint`, Kubernetes `command:`, or a derived image that runs `process-environment.sh`:** remove the override, or run the entrypoint command above. One that runs `docker-entrypoint.sh` still starts, and you can remove it. See [The image's start command](../../references/configuration/#the-images-start-command).
+- **Compose `entrypoint:`, `docker run --entrypoint`, Kubernetes `command:`, or a derived image that runs `process-environment.sh`:** remove the override, or set it to the entrypoint command above. An override that runs `docker-entrypoint.sh` still works. You can remove it. See [The image's start command](../../references/configuration/#the-images-start-command).
 - **Derived images or scripts that read files inside the container:** `/graph-explorer` now holds only what the server runs: the client build in `packages/graph-explorer/dist`, the server and shared sources, `cert-info`, the license files, `docker-entrypoint.sh`, and the server's `node_modules`. Copy anything else you use, such as `samples/` or the root `package.json`, from the repository in your own build.
 - **Derived images or scripts that read `NODE_VERSION`:** it's no longer set. Run `node --version` instead.
 - **Derived images that need a `NODE_ENV` other than `production`:** set `ENV NODE_ENV` in your `Dockerfile`. The image now sets `NODE_ENV=production` in its environment, where 3.3 set it only for the server process.
@@ -84,9 +89,9 @@ The image starts the server directly and no longer writes to the configuration f
 
 ## Who can reach Graph Explorer
 
-Applies to: starts that skip `--use-image-defaults`, and running from source.
+Applies to: setups that start the server without `--use-image-defaults`, and running from source.
 
-The proxy server listens on `127.0.0.1` unless the image's `--use-image-defaults` sets `::`. That covers `docker run --entrypoint node`, a derived image with its own entrypoint, and runs from source. Those starts accept connections from this machine only, so a container's published port stops answering. The Vite dev server behind `pnpm dev` listens on `localhost`. Over plain HTTP on a loopback address, the server answers only `localhost`, `.localhost` names, IP addresses, and `HOST`.
+The proxy server listens on `127.0.0.1` unless the image's `--use-image-defaults` sets `::`. These setups include `docker run --entrypoint node`, a derived image with its own entrypoint, and running from source. They accept connections from this machine only, so a container's published port stops answering. The Vite dev server behind `pnpm dev` listens on `localhost`. Over plain HTTP on a loopback address, the server answers only `localhost`, `.localhost` names, IP addresses, and `HOST`.
 
 **What to do:**
 
@@ -94,17 +99,27 @@ The proxy server listens on `127.0.0.1` unless the image's `--use-image-defaults
 - **Running from source, to accept other machines:** set `PROXY_SERVER_LISTEN_ADDRESS` in `packages/graph-explorer/.env.local`.
 - **Opening Graph Explorer at another hostname over HTTP:** see [Hostname refused over HTTP](../troubleshooting/#hostname-refused-over-http).
 
-Opened to other machines, Graph Explorer serves plain HTTP unless HTTPS is on. Put a reverse proxy that terminates TLS in front of it and let only that proxy reach the port. See [Supported Hosting](../../references/security/#supported-hosting).
+> [!IMPORTANT]
+>
+> Without HTTPS, Graph Explorer serves plain HTTP to every machine that can reach it. Put a reverse proxy that terminates TLS in front of it, and let only that proxy reach the port. See [Supported Hosting](../../references/security/#supported-hosting).
 
 ## Certificates
 
 Applies to: deployments that serve HTTPS.
 
-One value decides both HTTPS and the certificate. If Graph Explorer serves HTTPS, it sets up a certificate, however HTTPS was turned on. If it serves HTTP, it doesn't.
+One `PROXY_SERVER_HTTPS_CONNECTION` value, from every source including `--use-image-defaults`, decides both HTTPS and the certificate. In 3.3, the image decided about the certificate apart from the server, so the two could disagree. When Graph Explorer serves HTTPS, it sets up a certificate. When it serves HTTP, it doesn't.
 
-With `HOST` set, a restart reuses the certificate Graph Explorer generated, and so does a new container when `cert-info` is a volume that holds it. It keeps it while all five files exist, `server.crt` names the same `HOST`, and neither certificate has expired. The generated root CA now lasts 365 days, as long as the server certificate, so you trust a new one each year. If `HOST` changed, a certificate expired, or a file is missing while `server.crt` or `rootCA.crt` remains, it generates a new one, and you trust the new root CA again. A `cert-info` that 3.3 generated for the same `HOST` is reused.
+`HOST` decides which certificate. With `HOST` set, Graph Explorer reuses or generates a self-signed certificate for that hostname. Without `HOST`, it serves the `server.key` and `server.crt` already in `cert-info`, and startup stops if either is missing.
 
-Runs from source set up a certificate too. With HTTPS on and `HOST` set, `pnpm start` generates a self-signed certificate and reuses it on later starts.
+With `HOST` set, Graph Explorer reuses the certificate it generated when all of these are true:
+
+- All five files exist in `cert-info`.
+- `server.crt` names the same `HOST`.
+- Neither certificate has expired.
+
+Otherwise, it generates a new one, and you must trust the new root CA again. A new container reuses the certificate when `cert-info` is a volume that holds it. Graph Explorer also reuses a `cert-info` that 3.3 generated for the same `HOST`. The generated root CA now lasts 365 days, as long as the server certificate, so you must trust a new root CA each year.
+
+When you run from source, Graph Explorer sets up a certificate too. With HTTPS on and `HOST` set, `pnpm start` generates a self-signed certificate and reuses it on later starts.
 
 **What to do:**
 
@@ -120,8 +135,8 @@ Applies to: the Docker image and running from source.
 **What to do:**
 
 - **The old port variables:** rename them to [`PROXY_SERVER_PORT`](../../references/configuration/#proxy_server_port).
-- **Kubernetes with a Service named `proxy-server`:** set `PROXY_SERVER_PORT` in the container's `env`, or set `enableServiceLinks: false` in the pod spec. Kubernetes sets `PROXY_SERVER_PORT=tcp://<ip>:<port>` in each pod of the namespace, which isn't a valid port and stops startup.
-- **Running from source on macOS:** add `PROXY_SERVER_PORT=9250` to `packages/graph-explorer/.env.local`. The default port `80` stops the server with a permission error.
+- **Kubernetes with a Service named `proxy-server`:** Kubernetes sets `PROXY_SERVER_PORT=tcp://<ip>:<port>` in each pod of the namespace. That value isn't a valid port, so startup stops. Set `PROXY_SERVER_PORT` in the container's `env`, or set `enableServiceLinks: false` in the pod spec.
+- **Running from source on macOS:** add `PROXY_SERVER_PORT=9250` to `packages/graph-explorer/.env.local`. The server can't listen on the default port `80` and stops with a permission error.
 - **Log filters or alerts on messages the browser sends to the server log:** match the `clientLog` field. Those entries now have the message `client log` and `source: "client"`, where 3.3 logged the browser's text as the message.
 - **A custom configuration folder, to keep `debug` output:** set `LOG_LEVEL=debug`. See [`LOG_LEVEL`](../../references/configuration/#log_level).
 
