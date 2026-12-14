@@ -5,11 +5,11 @@ description: Deploy Graph Explorer locally using the official Docker image.
 
 Run Graph Explorer on your own machine from the [official image](https://gallery.ecr.aws/neptune/graph-explorer) on the Amazon ECR Public Gallery.
 
-This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported Hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
+This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
 
 > [!IMPORTANT]
 >
-> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [Access Control](../../references/security/#access-control).
+> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [access control](../../references/security/#access-control).
 
 ## Prerequisites
 
@@ -18,13 +18,13 @@ This guide is an example, not a recommended production configuration. Review its
 
 ## Steps
 
-1. Pull the image
+1. Pull the image.
 
    ```bash
    docker pull public.ecr.aws/neptune/graph-explorer
    ```
 
-2. Create and run a container from the image
+2. Create and run a container from the image.
 
    ```bash
    docker run -p 127.0.0.1:443:443 \
@@ -40,7 +40,7 @@ This guide is an example, not a recommended production configuration. Review its
    >
    > `-p 127.0.0.1:443:443` publishes the container on the loopback interface only, so only the host itself can reach it. To reach it from other machines, such as on a public domain, use `-p 443:443`, which publishes it on every network interface of the host, and limit who can reach port `443` with network rules you provide. Confirm your rules apply to the port you publish, because container platforms can publish ports in a way host firewalls don't filter.
 
-3. Open Graph Explorer in a browser
+3. Open Graph Explorer in a browser.
 
    ```text
    https://localhost/explorer
@@ -64,4 +64,4 @@ A `sagemaker-*` tag starts with the standard defaults: HTTPS on port 443, which 
 - [`PROXY_SERVER_PORT=9250`](../../references/configuration/#proxy_server_port)
 - [`LOG_STYLE=cloudwatch`](../../references/configuration/#log_style)
 
-Publish the port with `-p 127.0.0.1:9250:9250` and open `http://localhost:9250/explorer`. Sending the logs to CloudWatch also takes Docker's `awslogs` log driver.
+Publish the port with `-p 127.0.0.1:9250:9250` and open `http://localhost:9250/explorer`. Sending the logs to CloudWatch also needs Docker's `awslogs` log driver.

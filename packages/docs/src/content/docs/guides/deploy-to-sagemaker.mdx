@@ -5,18 +5,18 @@ description: Deploy Graph Explorer on an Amazon SageMaker notebook instance.
 
 Run Graph Explorer on an Amazon SageMaker notebook instance, started by a lifecycle configuration script. To learn more about lifecycle configurations, see the [SageMaker lifecycle configuration documentation](https://docs.aws.amazon.com/sagemaker/latest/dg/notebook-lifecycle-config.html).
 
-This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported Hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
+This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
 
 > [!IMPORTANT]
 >
-> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [Access Control](../../references/security/#access-control).
+> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [access control](../../references/security/#access-control).
 
 On SageMaker, the notebook's Jupyter proxy is that access control layer. See [Security model](#security-model).
 
 ## Steps
 
 1. Create a lifecycle configuration. Use the sample script, [`install-graph-explorer-lc.sh`](https://github.com/aws/graph-explorer/blob/main/packages/docs/src/content/docs/guides/_assets/install-graph-explorer-lc.sh), or your own shell script. If you use the sample script, first set the values at its top: `GRAPH_NOTEBOOK_HOST` to your Neptune endpoint, and the others as each line's comment describes.
-2. If you use the sample script, create an IAM role with the permissions in the sample policy for your database, [Neptune Database](https://github.com/aws/graph-explorer/blob/main/packages/docs/src/content/docs/guides/_assets/graph-explorer-neptune-db-policy.json) or [Neptune Analytics](https://github.com/aws/graph-explorer/blob/main/packages/docs/src/content/docs/guides/_assets/graph-explorer-neptune-analytics-policy.json). To narrow it, see [Minimum database permissions](#minimum-database-permissions). Replace the policy's placeholders as described in [Sample IAM Policies](../iam-policies/#placeholders).
+2. If you use the sample script, create an IAM role with the permissions in the sample policy for your database, [Neptune Database](https://github.com/aws/graph-explorer/blob/main/packages/docs/src/content/docs/guides/_assets/graph-explorer-neptune-db-policy.json) or [Neptune Analytics](https://github.com/aws/graph-explorer/blob/main/packages/docs/src/content/docs/guides/_assets/graph-explorer-neptune-analytics-policy.json). To narrow it, see [Minimum database permissions](#minimum-database-permissions). Replace the policy's placeholders as described in [Sample IAM policies](../iam-policies/#placeholders).
 3. Attach both to a new or existing notebook instance:
    - Under **Notebook instance settings** > **Additional configuration** > **Lifecycle configuration**, choose the lifecycle configuration.
    - Under **Permission and encryption** > **IAM role**, choose the role.
@@ -43,7 +43,7 @@ The notebook environment provides the protections that let the sample lifecycle 
 - Jupyter requires a signed-in AWS principal, so only authenticated users reach the proxy.
 - The container listens on port `9250`, published on `127.0.0.1` only, and the Jupyter proxy reaches it over loopback. Keep that publish. Under `--network host` the container listens on every interface of the notebook instance, so set `PROXY_SERVER_LISTEN_ADDRESS=127.0.0.1` if you switch to host networking.
 
-The Jupyter proxy at `/proxy/9250/explorer/` is the only intended access path. Do not expose port `9250` any other way.
+The Jupyter proxy at `/proxy/9250/explorer/` is the only intended access path. Don't expose port `9250` any other way.
 
 None of these properties travel with the settings. `PROXY_SERVER_HTTPS_CONNECTION=false` is safe here because of what surrounds the container. Copying it to another environment serves unauthenticated, unencrypted traffic.
 
@@ -57,7 +57,7 @@ The sample lifecycle script sets `LOG_LEVEL=info`, which keeps database query te
 >
 > By default, a Neptune notebook has full read and write access to Neptune data. The notebook's IAM role covers both the Jupyter graph notebooks and Graph Explorer, so queries in Graph Explorer can change data.
 
-The sample policies grant every database action (`neptune-db:*` or `neptune-graph:*`) because the role is shared by everything on the notebook instance, including the Jupyter graph notebooks, which use more actions than Graph Explorer, such as bulk loading and engine status. If you don't need those notebook features, narrow the role.
+The sample policies grant every database action (`neptune-db:*` or `neptune-graph:*`), because everything on the notebook instance shares the role. That includes the Jupyter graph notebooks, which use more actions than Graph Explorer, such as bulk loading and engine status. If you don't need those notebook features, narrow the role.
 
 To narrow the role:
 

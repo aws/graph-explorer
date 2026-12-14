@@ -9,44 +9,44 @@ import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 Graph Explorer provides a visual interface for exploring and analyzing graph data without writing queries.
 
-## Feature Highlights
+## Feature highlights
 
 <CardGrid>
-  <Card title="Multiple Query Languages" icon="translate">
+  <Card title="Multiple query languages" icon="translate">
 
-    Graph Explorer supports property graphs via [Gremlin](https://tinkerpop.apache.org/gremlin.html) and [openCypher](https://opencypher.org), as well as RDF graphs via [SPARQL](https://www.w3.org/TR/sparql11-overview/). Connect to [Amazon Neptune](https://aws.amazon.com/neptune/), [Apache TinkerPop Gremlin Server](https://tinkerpop.apache.org/), [JanusGraph](https://janusgraph.org/), or any database that supports these protocols over HTTP.
-
-  </Card>
-  <Card title="No Centralized Database" icon="laptop">
-
-    All user data — connections, preferences, layout settings, and query history — is stored client-side in the browser using IndexedDB. The proxy server handles SigV4 request signing and request routing but does not store any user data. There is no external database to set up or manage.
+    Graph Explorer supports property graphs through [Gremlin](https://tinkerpop.apache.org/gremlin.html) and [openCypher](https://opencypher.org), and RDF graphs through [SPARQL](https://www.w3.org/TR/sparql11-overview/). Connect to [Amazon Neptune](https://aws.amazon.com/neptune/), [Apache TinkerPop Gremlin Server](https://tinkerpop.apache.org/), [JanusGraph](https://janusgraph.org/), or any database that supports these protocols over HTTP.
 
   </Card>
-  <Card title="Interactive Graph Exploration" icon="magnifier">
+  <Card title="No centralized database" icon="laptop">
 
-    Double-click any node to expand its first-order neighbors directly on the canvas. Use the Expand sidebar panel for more control: filter by neighbor type, narrow by attribute value, or limit the number of results returned. As the graph grows, use the Entities Filter to show or hide specific node and edge types without removing them from the graph.
-
-  </Card>
-  <Card title="Query Editor" icon="pencil">
-
-    Execute raw Gremlin, openCypher, or SPARQL queries directly from the Search panel's Query tab. Results are displayed inline and can be added to the graph individually or all at once.
+    All user data, including connections, styles, the discovered schema, and settings, is stored client-side in the browser using IndexedDB. Each browser tab keeps its own active connection and view layout, such as the open sidebar panel and the chosen layout, in sessionStorage. Graph Explorer also saves the most recent ones in IndexedDB to start a new tab from them. The proxy server handles SigV4 request signing and request routing but stores no user data. There is no external database to set up or manage.
 
   </Card>
-  <Card title="Customizable Styles" icon="setting">
+  <Card title="Interactive graph exploration" icon="magnifier">
 
-    Personalize how each node and edge type appears on the canvas. Change colors, shapes, borders, icons, and which property is displayed as the label. You can also rename how type names are displayed throughout the application — for example, show the `airport` label as "Airport" or a `route` edge as "Flies To" — without modifying the underlying data. Styles can be [exported and imported](./settings/#styles) from the Settings → Styles page to share a visual configuration across machines or with teammates.
+    Double-click any node to expand its first-order neighbors directly on the canvas. Use the **Expand** sidebar panel for more control: filter by neighbor type, narrow by attribute value, or limit the number of results returned. As the graph grows, use the **Filters** panel to show or hide specific node and edge types without removing them from the graph.
 
   </Card>
-  <Card title="Save & Load Graph" icon="document">
+  <Card title="Query editor" icon="pencil">
 
-    Export the current graph as a JSON file to save your work, share it with a colleague, or reload it later. Anyone with the same database connection can import the file and pick up exactly where you left off.
+    Run raw Gremlin, openCypher, or SPARQL queries from the **Query** tab of the **Search** panel. Results appear inline, and you can add them to the graph one at a time or all at once.
+
+  </Card>
+  <Card title="Customizable styles" icon="setting">
+
+    Customize how each node and edge type appears on the canvas. Change colors, shapes, borders, icons, and which property is displayed as the label. You can also rename how type names appear throughout the application without changing the underlying data. For example, show the `airport` label as "Airport" or a `route` edge as "Flies To". You can [export and import styles](./settings/#styles) from the **Settings** > **Styles** page to share a visual configuration across machines or with teammates.
+
+  </Card>
+  <Card title="Save and load graphs" icon="document">
+
+    Export the current graph as a JSON file to save your work, share it with a colleague, or reload it later. Anyone with the same database connection can import the file and load the same graph.
 
   </Card>
 </CardGrid>
 
-## Feature Details
+## Feature details
 
-For detailed documentation on each part of the application:
+Each of these pages covers one part of the application in detail.
 
 <CardGrid>
   <LinkCard
@@ -76,4 +76,4 @@ For detailed documentation on each part of the application:
   />
 </CardGrid>
 
-If you are interested in where Graph Explorer is headed in the future, check out our [roadmap](https://github.com/aws/graph-explorer/blob/main/ROADMAP.md) and [participate in the discussions](https://github.com/aws/graph-explorer/discussions).
+To see where Graph Explorer is headed, read the [roadmap](https://github.com/aws/graph-explorer/blob/main/ROADMAP.md) and [join the discussions](https://github.com/aws/graph-explorer/discussions).

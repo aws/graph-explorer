@@ -52,7 +52,7 @@ Default Connection
   Not set: GRAPH_EXP_FETCH_REQUEST_TIMEOUT, GRAPH_EXP_NODE_EXPANSION_LIMIT
 ```
 
-Reading the summary:
+The summary follows these conventions:
 
 - A value from a source names the setting after the source, such as `(.env, LOG_LEVEL)`. A default says only that it's a default.
 - When the environment and `config.json` set a setting to different values, the setting's line, when it has one, says `overrides config.json`.
@@ -78,7 +78,7 @@ Example: `graph.example.com`
 
 The server prints the UI URL at startup with it. It doesn't choose where the server listens. [`PROXY_SERVER_LISTEN_ADDRESS`](#proxy_server_listen_address) does. When `HOST` is unset, the UI URL says `localhost`.
 
-**With HTTPS**, `HOST` names the self-signed certificate, and it's required unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume. See [HTTPS connections](../security/#https-connections) for when the server reuses or generates it, and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements). When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
+**With HTTPS**, `HOST` names the self-signed certificate. It's required unless `cert-info` already holds the certificate files, such as your own certificates or ones kept in a volume. See [HTTPS connections](../security/#https-connections) for when the server reuses or generates it, and [Keeping the certificate across container replacements](../security/#keeping-the-certificate-across-container-replacements). When the server sets up its certificate, `HOST` may hold only letters, digits, `.`, `-`, `_`, `:`, and `*`. Any other character stops startup with an error that names `HOST`.
 
 **Hostnames the server answers.** When the server serves plain HTTP on a loopback listen address, such as `127.0.0.1` or `::1`, it answers only requests addressed to `localhost`, a name ending in `.localhost`, an IP address, or `HOST`. It refuses others with a 403 response. That covers running from source with the default listen address, and Docker over HTTP on host networking with `127.0.0.1`. Over HTTPS, on any other listen address, and in the container the Amazon SageMaker sample lifecycle script starts, it answers every hostname. To open Graph Explorer through another name over loopback HTTP, such as an alias in `/etc/hosts` or a reverse proxy that forwards its own hostname, set `HOST` to that name and restart the server. See [Hostname refused over HTTP](../../guides/troubleshooting/#hostname-refused-over-http).
 
@@ -108,7 +108,7 @@ Example: `0.0.0.0`
 
 It defaults to `127.0.0.1`, and to `::` in the Docker image.
 
-When running from source, set it in `.env.local` in your configuration folder, which is `packages/graph-explorer` unless you set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path). `pnpm dev` reaches the server at `localhost`, so use `127.0.0.1`, `0.0.0.0`, or `::` there. With `0.0.0.0` or `::`, other machines reach it over plain HTTP unless HTTPS is on, and [Supported hosting](../security/#supported-hosting) doesn't support plain HTTP that other machines can reach. Graph Explorer has no authentication, so limit who can reach the port, as [Access control](../security/#access-control) describes.
+When you run from source, set it in `.env.local` in your configuration folder, which is `packages/graph-explorer` unless you set [`CONFIGURATION_FOLDER_PATH`](#configuration_folder_path). `pnpm dev` reaches the server at `localhost`, so use `127.0.0.1`, `0.0.0.0`, or `::` there. With `0.0.0.0` or `::`, other machines reach it over plain HTTP unless HTTPS is on, and [Supported hosting](../security/#supported-hosting) doesn't support plain HTTP that other machines can reach. Graph Explorer has no authentication, so limit who can reach the port, as [Access control](../security/#access-control) describes.
 
 In Docker, set it by how the container reaches the network:
 
