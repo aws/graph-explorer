@@ -5,11 +5,11 @@ description: Deploy Graph Explorer on Amazon ECS with AWS Fargate.
 
 Run Graph Explorer on Amazon ECS with AWS Fargate, behind an internet-facing Application Load Balancer that serves your own domain over HTTPS, and connect it to your Neptune database.
 
-This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported Hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
+This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
 
 > [!IMPORTANT]
 >
-> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [Access Control](../../references/security/#access-control).
+> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [access control](../../references/security/#access-control).
 
 ## What you'll build
 
@@ -49,22 +49,22 @@ The steps use these placeholders. Replace each one with your own value:
 4. Click **Next**.
 5. Under **Permissions policies**, search for and select the AWS managed policies [AmazonECSTaskExecutionRolePolicy](https://console.aws.amazon.com/iam/home#/policies/arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy) and [CloudWatchLogsFullAccess](https://console.aws.amazon.com/iam/home#/policies/arn:aws:iam::aws:policy/CloudWatchLogsFullAccess).
 6. Click **Next**.
-7. For **Role name**, set the value to `GraphExplorer_ECS_Role`. Optionally, you can enter a description.
-8. For **Add tags (optional)**, enter any custom tags to associate with the policy.
-9. Click **Create role** to finish, and keep the role name handy to use in the next steps.
+7. For **Role name**, enter `GraphExplorer_ECS_Role`. Optionally, enter a description.
+8. For **Add tags (optional)**, enter any custom tags to associate with the role.
+9. Click **Create role**. Note the role name for the next steps.
 
    ![IAM role review page for GraphExplorer_ECS_Role, with an ecs-tasks.amazonaws.com trust policy and the CloudWatchFullAccess and AmazonECSTaskExecutionRolePolicy permissions](./_assets/iam-role.png)
 
 10. If your Neptune cluster has IAM database authentication enabled, attach a database policy to the role. The proxy server signs requests with the task role, and Neptune refuses them without this policy.
     1. Open the `GraphExplorer_ECS_Role` role, then click **Add permissions** > **Create inline policy**.
-    2. Switch to the **JSON** editor and paste the contents of one of the [Sample IAM Policies](../iam-policies/#choose-a-policy) for your database.
-    3. Replace the placeholders as described in [Sample IAM Policies](../iam-policies/#placeholders).
+    2. Switch to the **JSON** editor and paste the contents of one of the [Sample IAM policies](../iam-policies/#choose-a-policy) for your database.
+    3. Replace the placeholders as described in [Sample IAM policies](../iam-policies/#placeholders).
     4. Click **Next**, name the policy, and click **Create policy**.
 
 ## Create an Amazon ECS cluster
 
 1. Open the ECS console at https://console.aws.amazon.com/ecs/v2.
-2. In the left hand navigation pane, click **Clusters**.
+2. In the left navigation pane, click **Clusters**.
 3. On the Clusters page, click **Create cluster**.
 4. Under **Cluster configuration**, for **Cluster name**, enter a unique identifier.
    - The name can contain up to 255 letters (uppercase and lowercase), numbers, and hyphens.
@@ -72,7 +72,7 @@ The steps use these placeholders. Replace each one with your own value:
 5. Under **Infrastructure**, select only **AWS Fargate**.
 6. (Optional) To turn on Container Insights, expand **Monitoring**, and then turn on **Use Container Insights**.
 7. (Optional) To help identify your cluster, expand **Tags**, and then configure your tags.
-   - [Add a tag] Choose **Add tag** and do the following:
+   - Choose **Add tag**, and then set the following:
      - For **Key**, enter the key name.
      - For **Value**, enter the key value.
 8. Click **Create**.
@@ -82,7 +82,7 @@ The steps use these placeholders. Replace each one with your own value:
 ## Request an ACM public certificate
 
 1. Open the ACM console at https://console.aws.amazon.com/acm/home.
-2. In the left hand navigation pane, click **Request certificate**.
+2. In the left navigation pane, click **Request certificate**.
 3. Under **Certificate type**, choose **Request a public certificate**.
 4. Click **Next**.
 5. In **Domain names**, enter your domain, such as `graphexplorer.example.com`. A wildcard such as `*.example.com` also works.
@@ -96,9 +96,9 @@ The certificate shows `Pending validation` until ACM confirms you control the do
 ## Create an ECS task definition
 
 1. Open the ECS console at https://console.aws.amazon.com/ecs/v2.
-2. In the left hand navigation pane, choose **Task definitions**.
+2. In the left navigation pane, choose **Task definitions**.
 3. Click **Create new task definition** > **Create new task definition with JSON**.
-4. In the JSON editor box, copy in the following template.
+4. In the JSON editor, paste the following template.
    ```json
    {
      "family": "graph-explorer",
@@ -181,25 +181,25 @@ The certificate shows `Pending validation` until ACM confirms you control the do
    - `awslogs-region`: replace `{REGION}` with the Region of your Neptune cluster.
    - `environment` variables section (see [Configuration](../../references/configuration/#default-connection) for more details):
      - `AWS_REGION`: replace `{REGION}` with the Region of your Neptune cluster.
-     - `GRAPH_TYPE`: The query language for your initial connection.
-     - `IAM`: Set this to `true` to use SigV4 signed requests, if your Neptune cluster has IAM db authentication enabled.
+     - `GRAPH_TYPE`: set the query language for your initial connection.
+     - `IAM`: if your Neptune cluster has IAM database authentication enabled, set this to `true` to use SigV4 signed requests.
      - `GRAPH_CONNECTION_URL`: replace `{NEPTUNE_ENDPOINT}` with your Neptune cluster endpoint.
-     - `PROXY_SERVER_ALLOWED_DB_ORIGINS`: Set this to the same origin as `GRAPH_CONNECTION_URL`, `https://{NEPTUNE_ENDPOINT}:8182`, so the proxy server only contacts your Neptune cluster. To let users reach another database later, add its origin to the comma-separated list, such as `https://{NEPTUNE_ENDPOINT}:8182,https://{OTHER_ENDPOINT}:8182`. See [Database Origin Allowlist](../../references/security/#database-origin-allowlist).
-     - `SERVICE_TYPE`: Set this as `neptune-db` for Neptune database or `neptune-graph` for Neptune Analytics.
+     - `PROXY_SERVER_ALLOWED_DB_ORIGINS`: set this to the same origin as `GRAPH_CONNECTION_URL`, `https://{NEPTUNE_ENDPOINT}:8182`, so the proxy server only contacts your Neptune cluster. To let users reach another database later, add its origin to the comma-separated list, such as `https://{NEPTUNE_ENDPOINT}:8182,https://{OTHER_ENDPOINT}:8182`. See [Database Origin Allowlist](../../references/security/#database-origin-allowlist).
+     - `SERVICE_TYPE`: set this to `neptune-db` for Neptune Database or `neptune-graph` for Neptune Analytics.
 6. Click **Create**.
 
 > [!IMPORTANT]
 >
-> With HTTPS on, Graph Explorer generates its self-signed certificate into `cert-info` at startup, so `cert-info` must be writable. With `readonlyRootFilesystem: true`, mount a writable volume on `cert-info` that holds the image's `csr.conf` and `cert.conf`, or your own `server.key` and `server.crt`. Don't set a non-root `user` on this container. See [HTTPS Connections](../../references/security/#https-connections).
+> With HTTPS on, Graph Explorer generates its self-signed certificate into `cert-info` at startup, so `cert-info` must be writable. With `readonlyRootFilesystem: true`, mount a writable volume on `cert-info` that holds the image's `csr.conf` and `cert.conf`, or your own `server.key` and `server.crt`. Don't set a non-root `user` on this container. See [HTTPS connections](../../references/security/#https-connections).
 
 ## Create a security group
 
 > [!CAUTION]
 >
-> The Fargate service below places Graph Explorer in public subnets behind an internet-facing load balancer, so this security group is what limits who can reach it. Restrict its source to the public address range your users' traffic comes from. The tasks also get public IPs and carry the same rule, so an authentication rule or web application firewall you add at the load balancer doesn't cover traffic sent straight to a task. See [Access Control](../../references/security/#access-control).
+> The Fargate service below places Graph Explorer in public subnets behind an internet-facing load balancer, so this security group is what limits who can reach it. Restrict its source to the public address range your users' traffic comes from. The tasks also get public IPs and carry the same rule, so an authentication rule or web application firewall you add at the load balancer doesn't cover traffic sent straight to a task. See [Access control](../../references/security/#access-control).
 
 1. Open the EC2 console at https://console.aws.amazon.com/ec2/.
-2. In the left hand navigation pane, choose **Security Groups**, then click **Create security group**.
+2. In the left navigation pane, choose **Security Groups**, then click **Create security group**.
 3. Set the following:
    - **Security group name**: `graphexplorer-demo`
    - **Description**: `Security group for access to graph-explorer`
@@ -212,10 +212,10 @@ The certificate shows `Pending validation` until ACM confirms you control the do
 ## Create a Fargate service
 
 1. Open the ECS console at https://console.aws.amazon.com/ecs/v2.
-2. In the left hand navigation pane, choose **Clusters**.
+2. In the left navigation pane, choose **Clusters**.
 3. On the Clusters page, select the cluster from [Create an Amazon ECS cluster](#create-an-amazon-ecs-cluster).
 4. Under the **Services** tab, click **Create**.
-5. Under the **Environment** section, expand **Compute configuration** and configure the options with the values:
+5. Under the **Environment** section, expand **Compute configuration** and set the following:
    - **Compute options**: `Launch type`
    - **Launch type**: `FARGATE`
    - **Platform Version**: `LATEST`
@@ -229,9 +229,9 @@ The certificate shows `Pending validation` until ACM confirms you control the do
    - **VPC**: Select the VPC where your Neptune database is located.
    - **Subnets**: Select all of the public subnets for that VPC, and remove any unassociated subnets.
    - **Security group**: Select **Use an existing security group**, choose `graphexplorer-demo` from [Create a security group](#create-a-security-group), and remove any other group.
-   - **Public IP**: Turned on. Tasks in a public subnet reach the internet through its internet gateway, which needs a public IP, to pull the image and send logs.
+   - **Public IP**: Turn it on. Tasks in a public subnet reach the internet through its internet gateway, which needs a public IP, to pull the image and send logs.
 8. Expand the **Load balancing** section.
-9. Select **Application load balancer**, and create a new load balancer with the configuration:
+9. Select **Application load balancer**, and create a new load balancer with the following settings:
    - **Load balancer name**: `lb-graph-explorer-demo`
    - **Choose container to load balance**: `graph-explorer 443:443`.
    - **Listener**: Select **Create New listener**, then set **Port** as `443` and **Protocol** as `HTTPS`.
@@ -242,11 +242,11 @@ The certificate shows `Pending validation` until ACM confirms you control the do
 
      ![Load balancing settings for a new Application Load Balancer with an HTTPS listener on port 443 and an HTTPS target group](./_assets/target-group.png)
 
-10. (Optional) Under section **Service auto scaling**, specify the desired scaling configuration.
-11. (Optional) To help identify your service and tasks, expand the **Tags** section, then configure your desired tags.
+10. (Optional) Under **Service auto scaling**, set your scaling configuration.
+11. (Optional) To help identify your service and tasks, expand the **Tags** section, then configure your tags.
     - **Tip**: To have Amazon ECS automatically tag all newly launched tasks with the cluster name and the task definition tags, select **Turn on Amazon ECS managed tags**, and then select **Task definitions**.
 12. Click **Create**.
-13. Once the service is created, open the EC2 console, choose **Load Balancers**, select `lb-graph-explorer-demo`, and open the **Security** tab. Confirm `graphexplorer-demo` is the only security group listed. This group is what limits the load balancer to `{YOUR_CIDR}`.
+13. After ECS creates the service, open the EC2 console, choose **Load Balancers**, select `lb-graph-explorer-demo`, and open the **Security** tab. Confirm `graphexplorer-demo` is the only security group listed. This group is what limits the load balancer to `{YOUR_CIDR}`.
 14. If another group is listed:
     1. Click **Edit**, select only `graphexplorer-demo`, and save.
     2. In the cluster's **Services** list, select the service, choose **Update**, select **Force new deployment**, and choose **Update**. The first deployment stops retrying once its health checks fail, so it needs this new one.
@@ -258,17 +258,17 @@ After a few minutes, the service shows as **Active**, with its tasks running and
 ## Create an Amazon Route 53 record
 
 1. Open the Route 53 console at https://console.aws.amazon.com/route53/.
-2. In the left hand navigation pane, click **Hosted zones**.
+2. In the left navigation pane, click **Hosted zones**.
 3. Under **Hosted zones**, click the name of the hosted zone that you want to create records in.
-   - If you do not have a hosted zone yet, create one with the **Domain name** as the base for your certificate's domain from [Request an ACM public certificate](#request-an-acm-public-certificate). For example, if the full domain is `graphexplorer.example.com`, the hosted zone domain name should be `example.com`.
+   - If you don't have a hosted zone yet, create one with the **Domain name** as the base for your certificate's domain from [Request an ACM public certificate](#request-an-acm-public-certificate). For example, if the full domain is `graphexplorer.example.com`, the hosted zone domain name should be `example.com`.
 4. Under the **Records** tab, click **Create record**.
 5. Under the record displayed in the **Quick create record** section, set the following configuration:
-   - **Record name**: Enter the subdomain name that you want to use to route traffic to your Application load balancer. This subdomain in conjunction with the hosted zone domain name should be your full domain as defined for the ACM certificate. For example, if your full domain is `graphexplorer.example.com`, and the hosted zone domain is `example.com`, then the Record name should be `graphexplorer`.
-   - **Alias**: Enable this option, and configure in order:
+   - **Record name**: Enter the subdomain name that you want to use to route traffic to your Application load balancer. This subdomain plus the hosted zone domain name should form your full domain, as defined for the ACM certificate. For example, if your full domain is `graphexplorer.example.com`, and the hosted zone domain is `example.com`, then the Record name should be `graphexplorer`.
+   - **Alias**: Turn on this option, and set the following in order:
      - **Choose endpoint**: Select `Alias to Application and Classic Load Balancer`.
-     - **Choose region**: Select the AWS region that the endpoint is from.
-     - **Choose load balancer**: Choose the name that you assigned to the load balancer when you created the ECS Fargate Service.
-6. Leave everything else default, and click **Create records**.
+     - **Choose region**: Select the AWS Region that the endpoint is in.
+     - **Choose load balancer**: Choose the name that you assigned to the load balancer when you created the Fargate service.
+6. Leave the other settings at their defaults, and click **Create records**.
 
 Changes generally reach all Route 53 servers within 60 seconds. After that, the alias record's name routes traffic to your load balancer.
 

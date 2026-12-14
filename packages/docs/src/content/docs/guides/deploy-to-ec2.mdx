@@ -5,11 +5,11 @@ description: Deploy Graph Explorer on an Amazon EC2 instance.
 
 Deploy Graph Explorer onto an Amazon EC2 instance and use it as a proxy server to connect to Amazon Neptune. Other ways to connect to Amazon Neptune from outside the VPC include a load balancer or VPC peering.
 
-This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported Hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
+This guide is an example, not a recommended production configuration. Review its network, access control, and IAM choices against your own security requirements before you run it in production. For the hosting setups Graph Explorer supports, see [Supported hosting](../../references/security/#supported-hosting). For general guidance on securing a production workload, see the [Security Pillar of the AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html).
 
 > [!IMPORTANT]
 >
-> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [Access Control](../../references/security/#access-control).
+> Graph Explorer performs no authentication or authorization, so controlling who can reach a deployment is the deployer's responsibility. Never expose it publicly without an access control layer in front of it. See [access control](../../references/security/#access-control).
 
 ## Prerequisites
 
@@ -18,19 +18,19 @@ This guide is an example, not a recommended production configuration. Review its
 - Neptune's security group allows port `8182` from the instance, which reaches Neptune on that port inside the VPC. The Graph Explorer server, not your browser, sends the queries, so the instance is what needs network access to Neptune. See [System overview](../../references/architecture/#system-overview).
 - If your Neptune cluster has IAM database authentication enabled, an [instance profile](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html) attached to the instance, with a role that has a Neptune data-access policy:
   - The proxy server signs requests with this role, and Neptune refuses them without the policy.
-  - Add one of the [Sample IAM Policies](../iam-policies/#choose-a-policy) to the role as an inline policy, and replace its placeholders as described in [Sample IAM Policies](../iam-policies/#placeholders).
+  - Add one of the [Sample IAM policies](../iam-policies/#choose-a-policy) to the role as an inline policy, and replace its placeholders as described in [Sample IAM policies](../iam-policies/#placeholders).
   - When the instance requires IMDSv2, set its [metadata response hop limit](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-IMDS-existing-instances.html#modify-PUT-response-hop-limit) to `2`. Graph Explorer runs in a Docker container, one network hop further from the instance metadata service than the instance itself, so it needs the extra hop to get the role's credentials.
 - [Docker](https://docs.docker.com/get-docker/) installed on the EC2 instance
 - [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) installed on the EC2 instance
 
 ## Steps
 
-1. Open an SSH client and connect to the EC2 instance
-2. Authenticate with the [Amazon ECR Public Registry](https://docs.aws.amazon.com/AmazonECR/latest/public/public-registries.html#public-registry-auth)
+1. Open an SSH client and connect to the EC2 instance.
+2. Authenticate with the [Amazon ECR Public Registry](https://docs.aws.amazon.com/AmazonECR/latest/public/public-registries.html#public-registry-auth).
    ```bash
    aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
    ```
-3. Pull the Docker image
+3. Pull the Docker image.
 
    ```bash
    docker pull public.ecr.aws/neptune/graph-explorer
@@ -38,9 +38,9 @@ This guide is an example, not a recommended production configuration. Review its
 
    > [!TIP]
    >
-   > If you receive an error relating to the docker service not running, run `service docker start`.
+   > If Docker reports that its service isn't running, run `service docker start`.
 
-4. Run the container substituting the `{hostname-or-ip-address}` with the hostname or IP address of the EC2 instance, and `{NEPTUNE_ENDPOINT}` with your Neptune endpoint
+4. Run the container. Replace `{hostname-or-ip-address}` with the hostname or IP address of the EC2 instance, and `{NEPTUNE_ENDPOINT}` with your Neptune endpoint.
 
    ```bash
    docker run -p 443:443 \
@@ -51,13 +51,13 @@ This guide is an example, not a recommended production configuration. Review its
     public.ecr.aws/neptune/graph-explorer
    ```
 
-   `HOST` does not limit which networks or clients can reach the container. See [`HOST`](../../references/configuration/#host).
+   `HOST` doesn't limit which networks or clients can reach the container. See [`HOST`](../../references/configuration/#host).
 
    `PROXY_SERVER_ALLOWED_DB_ORIGINS` limits the proxy server to your Neptune cluster. The origin must match the URL users enter in their Connection exactly, including the scheme and port. A "not in the Database Origin Allowlist" error means the two differ. To let users reach another database later, add its origin to the comma-separated list, such as `https://{NEPTUNE_ENDPOINT}:8182,https://{OTHER_ENDPOINT}:8182`. See [Database Origin Allowlist](../../references/security/#database-origin-allowlist).
 
    > [!TIP]
    >
-   > The `--restart unless-stopped` flag ensures the container automatically restarts after a host reboot or if the container crashes. See Docker's [restart policy documentation](https://docs.docker.com/engine/containers/start-containers-automatically/) for other options.
+   > The `--restart unless-stopped` flag restarts the container after a host reboot or a container crash. See Docker's [restart policy documentation](https://docs.docker.com/engine/containers/start-containers-automatically/) for other options.
 
 5. Open the `/explorer` path at your EC2 instance's public address, such as:
 
@@ -69,7 +69,7 @@ This guide is an example, not a recommended production configuration. Review its
 
    > [!IMPORTANT]
    >
-   > Never expose this URL publicly without an access control layer in front of it. See [Access Control](../../references/security/#access-control).
+   > Never expose this URL publicly without an access control layer in front of it. See [access control](../../references/security/#access-control).
 
 6. Trust the self-signed certificate on your machine, as described in [Trusting the self-signed certificate](../../references/security/#trusting-the-self-signed-certificate).
 7. Reload the page. Graph Explorer opens and shows No Connection. Click **Go to Connections** to add your first connection, as described in [Connections](../../features/connections/).
