@@ -107,6 +107,10 @@ export function notebookConflict(place: string): ServerFailure {
 const notebookKeyProblem =
   "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
 
+/** The problem the server reports for a `NEPTUNE_NOTEBOOK` key set to false in `config.json`. */
+const notebookFalseKeyProblem =
+  "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.";
+
 /** Expects the server to stop on a `config.json` whose settings have the `problems`, in order. */
 export function configJsonRefusal(...problems: string[]): ServerFailure {
   return {
@@ -740,8 +744,8 @@ export const deployments: Deployment[] = [
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: false },
     // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
-    // whatever its value.
-    expected: configJsonRefusal(notebookKeyProblem),
+    // whatever its value, saying to remove a false one.
+    expected: configJsonRefusal(notebookFalseKeyProblem),
   },
   {
     name: "config.json NEPTUNE_NOTEBOOK true",

@@ -102,8 +102,11 @@ export const ConfigJsonSchema = z.strictObject({
 
 export type ConfigJsonSettings = z.infer<typeof ConfigJsonSchema>;
 
-/** One line per problem, in the order Zod found them, each said once. */
-function problemsOf(error: z.ZodError): string[] {
+/** One line per problem in `json`, in the order Zod found them, each said once. */
+function problemsOf(
+  error: z.ZodError,
+  json: Record<string, unknown>,
+): string[] {
   const problems = new Set<string>();
   for (const issue of error.issues) {
     if (issue.code !== "unrecognized_keys") {
@@ -111,16 +114,20 @@ function problemsOf(error: z.ZodError): string[] {
       continue;
     }
     for (const key of issue.keys) {
-      problems.add(unknownKeyProblem(key));
+      problems.add(unknownKeyProblem(key, json[key]));
     }
   }
   return [...problems];
 }
 
-/** What to tell an operator whose `config.json` has `key`, which isn't a setting. */
-function unknownKeyProblem(key: string): string {
+/** What to tell an operator whose `config.json` sets `key`, which isn't a setting, to `value`. */
+function unknownKeyProblem(key: string, value: unknown): string {
   if (key === "NEPTUNE_NOTEBOOK") {
-    return "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
+    // Only the environment turns the preset on, so a false value asks for what removing the key gives.
+    return value === false ||
+      (typeof value === "string" && value.toLowerCase() === "false")
+      ? "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on."
+      : "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
   }
   return `${key} isn't a config.json setting. Set other settings with -e flags or in .env.`;
 }
@@ -176,6 +183,7 @@ function parseConfigJsonFile(text: string, filePath: string): ConfigJsonFile {
     throw new ConfigJsonError(
       `Graph Explorer can't start, because ${filePath} has settings it can't use:${problemsOf(
         settings.error,
+        parsed,
       )
         .map(problem => `\n- ${problem}`)
         .join("")}`,

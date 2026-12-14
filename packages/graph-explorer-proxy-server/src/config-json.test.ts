@@ -228,8 +228,8 @@ describe("parseConfigJson", () => {
   });
 
   describe("NEPTUNE_NOTEBOOK", () => {
-    it.for([true, false, "true"])(
-      "refuses %j, saying to pass -e instead",
+    it.for([false, "false", "FALSE"])(
+      "refuses %j, saying to remove it",
       value => {
         expect(() =>
           parseConfigJson(
@@ -238,11 +238,21 @@ describe("parseConfigJson", () => {
           ),
         ).toThrow(
           rejected(
-            "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.",
+            "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.",
           ),
         );
       },
     );
+
+    it.for([true, "true"])("refuses %j, saying to pass -e instead", value => {
+      expect(() =>
+        parseConfigJson(JSON.stringify({ NEPTUNE_NOTEBOOK: value }), filePath),
+      ).toThrow(
+        rejected(
+          "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.",
+        ),
+      );
+    });
   });
 
   describe("HOST", () => {
