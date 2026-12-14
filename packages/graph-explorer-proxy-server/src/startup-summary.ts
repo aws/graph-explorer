@@ -60,7 +60,7 @@ type SummaryInput = {
   server: LoadedServerSettings;
   serverConfig: ServerConfig;
   connection: LoadedDefaultConnection;
-  /** Whether the config folder has the `defaultConnection.json` that `/defaultConnection` serves when no setting names a URL. */
+  /** Whether the config folder has a `defaultConnection.json`, which `/defaultConnection` serves when no setting names a URL. */
   defaultConnectionFileExists: boolean;
 };
 
@@ -378,6 +378,13 @@ function connectionGroup({
         "Unused URL",
         unusedUrl === undefined ? undefined : unusedUrlText(unusedUrl),
         sourceOf(loaded, unusedUrlSetting),
+      ),
+      line(
+        "Ignored file",
+        defaultConnectionFileExists
+          ? `${defaultConnectionFileName} in the config folder`
+          : undefined,
+        sourceOf(loaded, urlSetting),
       ),
       graphTypeSetting === undefined
         ? { notSet: "GRAPH_TYPE" }

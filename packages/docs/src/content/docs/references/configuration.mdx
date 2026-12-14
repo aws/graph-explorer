@@ -61,6 +61,7 @@ Reading the summary:
 - When both `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` are set, an `Unused URL` line shows the one the Default Connection ignores, or says it's refused when it fails its check.
 - A direct connection lists any `SERVICE_TYPE`, `IAM`, or `AWS_REGION` it ignores on an `Ignored for a direct connection` line.
 - Without a Default Connection, the group says `None`, or names `defaultConnection.json` when the server serves that file instead.
+- When the settings make a connection and the configuration folder has a `defaultConnection.json`, an `Ignored file` line says the server ignores that file, with the URL setting the connection uses as its source.
 - URLs appear without their query string or fragment. An `AWS_REGION` that isn't a region name like `us-east-1` appears as `not a region name`.
 
 ## Application configuration
@@ -207,9 +208,9 @@ Set these to give Graph Explorer the same starting connection in every browser t
 
 The server builds the Default Connection when it starts and serves it at `/defaultConnection`:
 
-- When no source sets `GRAPH_CONNECTION_URL` or the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint), it serves a `defaultConnection.json` from the configuration folder if one is there, so you can mount your own.
-- When the settings make a connection, it serves that connection.
-- When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change and where it's set.
+- When no source sets `GRAPH_CONNECTION_URL` or the legacy [`PUBLIC_OR_PROXY_ENDPOINT`](#public_or_proxy_endpoint), it serves a `defaultConnection.json` from the configuration folder if one is there, so you can mount your own. The server serves the file as written, so startup logs a warning for each other Default Connection setting a source sets, which names the setting and where it's set.
+- When the settings make a connection, it serves that connection, and the startup summary says it ignores any `defaultConnection.json` in the configuration folder.
+- When a source sets one of them but the settings make no connection, such as `USING_PROXY_SERVER=true` without `GRAPH_CONNECTION_URL`, there is no Default Connection. Startup logs a warning that names the setting to change and where it's set. When the configuration folder has a `defaultConnection.json`, another warning says the server doesn't serve it while `PUBLIC_OR_PROXY_ENDPOINT` is set. To serve the file, remove `PUBLIC_OR_PROXY_ENDPOINT` and `USING_PROXY_SERVER`.
 
 `GRAPH_CONNECTION_URL` and `PUBLIC_OR_PROXY_ENDPOINT` must each be an HTTP or HTTPS URL without an `@`. Only the value from the source that takes effect is checked. When the Default Connection uses a value that breaks this rule, such as one with user info before the host or `localhost:8182` without a scheme, startup stops with an error that names the setting and where it's set. When the Default Connection doesn't use the value, such as `PUBLIC_OR_PROXY_ENDPOINT` with `USING_PROXY_SERVER=true`, startup logs a warning that names the setting and where it's set, and ignores the value. Write an `@` that belongs in a path, query, or fragment as `%40`.
 
