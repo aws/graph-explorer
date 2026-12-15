@@ -17,6 +17,9 @@ import {
 
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
+/** The nodes an expand's run reveals and rings once it applies. */
+type ExpandMarks = { revealIds: string[]; highlightIds: string[] };
+
 interface UseUpdateLayout {
   cy?: CytoscapeType;
   runner?: LayoutRunner;
@@ -51,6 +54,8 @@ function useUpdateLayout({
   const previousEdgesRef = useRef(new Set<string>());
   const previousLayoutRef = useRef(layout);
   const previousGraphStructureVersionRef = useRef(graphStructureVersion);
+  /** The marks of the latest expand whose run hasn't settled. */
+  const pendingExpandRef = useRef<ExpandMarks | null>(null);
 
   const onLayoutUpdatedEvent = useEffectEvent(
     (cy: CytoscapeType, layout: string) => onLayoutUpdated?.(cy, layout),
@@ -118,20 +123,37 @@ function useUpdateLayout({
         freshIds.forEach(id => cy.getElementById(id).position({ ...start }));
       });
     }
+    // An expand that replaces another expand's run before it settles takes on
+    // what that run would have revealed and rung, while it's on the canvas.
+    const pending = change ? pendingExpandRef.current : null;
+    const stillShown = (ids: string[] = []) =>
+      ids.filter(id => cy.getElementById(id).nonempty());
     // The camera moves only for an expand that added a node the canvas has
     // not shown.
-    const revealIds =
-      change && freshIds.length
-        ? [
-            ...freshIds,
-            ...change.linkedIds,
-            ...(change.anchorId ? [change.anchorId] : []),
-          ]
-        : [];
+    const revealIds = [
+      ...new Set([
+        ...stillShown(pending?.revealIds),
+        ...(change && freshIds.length
+          ? [
+              ...freshIds,
+              ...change.linkedIds,
+              ...(change.anchorId ? [change.anchorId] : []),
+            ]
+          : []),
+      ]),
+    ];
     const highlightIds =
       change && highlightsExpand()
-        ? [...change.freshIds, ...change.linkedIds]
+        ? [
+            ...new Set([
+              ...stillShown(pending?.highlightIds),
+              ...change.freshIds,
+              ...change.linkedIds,
+            ]),
+          ]
         : [];
+    const marks: ExpandMarks = { revealIds, highlightIds };
+    pendingExpandRef.current = marks;
 
     const overrides = additionalLayoutsConfig[layout] ?? {};
     // Perform the layout for any new nodes
@@ -145,6 +167,13 @@ function useUpdateLayout({
         onPlace: revealIds.length
           ? finalPosition => revealNodes(cy, revealIds, finalPosition)
           : undefined,
+      })
+      .finally(() => {
+        // Stopped, failed, applied, or replaced by a run other than an
+        // expand's, so no later expand takes on its marks.
+        if (pendingExpandRef.current === marks) {
+          pendingExpandRef.current = null;
+        }
       })
       .then(
         () => {

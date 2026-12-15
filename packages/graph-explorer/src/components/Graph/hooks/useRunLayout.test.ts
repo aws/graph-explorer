@@ -441,6 +441,14 @@ describe("useUpdateLayout expand", () => {
     ]);
   }
 
+  /** Adds `g1` to the expanded node `1002`. */
+  function expandAgain(cy: cytoscape.Core) {
+    cy.add([
+      { group: "nodes", data: { id: "g1" } },
+      { group: "edges", data: { id: "y1", source: "1002", target: "g1" } },
+    ]);
+  }
+
   function ringed(cy: cytoscape.Core) {
     return cy
       .nodes()
@@ -478,6 +486,58 @@ describe("useUpdateLayout expand", () => {
       beforeResult: [],
       afterResult: ["1001", "f1", "f2"],
     });
+  });
+
+  test("rings what two expands add when the second comes before the first applies", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+
+    expand(cy);
+    changeGraph();
+    expandAgain(cy);
+    changeGraph();
+    await finishRun();
+
+    expect(ringed(cy)).toStrictEqual(["1001", "f1", "f2", "g1"]);
+  });
+
+  test("brings what two expands add on screen when the second comes before the first applies", async () => {
+    const { cy, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+    cy.viewport({ zoom: 1, pan: { x: -5000, y: -5000 } });
+
+    expand(cy);
+    changeGraph();
+    expandAgain(cy);
+    changeGraph();
+    await finishRun({
+      f1: { x: 300, y: 900 },
+      f2: { x: 400, y: 900 },
+      g1: { x: 500, y: 900 },
+    });
+
+    expect(onScreen(cy, ["1000", "1001", "1002", "f1", "f2", "g1"])).toBe(true);
+  });
+
+  test("rings only a later expand's nodes once a re-run replaced an earlier expand", async () => {
+    const { cy, runner, changeGraph, finishRun } = setupExpand();
+    await finishRun();
+
+    expand(cy);
+    changeGraph();
+    const rerun = runner.run({
+      layoutName: "DAGRE_TB",
+      overrides: {},
+      animate: false,
+      fixedNodeIds: new Set(),
+    });
+    await finishRun();
+    await rerun;
+    expandAgain(cy);
+    changeGraph();
+    await finishRun();
+
+    expect(ringed(cy)).toStrictEqual(["g1"]);
   });
 
   test("rings nothing when a filter shows known nodes again", async () => {
