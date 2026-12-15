@@ -107,11 +107,21 @@ describe("setReleaseVersion", () => {
     expect(read("packages/app/package.json")).toBe(appJson);
   });
 
-  test("fails on a package.json that holds null and changes no file", () => {
+  test("rejects a package.json that holds null and changes no file", () => {
     write("packages/lib/package.json", "null\n");
 
     expect(() => setReleaseVersion(rootDir, "2.3.4")).toThrow(
-      new TypeError("Cannot read properties of null (reading 'version')"),
+      new Error("packages/lib/package.json has no top-level version"),
+    );
+    expect(read("package.json")).toBe(rootJson);
+    expect(read("packages/app/package.json")).toBe(appJson);
+  });
+
+  test("rejects a package.json whose version is not a string and changes no file", () => {
+    write("packages/lib/package.json", `{ "version": 2 }\n`);
+
+    expect(() => setReleaseVersion(rootDir, "2.3.4")).toThrow(
+      new Error("packages/lib/package.json has no top-level version"),
     );
     expect(read("package.json")).toBe(rootJson);
     expect(read("packages/app/package.json")).toBe(appJson);

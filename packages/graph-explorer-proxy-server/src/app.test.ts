@@ -1253,6 +1253,59 @@ describe("createApp", () => {
       );
     });
 
+    it.each([
+      { name: "a number", body: { gremlin: 123 } },
+      { name: "an array", body: { gremlin: ["g.V()"] } },
+      { name: "an object", body: { gremlin: { query: "g.V()" } } },
+      { name: "an empty string", body: { gremlin: "" } },
+    ])("returns 400 when the gremlin field is $name", async ({ body }) => {
+      const host = "gremlin-not-string.example.com";
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+        .send(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+
+    it("returns 400 when the request has no body", async () => {
+      const host = "gremlin-no-body.example.com";
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }));
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+
+    it("reports a missing query before an unsupported language", async () => {
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders())
+        .send({ language: "groovy" });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+    });
+
     it("includes queryId in the JSON body when provided", async () => {
       mockFetchOnce();
 
