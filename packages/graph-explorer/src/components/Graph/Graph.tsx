@@ -40,6 +40,7 @@ import useManageElementsSelection from "./hooks/useManageElementsSelection";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
+import { GraphMinimap } from "./minimap/GraphMinimap";
 
 cytoscape.use(klay);
 cytoscape.use(dagre);
@@ -136,6 +137,8 @@ export interface GraphProps<
   defaultNodeLabelAttribute?: string;
   hideDefaultEdgeLabels?: boolean;
   defaultEdgeLabelAttribute?: string;
+  /** Shows an overview of the whole graph in a corner, with the current view marked. */
+  showMinimap?: boolean;
 }
 
 const DEFAULT_LAYOUT_CONFIG = {};
@@ -200,6 +203,7 @@ export const Graph = ({
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels = false,
   expandBehavior,
+  showMinimap = false,
   ...props
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
@@ -343,13 +347,20 @@ export const Graph = ({
 
   const isEmpty = !nodes.length && !edges.length;
 
+  // The minimap stays outside the Cytoscape container, since the screenshot
+  // copies every canvas inside it. `isolate` keeps the badge canvas's z-index
+  // inside the container, below the minimap. The container is sized with
+  // `size-full`, not `absolute`, because Cytoscape's own stylesheet sets
+  // `position: relative` on it.
   return (
     <div
       className={cn("relative size-full overflow-hidden", className)}
-      ref={setWrapper}
       inert={isEmpty}
       {...props}
-    />
+    >
+      <div className="isolate size-full" ref={setWrapper} />
+      {showMinimap && cy && !isEmpty ? <GraphMinimap cy={cy} /> : null}
+    </div>
   );
 };
 
