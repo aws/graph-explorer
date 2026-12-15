@@ -35,13 +35,13 @@ export type LayoutRunOptions = LayoutRequestOptions & {
 export type LayoutPhase = "idle" | "computing" | "applying";
 
 /** The layout the last applied run used, and the nodes it placed. */
-export type PlacedLayout = {
+type PlacedLayout = {
   layoutName: LayoutName;
   nodeIds: ReadonlySet<string>;
 };
 
 /** What a runner needs from the graph it lays out. */
-export type LayoutRunnerOptions = {
+type LayoutRunnerOptions = {
   cy: CytoscapeType;
   createTransport: CreateLayoutTransport;
   onPhaseChange: (phase: LayoutPhase) => void;

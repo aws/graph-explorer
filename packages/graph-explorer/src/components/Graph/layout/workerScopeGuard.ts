@@ -3,7 +3,7 @@ import type { LayoutWorkerCommand, LayoutWorkerEvent } from "./layoutProtocol";
 import { layoutWorkerCommandSchema } from "./layoutProtocol";
 
 /** The parts of a worker's global scope the guard uses. */
-export type WorkerScope = {
+type WorkerScope = {
   postMessage(message: unknown, options?: StructuredSerializeOptions): void;
   addEventListener(
     type: "message",

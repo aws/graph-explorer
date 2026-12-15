@@ -1,7 +1,7 @@
 import type cytoscape from "cytoscape";
 
 /** The size of the area a layout fills. */
-export type LayoutViewport = { width: number; height: number };
+type LayoutViewport = { width: number; height: number };
 
 /** Gives a headless Cytoscape the viewport size a layout reads. */
 export function seedViewportSize(

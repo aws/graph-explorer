@@ -63,7 +63,7 @@ export const layoutRequestSchema = z.object({
 export type LayoutRequest = z.infer<typeof layoutRequestSchema>;
 
 /** A layout request and the index of each node in it, by id. */
-export type LayoutSnapshot = {
+type LayoutSnapshot = {
   request: LayoutRequest;
   indexById: ReadonlyMap<string, number>;
 };
