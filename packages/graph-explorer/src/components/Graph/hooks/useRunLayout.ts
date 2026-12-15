@@ -97,11 +97,12 @@ function useUpdateLayout({
     // that run used this layout, and this layout holds them. A new layout
     // rearranges every node, even when the graph changes before its first run
     // applies.
+    const placed = runner.placed;
     const fixedNodeIds =
       graphChanged &&
-      runner.placedLayoutName === layout &&
+      placed?.layoutName === layout &&
       holdsPlacedNodes(layout, useAnimation)
-        ? runner.placedNodeIds
+        ? placed.nodeIds
         : EMPTY_SET;
 
     // Only an expand under an unchanged layout counts as one.

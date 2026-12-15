@@ -409,7 +409,7 @@ describe("LayoutRunner", () => {
 
     expect({
       positions: positionsById(cy),
-      placedNodeIds: new Set(runner.placedNodeIds),
+      placedNodeIds: runner.placed?.nodeIds,
     }).toStrictEqual({
       positions: new Map(ids.map((id, i) => [id, expected[i]])),
       placedNodeIds: new Set(ids),
@@ -533,10 +533,7 @@ describe("LayoutRunner", () => {
     const originalIds = new Set(
       Array.from({ length: 40 }, (_, i) => String(1000 + i)),
     );
-    const before = {
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    };
+    const before = runner.placed;
 
     const applied = runner.run(runOptions());
     finish(only(transports), targetPositions(cy));
@@ -555,12 +552,9 @@ describe("LayoutRunner", () => {
 
     expect({
       before,
-      after: {
-        layoutName: runner.placedLayoutName,
-        nodeIds: new Set(runner.placedNodeIds),
-      },
+      after: runner.placed,
     }).toStrictEqual({
-      before: { layoutName: null, nodeIds: new Set() },
+      before: null,
       after: { layoutName: "DAGRE_TB", nodeIds: originalIds },
     });
   });
@@ -586,10 +580,7 @@ describe("LayoutRunner", () => {
     void runner.run(runOptions());
     await interrupted.catch(() => {});
 
-    expect({
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+    expect(runner.placed).toBe(null);
   });
 
   test("forgets what it placed once a run of the same layout that doesn't hold them moves nodes and is superseded", async () => {
@@ -611,10 +602,7 @@ describe("LayoutRunner", () => {
     void runner.run(runOptions());
     await interrupted.catch(() => {});
 
-    expect({
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+    expect(runner.placed).toBe(null);
   });
 
   test("keeps what it placed when a run that holds those nodes is superseded", async () => {
@@ -630,16 +618,19 @@ describe("LayoutRunner", () => {
     await applied;
     cy.add({ group: "nodes", data: { id: "new-1" } });
     const interrupted = runner.run(
-      runOptions({ animate: true, fixedNodeIds: runner.placedNodeIds }),
+      runOptions({
+        animate: true,
+        fixedNodeIds: runner.placed?.nodeIds ?? new Set(),
+      }),
     );
     finish(transport, targetPositions(cy));
     void runner.run(runOptions());
     await interrupted.catch(() => {});
 
-    expect({
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    }).toStrictEqual({ layoutName: "DAGRE_TB", nodeIds: originalIds });
+    expect(runner.placed).toStrictEqual({
+      layoutName: "DAGRE_TB",
+      nodeIds: originalIds,
+    });
   });
 
   test("computes on the main thread when the worker fails", async () => {
@@ -918,14 +909,17 @@ describe("LayoutRunner", () => {
     cy.add({ group: "nodes", data: { id: "new-1" } });
     cy.nodes()[1].position(start);
     const stopped = runner.run(
-      runOptions({ animate: true, fixedNodeIds: runner.placedNodeIds }),
+      runOptions({
+        animate: true,
+        fixedNodeIds: runner.placed?.nodeIds ?? new Set(),
+      }),
     );
     finish(transport, targetPositions(cy));
     await waitForMidTween(cy, start);
     runner.cancel();
     await stopped.catch(() => {});
 
-    expect(new Set(runner.placedNodeIds)).toStrictEqual(
+    expect(runner.placed?.nodeIds).toStrictEqual(
       new Set(Array.from({ length: 40 }, (_, i) => String(1000 + i))),
     );
   });
@@ -1014,10 +1008,7 @@ describe("LayoutRunner", () => {
     void runner.run(runOptions());
     await streaming.catch(() => {});
 
-    expect({
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+    expect(runner.placed).toBe(null);
   });
 
   test("forgets what it placed once a D3 run that doesn't hold them streams a frame and is superseded", async () => {
@@ -1038,10 +1029,7 @@ describe("LayoutRunner", () => {
     void runner.run(runOptions({ layoutName: "D3" }));
     await streaming.catch(() => {});
 
-    expect({
-      layoutName: runner.placedLayoutName,
-      nodeIds: new Set(runner.placedNodeIds),
-    }).toStrictEqual({ layoutName: null, nodeIds: new Set() });
+    expect(runner.placed).toBe(null);
   });
 
   test("leaves a node dragged before D3 streams where it was dropped", async () => {

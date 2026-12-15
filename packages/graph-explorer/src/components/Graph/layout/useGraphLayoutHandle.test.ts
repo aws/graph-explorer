@@ -86,7 +86,7 @@ describe("useGraphLayoutHandle", () => {
     const { layoutName, overrides, locked } = lastCommand(transport).request;
 
     expect({
-      placed: runner.placedNodeIds.size,
+      placed: runner.placed?.nodeIds.size,
       layoutName,
       overrides,
       locked,
