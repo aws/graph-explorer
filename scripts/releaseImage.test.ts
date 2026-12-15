@@ -9,6 +9,7 @@ import {
   planFromRegistry,
   planOutputs,
   planRelease,
+  verifyOneImage,
 } from "./releaseImage.ts";
 
 const image = "public.ecr.aws/neptune/graph-explorer";
@@ -724,5 +725,93 @@ describe("registry reads", () => {
         "GET https://public.ecr.aws/v2/neptune/graph-explorer/tags/list?n=1000 returned 429.",
       ),
     );
+  });
+  describe("verifyOneImage", () => {
+    const manifestUrl = (tag: string) =>
+      `https://public.ecr.aws/v2/neptune/graph-explorer/manifests/${tag}`;
+    const manifest = (digest: string | null) =>
+      digest === null
+        ? new Response(null, { status: 404 })
+        : new Response(null, { headers: { "Docker-Content-Digest": digest } });
+
+    /** Serves each tag's digests in turn, repeating the last one. */
+    function stubDigests(reads: Record<string, (string | null)[]>): Mock {
+      return stubRegistry({
+        ...tokenRoute,
+        ...Object.fromEntries(
+          Object.entries(reads).map(([tag, digests]) => [
+            manifestUrl(tag),
+            () => manifest(digests.length > 1 ? digests.shift()! : digests[0]),
+          ]),
+        ),
+      });
+    }
+
+    function digestReads(fetchMock: Mock, tag: string): number {
+      return fetchMock.mock.calls.filter(([url]) => url === manifestUrl(tag))
+        .length;
+    }
+
+    it("returns the digest when every tag agrees on the first read", async () => {
+      vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      const fetchMock = stubDigests({ "3.4.0": [digestA], latest: [digestA] });
+
+      await expect(
+        verifyOneImage(image, ["3.4.0", "latest"]),
+      ).resolves.toStrictEqual(digestA);
+      expect(digestReads(fetchMock, "latest")).toBe(1);
+    });
+
+    it("reads again until a moved tag stops returning its old image", async () => {
+      vi.useFakeTimers();
+      vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const fetchMock = stubDigests({
+        "3.4.0": [digestA],
+        latest: [digestB, digestB, digestA],
+      });
+
+      const digest = verifyOneImage(image, ["3.4.0", "latest"]);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(digestReads(fetchMock, "latest")).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(digestReads(fetchMock, "latest")).toBe(2);
+      await vi.runAllTimersAsync();
+
+      await expect(digest).resolves.toStrictEqual(digestA);
+      expect(digestReads(fetchMock, "latest")).toBe(3);
+    });
+
+    it("reads again until a new tag appears", async () => {
+      vi.useFakeTimers();
+      vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      stubDigests({ "3.4.0": [null, digestA], latest: [digestA] });
+
+      const digest = verifyOneImage(image, ["3.4.0", "latest"]);
+      await vi.runAllTimersAsync();
+
+      await expect(digest).resolves.toStrictEqual(digestA);
+    });
+
+    it("fails when the tags still disagree after two minutes", async () => {
+      vi.useFakeTimers();
+      vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const fetchMock = stubDigests({ "3.4.0": [digestA], latest: [digestB] });
+
+      const failure = verifyOneImage(image, ["3.4.0", "latest"]).catch(
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(119_999);
+      expect(digestReads(fetchMock, "latest")).toBe(12);
+      await vi.runAllTimersAsync();
+
+      expect(await failure).toStrictEqual(
+        new Error(
+          `These tags point to more than one image: 3.4.0 ${digestA}, latest ${digestB}.`,
+        ),
+      );
+      expect(digestReads(fetchMock, "latest")).toBe(13);
+    });
   });
 });
