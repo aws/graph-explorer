@@ -1320,6 +1320,43 @@ describe("LayoutRunner", () => {
     runner.dispose();
   });
 
+  test("tells onPlace where nodes will land as the result starts to apply", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+    const [, moved, dragged] = cy.nodes();
+    const start = { ...moved.position() };
+    let placed: {
+      moved: cytoscape.Position | null;
+      dragged: cytoscape.Position | null;
+      missing: cytoscape.Position | null;
+      movedNow: cytoscape.Position;
+    } | null = null;
+
+    const run = runner.run(
+      runOptions({
+        animate: true,
+        onPlace: finalPosition => {
+          placed = {
+            moved: finalPosition(moved.id()),
+            dragged: finalPosition(dragged.id()),
+            missing: finalPosition("missing"),
+            movedNow: { ...moved.position() },
+          };
+        },
+      }),
+    );
+    dragged.emit("drag");
+    finish(only(transports), target);
+    await run;
+
+    expect(placed).toStrictEqual({
+      moved: { x: 100, y: 50 },
+      dragged: null,
+      missing: null,
+      movedNow: start,
+    });
+  });
+
   test("leaves nodes dragged during compute where they were dropped", async () => {
     const { cy, runner, transports } = setup();
     const target = targetPositions(cy);

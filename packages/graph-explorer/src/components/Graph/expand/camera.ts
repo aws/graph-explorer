@@ -1,6 +1,7 @@
 import type cytoscape from "cytoscape";
 
 import type { CytoscapeType } from "../Graph.model";
+import type { FinalPosition } from "../layout/LayoutRunner";
 
 export type Viewport = { zoom: number; pan: cytoscape.Position };
 /** The canvas size and camera, read from Cytoscape by the caller. */
@@ -33,19 +34,19 @@ export function canvasView(cy: CytoscapeType): CanvasView {
 
 /**
  * Moves the camera the least that shows the `ids` nodes at their final positions, gliding alongside the layout's
- * tween so the nodes and the camera arrive together. A node missing from `finalPositions` stays put.
+ * tween so the nodes and the camera arrive together. A node with no final position stays put.
  */
 export function revealNodes(
   cy: CytoscapeType,
   ids: string[],
-  finalPositions: ReadonlyMap<string, cytoscape.Position>,
+  finalPosition: FinalPosition,
 ) {
   if (!ids.length || cy.destroyed()) {
     return;
   }
   const target = revealViewport(
     canvasView(cy),
-    finalBox(cy, ids, finalPositions),
+    finalBox(cy, ids, finalPosition),
   );
   if (!target) {
     return;
@@ -64,7 +65,7 @@ export function revealNodes(
 function finalBox(
   cy: CytoscapeType,
   ids: string[],
-  finalPositions: ReadonlyMap<string, cytoscape.Position>,
+  finalPosition: FinalPosition,
 ): cytoscape.BoundingBox12 {
   const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
   for (const id of ids) {
@@ -73,7 +74,7 @@ function finalBox(
       continue;
     }
     const now = node.position();
-    const final = finalPositions.get(id) ?? now;
+    const final = finalPosition(id) ?? now;
     const dx = final.x - now.x;
     const dy = final.y - now.y;
     const b = node.boundingBox({

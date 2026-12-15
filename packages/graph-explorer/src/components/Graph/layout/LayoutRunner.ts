@@ -19,13 +19,19 @@ import {
   resolveLayoutOptions,
 } from "./layoutRequest";
 
+/**
+ * Where a run places the node with `id`, or null for a node it leaves where it
+ * is.
+ */
+export type FinalPosition = (id: string) => cytoscape.Position | null;
+
 /** What a caller asks of one layout run. */
 export type LayoutRunOptions = LayoutRequestOptions & {
   /**
-   * Called with the final position of each node the run moves, as its result
-   * starts to apply and before any tween.
+   * Called as the run's result starts to apply, before any tween, with where
+   * each node will land.
    */
-  onPlace?: (finalPositions: ReadonlyMap<string, cytoscape.Position>) => void;
+  onPlace?: (finalPosition: FinalPosition) => void;
 };
 
 /**
@@ -361,17 +367,17 @@ export class LayoutRunner {
     const { fit, padding, animationDuration, animationEasing } = run.options;
     // Preset leaves parents, locked nodes, and nodes without a position where
     // they are.
-    function positionOf(node: cytoscape.NodeSingular) {
-      const id = node.id();
+    const positionOf: FinalPosition = id => {
       const i = run.movedNodeIds.has(id) ? undefined : run.indexById.get(id);
       return i === undefined
         ? null
         : { x: positions[2 * i], y: positions[2 * i + 1] };
-    }
+    };
     const preset = this.#cy.layout({
       name: "preset",
       // cytoscape passes the node, though its types say the node's id.
-      positions: positionOf as unknown as cytoscape.NodePositionFunction,
+      positions: ((node: cytoscape.NodeSingular) =>
+        positionOf(node.id())) as unknown as cytoscape.NodePositionFunction,
       animate: run.runOptions.animate && !run.streamProgress,
       animationDuration,
       animationEasing,
@@ -379,16 +385,7 @@ export class LayoutRunner {
       padding,
     });
     run.preset = preset;
-    if (run.runOptions.onPlace) {
-      const finalPositions = new Map<string, cytoscape.Position>();
-      this.#cy.nodes().forEach(node => {
-        const position = positionOf(node);
-        if (position) {
-          finalPositions.set(node.id(), position);
-        }
-      });
-      run.runOptions.onPlace(finalPositions);
-    }
+    run.runOptions.onPlace?.(positionOf);
     preset.one("layoutstop", () => {
       if (this.#active === run) {
         this.#finish(run);

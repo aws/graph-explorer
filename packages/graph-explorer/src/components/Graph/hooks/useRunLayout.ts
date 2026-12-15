@@ -142,7 +142,9 @@ function useUpdateLayout({
         overrides: change ? { ...overrides, fit: false } : overrides,
         animate: useAnimation,
         fixedNodeIds,
-        onPlace: finalPositions => revealNodes(cy, revealIds, finalPositions),
+        onPlace: revealIds.length
+          ? finalPosition => revealNodes(cy, revealIds, finalPosition)
+          : undefined,
       })
       .then(
         () => {
