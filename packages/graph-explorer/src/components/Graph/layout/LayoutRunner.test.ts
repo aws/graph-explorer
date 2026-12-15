@@ -376,6 +376,35 @@ describe("LayoutRunner", () => {
     });
   });
 
+  test("computes later runs of a layout that ran out of stack on the main thread", async () => {
+    const { cy, runner, transports } = setup();
+
+    const first = runner.run(runOptions());
+    const transport = only(transports);
+    overflow(transport);
+    await first;
+    cy.nodes().positions({ x: 0, y: 0 });
+    const expected = await mainThreadLayout(cy, runOptions());
+    await runner.run(runOptions());
+    const positionsAfterRerun = nodePositions(cy);
+    const commandsAfterRerun = transport.commands.length;
+    const other = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+    finish(transport, targetPositions(cy));
+    await other;
+
+    expect({
+      positionsAfterRerun,
+      commandsAfterRerun,
+      otherLayout: lastCommand(transport).request.layoutName,
+      transports: transports.length,
+    }).toStrictEqual({
+      positionsAfterRerun: expected,
+      commandsAfterRerun: 1,
+      otherLayout: "DAGRE_LR",
+      transports: 1,
+    });
+  });
+
   test("rejects when the main thread can't compute the layout either", async () => {
     const { cy, runner, transports, onPhaseChange } = setup();
     const before = nodePositions(cy);

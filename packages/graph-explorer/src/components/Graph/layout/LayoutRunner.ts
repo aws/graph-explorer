@@ -82,6 +82,10 @@ export class LayoutRunner {
   #transport: LayoutTransport | null = null;
   /** Set once the worker fails, so later runs skip it. */
   #workerFailed = false;
+  /**
+   * Layouts that ran out of the worker's stack, so later runs of them skip it.
+   */
+  readonly #overflowedLayouts = new Set<LayoutName>();
   #phase: LayoutPhase = "idle";
   #nextRunId = 1;
   #active: ActiveRun | null = null;
@@ -105,7 +109,8 @@ export class LayoutRunner {
 
   /**
    * Computes a layout in the worker, or on the main thread when the worker
-   * can't start, runs out of stack, or fails, and applies it to the graph.
+   * can't start, runs out of stack, or fails, and applies it to the graph. A
+   * layout that ran out of stack once runs on the main thread from then on.
    * Resolves once it's applied; rejects with a `LayoutError`, or with an
    * `AbortError` when it's stopped or a newer run replaces it.
    */
@@ -115,9 +120,10 @@ export class LayoutRunner {
     this.#stop(
       new DOMException("A newer layout replaced this one.", "AbortError"),
     );
-    const transport = this.#workerFailed
-      ? null
-      : (this.#transport ?? this.#spawn());
+    const transport =
+      this.#workerFailed || this.#overflowedLayouts.has(options.layoutName)
+        ? null
+        : (this.#transport ?? this.#spawn());
     const runId = this.#nextRunId++;
 
     return new Promise<void>((resolve, reject) => {
@@ -213,6 +219,7 @@ export class LayoutRunner {
       case "error":
         switch (event.kind) {
           case "stackOverflow":
+            this.#overflowedLayouts.add(run.runOptions.layoutName);
             void this.#computeOnMainThread(run);
             return;
           case "unavailable":
