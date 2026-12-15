@@ -13,6 +13,7 @@ import {
   type Mock,
   vi,
 } from "vite-plus/test";
+import { z } from "zod";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
@@ -30,6 +31,11 @@ import { DbState, stubDocumentUrl, TestProvider } from "@/utils/testing";
 import Connections from "./Connections";
 
 vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
+
+/** The part of an exported connection file the prefix test reads. */
+const SavedPrefixesSchema = z.object({
+  schema: z.object({ prefixes: z.unknown() }),
+});
 
 function renderConnections() {
   const store = getAppStore();
@@ -202,7 +208,9 @@ describe("Connections", () => {
 
       const text = await exportedFileText();
 
-      expect(JSON.parse(text).schema.prefixes).toStrictEqual([
+      expect(
+        SavedPrefixesSchema.parse(JSON.parse(text)).schema.prefixes,
+      ).toStrictEqual([
         { prefix: "rdf", uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#" },
       ]);
     });

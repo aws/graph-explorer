@@ -106,6 +106,16 @@ describe("setReleaseVersion", () => {
     expect(read("package.json")).toBe(rootJson);
     expect(read("packages/app/package.json")).toBe(appJson);
   });
+
+  test("fails on a package.json that holds null and changes no file", () => {
+    write("packages/lib/package.json", "null\n");
+
+    expect(() => setReleaseVersion(rootDir, "2.3.4")).toThrow(
+      new TypeError("Cannot read properties of null (reading 'version')"),
+    );
+    expect(read("package.json")).toBe(rootJson);
+    expect(read("packages/app/package.json")).toBe(appJson);
+  });
 });
 
 describe("this repository", () => {

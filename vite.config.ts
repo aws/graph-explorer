@@ -77,6 +77,7 @@ export default defineConfig({
       "typescript/no-unsafe-call": "error",
       "typescript/no-unsafe-return": "error",
       "typescript/no-unsafe-argument": "error",
+      "typescript/no-unsafe-member-access": "error",
       "no-unused-vars": [
         "error",
         {

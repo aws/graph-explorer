@@ -107,8 +107,9 @@ describe("createErrorDetails", () => {
     });
 
     it("includes code from Error cause when present", () => {
-      const cause = new Error("connection refused");
-      (cause as any).code = "ECONNREFUSED";
+      const cause = Object.assign(new Error("connection refused"), {
+        code: "ECONNREFUSED",
+      });
       const error = new Error("fetch failed", { cause });
       const details = createErrorDetails(error);
       expect(details.data).toBe(

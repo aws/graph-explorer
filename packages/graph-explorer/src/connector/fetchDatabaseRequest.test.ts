@@ -755,6 +755,33 @@ describe("fetchDatabaseRequest", () => {
       expect(error.data).toStrictEqual(errorBody);
     });
 
+    it.each([
+      {
+        body: { error: { message: "inner" } },
+        data: { message: "inner" },
+        case: "the nested error object",
+      },
+      {
+        body: { error: null, message: "outer" },
+        data: { error: null, message: "outer" },
+        case: "the whole body when error is null",
+      },
+      { body: "plain", data: "plain", case: "a JSON string as is" },
+      { body: [1, 2], data: [1, 2], case: "a JSON array as is" },
+      { body: null, data: null, case: "a JSON null as is" },
+    ])("keeps $case as the error data", async ({ body, data }) => {
+      mockFetch.mockResolvedValue(jsonResponse(body, 400));
+
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
+
+      expect(error.data).toStrictEqual(data);
+    });
+
     it("preserves the HTTP status code", async () => {
       mockFetch.mockResolvedValue(jsonResponse({ message: "nope" }, 403));
 

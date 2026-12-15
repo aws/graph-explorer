@@ -93,6 +93,9 @@ const DbQueryHeadersSchema = z.object({
 /** Zod schema for the body of a SPARQL or openCypher query request. */
 const QueryBodySchema = z.object({ query: z.string().min(1) });
 
+/** The fields `/gremlin` reads from a parsed body, still unchecked. */
+type GremlinQueryBody = { gremlin?: unknown; language?: unknown };
+
 const CLIENT_LOG_MESSAGE_MAX_LENGTH = 10_000;
 
 /** Zod schema for the JSON body of a log entry sent by the browser. */
@@ -506,14 +509,15 @@ export function createApp({
     } = parseDbQueryHeaders(req.headers, allowedDbOrigins);
 
     // Validate the input before making any external calls.
-    const queryString = req.body.gremlin;
+    const requestBody: GremlinQueryBody = req.body;
+    const queryString = requestBody.gremlin;
     if (!queryString) {
       res.status(400).send({ error: "[Proxy] Gremlin: query not provided" });
       return;
     }
     if (
-      req.body.language !== undefined &&
-      req.body.language !== "gremlin-lang"
+      requestBody.language !== undefined &&
+      requestBody.language !== "gremlin-lang"
     ) {
       res
         .status(400)

@@ -34,7 +34,8 @@ export function setReleaseVersion(rootDir: string, version: string): string[] {
   const files = findPackageFiles(rootDir);
   const updates = files.map(path => {
     const text = readFileSync(join(rootDir, path), "utf8");
-    if (typeof JSON.parse(text).version !== "string") {
+    const pkg: { version?: unknown } = JSON.parse(text);
+    if (typeof pkg.version !== "string") {
       throw new Error(`${path} has no top-level version`);
     }
     const range = findTopLevelVersion(text);
