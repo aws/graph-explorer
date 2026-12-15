@@ -53,6 +53,26 @@ function setup({
   return { cy, runner, handle: result.current, transports };
 }
 
+/** Answers the latest run, moving node 1 to `target` and leaving the rest where they are. */
+function finishRun(
+  transports: FakeLayoutTransport[],
+  cy: cytoscape.Core,
+  target: cytoscape.Position,
+) {
+  const [transport] = transports;
+  const positions = new Float64Array(2 * cy.nodes().length);
+  cy.nodes().forEach((node, i) => {
+    const { x, y } = i === 1 ? target : node.position();
+    positions[2 * i] = x;
+    positions[2 * i + 1] = y;
+  });
+  transport.handlers.onEvent({
+    type: "done",
+    runId: lastCommand(transport).runId,
+    positions,
+  });
+}
+
 function failRun(transports: FakeLayoutTransport[]) {
   const [transport] = transports;
   transport.handlers.onEvent({
@@ -98,19 +118,36 @@ describe("useGraphLayoutHandle", () => {
     });
   });
 
-  test.each([true, false])(
-    "re-runs with animation only when the graph animates (%s)",
-    useAnimation => {
-      const { runner, handle } = setup({ useAnimation });
-      const run = vi.spyOn(runner, "run");
+  test("re-runs with animation when the graph animates", async () => {
+    const { cy, handle, transports } = setup({ useAnimation: true });
+    const start = { ...cy.nodes()[1].position() };
+    const target = { x: start.x + 1000, y: start.y };
 
-      void handle.runLayout();
+    const run = handle.runLayout();
+    finishRun(transports, cy, target);
 
-      expect(run.mock.calls.map(([options]) => options.animate)).toStrictEqual([
-        useAnimation,
-      ]);
-    },
-  );
+    await vi.waitFor(() => {
+      const { x } = cy.nodes()[1].position();
+      expect(x).toBeGreaterThan(start.x);
+      expect(x).toBeLessThan(target.x);
+    });
+    await run;
+  });
+
+  test("re-runs without animation when the graph doesn't animate", async () => {
+    const { cy, handle, transports } = setup({ useAnimation: false });
+    const start = { ...cy.nodes()[1].position() };
+    const target = { x: start.x + 1000, y: start.y };
+
+    const run = handle.runLayout();
+    finishRun(transports, cy, target);
+    // An animated run would still be part way through its tween.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const shortlyAfter = { ...cy.nodes()[1].position() };
+    await run;
+
+    expect(shortlyAfter).toStrictEqual(target);
+  });
 
   test("sends a failed run to onLayoutError and resolves", async () => {
     const onLayoutError = vi.fn();
