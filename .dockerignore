@@ -22,18 +22,20 @@ packages/docs/*
 images
 *.md
 
-# Ignore local dev artifacts that may contain secrets or stale build output.
-# packages/graph-explorer/.env is a tracked default and docker-entrypoint.sh
-# requires it to exist, so only the gitignored local-override variant is
-# excluded here. Likewise cert-info/cert.conf and csr.conf are tracked
-# templates setup-ssl.sh needs at runtime; only the generated cert material
-# is excluded.
+# Ignore local dev artifacts that may contain secrets or stale build output,
+# such as a developer's own .env and .env.local. cert-info/cert.conf and
+# csr.conf are tracked templates that certificate generation reads at
+# startup; only the generated cert material is excluded.
+**/.env
 **/.env.local
 **/defaultConnection.json
+/config.json
 **/cert-info/*.key
 **/cert-info/*.crt
 **/cert-info/*.csr
 **/cert-info/*.srl
+# Left behind when certificate generation is stopped partway, with its keys.
+**/cert-info/.generating-*
 **/*.local.*
 **/dist
 

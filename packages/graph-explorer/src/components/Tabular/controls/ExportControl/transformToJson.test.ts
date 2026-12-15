@@ -459,7 +459,7 @@ function createColumn<T extends object>(
     definition: {
       accessor: key,
     },
-  } as any;
+  } as TabularColumnInstance<T>;
 }
 
 function createColumnWithFunction<T extends object>(
@@ -473,7 +473,7 @@ function createColumnWithFunction<T extends object>(
     definition: {
       accessor,
     },
-  } as any;
+  } as TabularColumnInstance<T>;
 }
 
 function createColumnWithAccessor<T extends object>(
@@ -485,7 +485,7 @@ function createColumnWithAccessor<T extends object>(
       id,
     },
     definition: {
-      accessor: accessor as any,
+      accessor,
     },
-  } as any;
+  } as TabularColumnInstance<T>;
 }

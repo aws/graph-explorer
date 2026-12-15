@@ -9,13 +9,13 @@ import {
   WorkspaceContent,
 } from "@/components";
 import { GraphProvider } from "@/components/Graph";
-import { useConfiguration } from "@/core";
+import { useActiveSavedConnection } from "@/connections";
 import { EdgeStyleDialog } from "@/modules/EdgesStyling";
 import { NodeStyleDialog } from "@/modules/NodesStyling";
 import { SchemaGraph } from "@/modules/SchemaGraph";
 
 export default function SchemaExplorer() {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   return (
     <Workspace>
@@ -23,7 +23,7 @@ export default function SchemaExplorer() {
         <NavBarContent>
           <NavBarTitle
             title="Schema Explorer"
-            subtitle={`Connection: ${config?.displayLabel || config?.id || "none"}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>

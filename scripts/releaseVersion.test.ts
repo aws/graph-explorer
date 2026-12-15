@@ -123,16 +123,22 @@ describe("this repository", () => {
   });
 
   test("every package.json has the same version", () => {
-    const versions = trackedPackageFiles.map(path => {
-      const json = JSON.parse(readFileSync(join(repoRoot, path), "utf8"));
-      return [path, json.version];
-    });
-    const rootVersion = JSON.parse(
-      readFileSync(join(repoRoot, "package.json"), "utf8"),
-    ).version;
+    const versions = trackedPackageFiles.map(path => [
+      path,
+      packageVersion(path),
+    ]);
+    const rootVersion = packageVersion("package.json");
 
     expect(versions).toStrictEqual(
       trackedPackageFiles.map(path => [path, rootVersion]),
     );
   });
 });
+
+/** The top-level `version` of the package.json at `path` in the repo. */
+function packageVersion(path: string): unknown {
+  const json: unknown = JSON.parse(readFileSync(join(repoRoot, path), "utf8"));
+  return typeof json === "object" && json !== null && "version" in json
+    ? json.version
+    : undefined;
+}

@@ -77,10 +77,15 @@ describe("ServerLoggerConnector", () => {
     const connector = new ServerLoggerConnector();
     connector.info("C:\\Users\\kris\nnext");
 
-    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toStrictEqual({
-      level: "info",
-      message: "C:\\Users\\kris\nnext",
-    });
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        body: JSON.stringify({
+          level: "info",
+          message: "C:\\Users\\kris\nnext",
+        }),
+      }),
+    );
   });
 
   test("does not throw when the API URL can't be resolved", () => {

@@ -245,7 +245,9 @@ export function createGVertexProperty(label: string, gValue: GAnyValue) {
   } as GVertexProperty;
 }
 
-export function createGValue(value: ScalarValue): GScalar {
+export function createGValue(value: EntityPropertyValue): GScalar;
+export function createGValue(value: ScalarValue): GScalar | null;
+export function createGValue(value: ScalarValue): GScalar | null {
   const typedValue = createTypedValue(value);
 
   switch (typedValue.type) {
@@ -257,7 +259,7 @@ export function createGValue(value: ScalarValue): GScalar {
     case "date":
       return createGDate(typedValue.value);
     case "null":
-      return null as any;
+      return null;
   }
 }
 

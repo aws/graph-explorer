@@ -1,13 +1,16 @@
 import type { Request } from "express";
 
-import { execFileSync } from "child_process";
-import fs from "fs";
-import os from "os";
-import path from "path";
-
 import type { EnvironmentValues } from "./env.ts";
+import type { StartupSources } from "./startup-settings.ts";
 
 import { createLogger } from "./logging.ts";
+import {
+  allowedDbOriginsSetting,
+  corsOriginSetting,
+  type DefaultConnectionUrl,
+  defaultConnectionUrlSetting,
+  type Origin,
+} from "./url-settings.ts";
 
 /**
  * Builds a complete {@link EnvironmentValues} for tests, so a new schema field
@@ -17,7 +20,6 @@ export function createTestEnvironment(
   overrides: Partial<EnvironmentValues> = {},
 ): EnvironmentValues {
   return {
-    HOST: "localhost",
     PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1",
     NEPTUNE_NOTEBOOK: false,
     PROXY_SERVER_HTTPS_CONNECTION: false,
@@ -25,6 +27,56 @@ export function createTestEnvironment(
     LOG_STYLE: "default",
     ...overrides,
   };
+}
+
+/** Builds {@link StartupSources} for tests, with every source empty unless overridden. */
+export function createStartupSources(
+  overrides: Partial<StartupSources> = {},
+): StartupSources {
+  return {
+    environment: {},
+    dotEnvLocal: {},
+    configJson: undefined,
+    refusedUrlsMatchingEnvironment: new Set(),
+    dotEnv: {},
+    ignoredDotEnvLines: [],
+    ...overrides,
+  };
+}
+
+/** The origins `PROXY_SERVER_CORS_ORIGIN=text` makes, for tests that need branded origins. */
+export function corsOriginsOf(text: string): Origin[] {
+  const origins = corsOriginSetting.parse(text);
+  if (origins === undefined) {
+    throw new Error("Expected at least one origin");
+  }
+  return origins;
+}
+
+/** The origins `PROXY_SERVER_ALLOWED_DB_ORIGINS=text` makes, for tests that need branded origins. */
+export function allowedDbOriginsOf(text: string): ReadonlySet<Origin> {
+  const origins = allowedDbOriginsSetting.parse(text);
+  if (origins === undefined) {
+    throw new Error("Expected at least one origin");
+  }
+  return origins;
+}
+
+/** The Default Connection URL `GRAPH_CONNECTION_URL=text` makes, for tests that need a branded URL. */
+export function defaultConnectionUrlOf(text: string): DefaultConnectionUrl {
+  return defaultConnectionUrlSetting("GRAPH_CONNECTION_URL").parse(text);
+}
+
+/** The error `run` throws. */
+export function catchError(run: () => unknown) {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof Error) {
+      return error;
+    }
+  }
+  throw new Error("Expected an error to be thrown");
 }
 
 /**
@@ -44,121 +96,6 @@ export function createMockRequest(overrides: Partial<Request> = {}) {
     },
     ...overrides,
   } as unknown as Request;
-}
-
-const entrypointPath = path.resolve(
-  import.meta.dirname,
-  "../../../docker-entrypoint.sh",
-);
-
-/**
- * The entrypoint's server start. The assignments before `node` stay in the
- * stub, so tests see the environment the entrypoint gives the server.
- */
-const serverStartLine =
-  /^cd \/graph-explorer\/packages\/graph-explorer-proxy-server && (.*)node src\/node-server\.ts$/m;
-
-/** Where the entrypoint keeps the certificates it generates. */
-const certDirAssignment =
-  "CERT_DIR=/graph-explorer/packages/graph-explorer-proxy-server/cert-info";
-
-const serverEnvironmentFile = "server-environment.json";
-const serverParentPidFile = "server-parent-pid";
-
-/**
- * Lays out a temp directory that runs docker-entrypoint.sh as the image does,
- * with the server start replaced by an `echo SERVER_STARTED` and a node
- * process that records its environment for {@link readServerEnvironment}, and
- * the certificate folder moved to `./cert-info`. The sibling scripts are stubs: process-environment.sh does nothing, and
- * setup-ssl.sh records the call in `ssl-called` and exits nonzero without
- * HOST, as the real script does when no certificates exist yet.
- */
-export function createEntrypointWorkDir() {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-entrypoint-test-"));
-  const configDir = path.join(workDir, "packages", "graph-explorer");
-  fs.mkdirSync(configDir, { recursive: true });
-
-  const script = fs.readFileSync(entrypointPath, "utf-8");
-  if (!serverStartLine.test(script)) {
-    throw new Error(
-      "docker-entrypoint.sh no longer contains the expected server start line. Update the test stub.",
-    );
-  }
-  if (!script.includes(certDirAssignment)) {
-    throw new Error(
-      "docker-entrypoint.sh no longer assigns CERT_DIR as expected. Update the test stub.",
-    );
-  }
-  const recordEnvironment = `const fs = require("fs"); fs.writeFileSync("${serverEnvironmentFile}", JSON.stringify(process.env)); fs.writeFileSync("${serverParentPidFile}", String(process.ppid))`;
-  const scriptPath = path.join(workDir, "docker-entrypoint.sh");
-  fs.writeFileSync(
-    scriptPath,
-    script
-      .replace(certDirAssignment, "CERT_DIR=./cert-info")
-      .replace(
-        serverStartLine,
-        (_line, assignments: string) =>
-          `echo "SERVER_STARTED" && ${assignments}"${process.execPath}" -e '${recordEnvironment}'`,
-      ),
-    { mode: 0o755 },
-  );
-
-  fs.writeFileSync(
-    path.join(workDir, "process-environment.sh"),
-    "#!/bin/sh\nexit 0\n",
-    { mode: 0o755 },
-  );
-  fs.writeFileSync(
-    path.join(workDir, "setup-ssl.sh"),
-    [
-      "#!/bin/sh",
-      "touch ./ssl-called",
-      'echo "$HOST" > ./host-value',
-      '[ -n "$HOST" ] || { echo "specify --env HOST" >&2; exit 1; }',
-      "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
-
-  return { workDir, configDir, scriptPath };
-}
-
-/** Runs the entrypoint from {@link createEntrypointWorkDir} with only `env` and PATH set. */
-export function runEntrypoint(
-  workDir: string,
-  scriptPath: string,
-  env: Record<string, string> = {},
-): { exitCode: number; stdout: string; stderr: string } {
-  try {
-    const stdout = execFileSync("sh", [scriptPath], {
-      cwd: workDir,
-      env: { PATH: process.env.PATH, ...env },
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    return { exitCode: 0, stdout, stderr: "" };
-  } catch (error: unknown) {
-    const e = error as { status: number; stdout: string; stderr: string };
-    return {
-      exitCode: e.status,
-      stdout: e.stdout ?? "",
-      stderr: e.stderr ?? "",
-    };
-  }
-}
-
-/** The process id of the server's parent, which is the entrypoint's caller when the shell execs the server. */
-export function readServerParentPid(workDir: string): number {
-  return Number(
-    fs.readFileSync(path.join(workDir, serverParentPidFile), "utf-8"),
-  );
-}
-
-/** The environment the entrypoint started the server with. */
-export function readServerEnvironment(workDir: string): Record<string, string> {
-  return JSON.parse(
-    fs.readFileSync(path.join(workDir, serverEnvironmentFile), "utf-8"),
-  );
 }
 
 /**

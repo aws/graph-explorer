@@ -72,7 +72,7 @@ type MonacoThemeData = Parameters<Monaco["editor"]["defineTheme"]>[1];
 const lightTheme = createMonacoTheme({
   // DEV NOTE: This is currently limited to the colors needed for JSON syntax highlighting.
   // Monaco requires hex values, so these mirror the design system tokens
-  // (see docs/agents/design.md) rather than referencing the CSS variables.
+  // (see DESIGN.md) rather than referencing the CSS variables.
   foreground: "#18181b", // --color-foreground (gray-900)
   background: "#fafafa", // --color-background-alt (gray-50)
   mutedForeground: "#a1a1aa", // gray-400

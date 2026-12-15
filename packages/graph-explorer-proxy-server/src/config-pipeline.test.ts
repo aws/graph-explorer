@@ -1,59 +1,60 @@
-import dotenv from "dotenv";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import request from "supertest";
-import { afterEach, beforeEach, describe, it, vi } from "vite-plus/test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  it,
+  vi,
+} from "vite-plus/test";
+
+import type { DefaultConnection } from "./default-connection.ts";
 
 import { createApp } from "./app.ts";
-import { parseEnvironmentValues } from "./env.ts";
+import { CertificateError, generateCertificates } from "./certificates.ts";
 import { createLogger } from "./logging.ts";
 import { proxyServerRoot } from "./paths.ts";
-import { resolveServerConfig, ServerConfigError } from "./server-config.ts";
+import { setUpCertificates } from "./startup-certificates.ts";
+import { StartupError } from "./startup-error.ts";
+import { loadStartup, type Startup } from "./startup.ts";
+import { createTestEnvironment } from "./testing.ts";
 import {
-  createEntrypointWorkDir,
-  createTestEnvironment,
-  readServerEnvironment,
-  runEntrypoint,
-} from "./testing.ts";
+  certificateFiles,
+  seedTemplates,
+} from "./testing/certificate-files.ts";
 import {
   type DefaultConnectionResponse,
   type Deployment,
   definedFields,
   deployments,
-  type LeftBehind,
-  type ServerStart,
   type StartupOutcome,
 } from "./testing/deployment-scenarios.ts";
 
-const expectedKeyPath = path.join(proxyServerRoot, "cert-info/server.key");
-const expectedCertPath = path.join(proxyServerRoot, "cert-info/server.crt");
-
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const certTemplates = ["csr.conf", "cert.conf"];
-const certificateFiles = [
-  "rootCA.key",
-  "rootCA.crt",
-  "server.key",
-  "server.csr",
-  "server.crt",
-];
 
 /**
- * An openssl that records its arguments in `openssl-calls` and writes a
- * placeholder to each output file, so a run shows whether certificates were
- * generated without paying for real keys.
+ * An openssl that records its arguments in `openssl-calls` and copies each
+ * output file from `sourceDir`, which holds a certificate real openssl
+ * generated for localhost, so a run shows whether certificates were generated,
+ * and a later start can reuse them, without paying for real keys.
  */
-const fakeOpenssl = [
-  "#!/bin/sh",
-  'echo "$*" >> "$(dirname "$0")/../openssl-calls"',
-  "while [ $# -gt 0 ]; do",
-  '  case "$1" in',
-  '    -out|-keyout) printf placeholder > "$2"; shift ;;',
-  "  esac",
-  "  shift",
-  "done",
-  "",
-].join("\n");
+function fakeOpenssl(sourceDir: string) {
+  return [
+    "#!/bin/sh",
+    'echo "$*" >> "$(dirname "$0")/../openssl-calls"',
+    "while [ $# -gt 0 ]; do",
+    '  case "$1" in',
+    `    -out|-keyout|-CAserial) cp "${sourceDir}/$(basename "$2")" "$2"; shift ;;`,
+    "  esac",
+    "  shift",
+    "done",
+    "",
+  ].join("\n");
+}
 
 /** Every file in `folder` by name, with its contents. */
 function readFolder(folder: string) {
@@ -64,18 +65,13 @@ function readFolder(folder: string) {
   );
 }
 
-/** The variables in the dotenv file at `filePath`, or none when it doesn't exist. */
-function parseEnvFileAt(filePath: string) {
-  return fs.existsSync(filePath)
-    ? dotenv.parse(fs.readFileSync(filePath, "utf-8"))
-    : {};
-}
-
 async function requestDefaultConnection(
   configDir: string,
+  defaultConnection: DefaultConnection,
 ): Promise<DefaultConnectionResponse> {
   const app = createApp({
     configPath: configDir,
+    defaultConnection,
     staticFilesVirtualPath: "/explorer",
     staticFilesPath: ".",
     version: "test",
@@ -102,77 +98,44 @@ async function requestDefaultConnection(
   }
 }
 
-/**
- * Parses `serverEnv` and resolves the server config, as the server does at
- * startup, with the certificate files read from `certDir`.
- */
-function serverOutcome(
-  serverEnv: Record<string, string | undefined>,
-  certDir: string,
-):
-  | { failed: string }
-  | Pick<ServerStart, "environment" | "listener" | "warnings"> {
-  const existsSync = fs.existsSync;
-  const existsSpy = vi
-    .spyOn(fs, "existsSync")
-    .mockImplementation(p =>
-      p === expectedKeyPath || p === expectedCertPath
-        ? existsSync(path.join(certDir, path.basename(String(p))))
-        : existsSync(p),
-    );
-  const errorSpy = vi
-    .spyOn(console, "error")
-    .mockImplementation(() => undefined);
-  const exitSignal = new Error("process.exit");
-  const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => {
-    throw exitSignal;
-  });
-
-  try {
-    const environment = parseEnvironmentValues(serverEnv);
-    const { useHttps, port, startupWarnings } =
-      resolveServerConfig(environment);
-    return {
-      environment: definedFields(environment),
-      listener: { protocol: useHttps ? "https" : "http", port },
-      warnings: startupWarnings,
-    };
-  } catch (error) {
-    if (error === exitSignal) {
-      return { failed: errorSpy.mock.calls.join("\n") };
-    }
-    if (error instanceof ServerConfigError) {
-      return { failed: error.message };
-    }
-    throw error;
-  } finally {
-    existsSpy.mockRestore();
-    errorSpy.mockRestore();
-    exitSpy.mockRestore();
-  }
-}
-
-describe("deployment scenarios: shell startup", () => {
+describe("deployment scenarios: image startup", () => {
   let workDir: string;
   let configDir: string;
-  let scriptPath: string;
   let certDir: string;
   let binDir: string;
+  let generatedCertDir: string;
+
+  // Real openssl once, so the certificate step can read the rows' existing certificates.
+  beforeAll(() => {
+    generatedCertDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "ge-pipeline-certs-"),
+    );
+    seedTemplates(generatedCertDir);
+    generateCertificates(generatedCertDir, "localhost");
+    // Stands in for names.crt, the certificate generation reads the server certificate's names from.
+    fs.copyFileSync(
+      path.join(generatedCertDir, "server.crt"),
+      path.join(generatedCertDir, "names.crt"),
+    );
+  });
+
+  afterAll(() => {
+    fs.rmSync(generatedCertDir, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
-    ({ workDir, configDir, scriptPath } = createEntrypointWorkDir());
-    for (const script of ["process-environment.sh", "setup-ssl.sh"]) {
-      const target = path.join(workDir, script);
-      fs.copyFileSync(path.join(repoRoot, script), target);
-      fs.chmodSync(target, 0o755);
-    }
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-deployment-"));
+    configDir = path.join(workDir, "packages", "graph-explorer");
+    fs.mkdirSync(configDir, { recursive: true });
     certDir = path.join(workDir, "cert-info");
     resetCertificateFolder();
     binDir = path.join(workDir, "bin");
     fs.mkdirSync(binDir);
-    fs.writeFileSync(path.join(binDir, "openssl"), fakeOpenssl, {
-      mode: 0o755,
-    });
+    fs.writeFileSync(
+      path.join(binDir, "openssl"),
+      fakeOpenssl(generatedCertDir),
+      { mode: 0o755 },
+    );
   });
 
   afterEach(() => {
@@ -236,7 +199,10 @@ describe("deployment scenarios: shell startup", () => {
       : existingCertificates === "server-only"
         ? ["server.key", "server.crt"]
         : []) {
-      fs.writeFileSync(path.join(certDir, file), "placeholder");
+      fs.copyFileSync(
+        path.join(generatedCertDir, file),
+        path.join(certDir, file),
+      );
     }
     if (readOnly === "configFolder") {
       fs.chmodSync(configDir, 0o555);
@@ -247,58 +213,70 @@ describe("deployment scenarios: shell startup", () => {
     }
   }
 
-  /** Starts the container once through docker-entrypoint.sh and reports what it did. */
-  async function startShell({
+  /** Starts the container once, as the image does, and reports what it did. */
+  async function startImage({
     dockerEnv,
     host,
   }: Deployment): Promise<StartupOutcome> {
-    fs.rmSync(path.join(workDir, "openssl-calls"), { force: true });
+    const opensslCalls = path.join(workDir, "openssl-calls");
+    fs.rmSync(opensslCalls, { force: true });
 
-    const { exitCode, stdout, stderr } = runEntrypoint(workDir, scriptPath, {
-      PATH: `${binDir}:${process.env.PATH}`,
-      ...(host === false ? {} : { HOST: "localhost" }),
-      ...dockerEnv,
-    });
-    const left: LeftBehind = {
-      envFile: parseEnvFileAt(path.join(configDir, ".env")),
-      certificatesGenerated: fs.existsSync(path.join(workDir, "openssl-calls")),
-    };
-    const serverStarted = stdout.includes("SERVER_STARTED");
-    // A refusal exits with 1 before the server starts, and a server failure
-    // follows a start that exited with 0. Any other way to stop is neither,
-    // so the row fails instead of recording it.
-    if (exitCode === 1 && !serverStarted) {
-      return { refused: stderr, ...left };
-    }
-    if (exitCode !== 0 || !serverStarted) {
-      throw new Error(
-        `The entrypoint exited with ${exitCode}, and the server ${serverStarted ? "started" : "didn't start"}: ${stderr}`,
-      );
+    let startup: Startup;
+    try {
+      startup = loadStartup({
+        environment: {
+          ...(host === false ? {} : { HOST: "localhost" }),
+          ...dockerEnv,
+        },
+        configPath: configDir,
+        configJsonPath: path.join(workDir, "config.json"),
+        useImageDefaults: true,
+      });
+    } catch (error) {
+      if (error instanceof StartupError) {
+        return { serverFailed: error.message, certificatesGenerated: false };
+      }
+      throw error;
     }
 
-    // dotenv.config with [.env.local, .env] keeps the first file's value, and
-    // never overrides a variable already in the environment.
-    const server = serverOutcome(
-      {
-        ...left.envFile,
-        ...parseEnvFileAt(path.join(configDir, ".env.local")),
-        ...readServerEnvironment(workDir),
-      },
-      certDir,
-    );
-    if ("failed" in server) {
-      return { serverFailed: server.failed, ...left };
+    const certificateLog: string[] = [];
+    // generateCertificates runs the fake openssl.
+    vi.stubEnv("PATH", `${binDir}:${process.env.PATH}`);
+    try {
+      setUpCertificates({
+        env: startup.env,
+        certDir,
+        logger: {
+          info: (message: string) => certificateLog.push(message),
+          warn: (message: string) => certificateLog.push(message),
+        },
+      });
+    } catch (error) {
+      if (error instanceof CertificateError) {
+        return {
+          serverFailed: error.message.replaceAll(certDir, "./cert-info"),
+          certificatesGenerated: fs.existsSync(opensslCalls),
+        };
+      }
+      throw error;
+    } finally {
+      vi.unstubAllEnvs();
     }
+
+    const { useHttps, port } = startup.serverConfig;
     return {
       started: {
-        ...server,
-        ...left,
-        defaultConnection: await requestDefaultConnection(configDir),
-        httpsNotice: stdout
-          .split("\n")
-          .find(line =>
-            line.endsWith("Skipping self-signed certificate generation."),
-          ),
+        environment: definedFields(startup.env),
+        listener: { protocol: useHttps ? "https" : "http", port },
+        defaultConnection: await requestDefaultConnection(
+          configDir,
+          startup.defaultConnection,
+        ),
+        warnings: startup.warnings,
+        httpsNotice: certificateLog.find(line =>
+          line.endsWith("Skipping self-signed certificate generation."),
+        ),
+        certificatesGenerated: fs.existsSync(opensslCalls),
       },
     };
   }
@@ -312,12 +290,9 @@ describe("deployment scenarios: shell startup", () => {
 
       arrange(deployment);
       const configFolderBefore = readFolder(configDir);
-      const first = await startShell(deployment);
-
-      // A refusal to write leaves the folder as the operator mounted it.
-      if (deployment.readOnly && "refused" in first) {
-        expect(readFolder(configDir)).toStrictEqual(configFolderBefore);
-      }
+      const first = await startImage(deployment);
+      // Startup only reads the configuration folder.
+      expect(readFolder(configDir)).toStrictEqual(configFolderBefore);
 
       if (deployment.secondStart === undefined) {
         expect(first).toStrictEqual(deployment.expected);
@@ -326,7 +301,8 @@ describe("deployment scenarios: shell startup", () => {
       if (deployment.secondStart === "new-container") {
         resetCertificateFolder();
       }
-      const second = await startShell(deployment);
+      const second = await startImage(deployment);
+      expect(readFolder(configDir)).toStrictEqual(configFolderBefore);
       expect([first, second]).toStrictEqual(deployment.expected);
     },
   );

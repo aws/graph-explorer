@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Suspense } from "react";
 import { describe, expect, test, vi } from "vite-plus/test";
@@ -15,6 +15,7 @@ import {
 } from "@/core/StateProvider/storageAtoms";
 import { DbState, TestProvider } from "@/utils/testing";
 
+import { droppedFieldsText } from "./DroppedFieldsWarning";
 import { LoadStylesButton } from "./LoadStylesButton";
 
 vi.mock("@/utils/fileData", () => ({
@@ -155,17 +156,134 @@ describe("LoadStylesButton", () => {
     expect(checkbox).not.toBeChecked();
   });
 
-  test("rejects the whole file and lists issues when a value is invalid", async () => {
+  test("loads the valid styles and warns about each value left out", async () => {
     const user = userEvent.setup();
     const store = renderButton();
+
+    await user.upload(
+      fileInput(),
+      stylingFile({
+        vertices: {
+          Airport: { color: "#abc", shape: "blob" },
+          Country: { color: "#def" },
+        },
+        edges: {},
+      }),
+    );
+
+    const warning = await screen.findByRole("group", {
+      name: droppedFieldsText.title(1),
+    });
+    expect(within(warning).getByText("Airport")).toBeInTheDocument();
+    expect(within(warning).getByText("shape")).toBeInTheDocument();
+    expect(
+      within(warning).getByText(
+        "Graph Explorer can't read these values, so it leaves them out. A type you load uses the default for each value left out, which replaces any current value. To keep a value, fix it in the file and load it again.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Load 2 selected" }));
+
+    const styles = store.get(userVertexStylesAtom);
+    expect(styles.get(createVertexType("Airport"))).toStrictEqual({
+      type: createVertexType("Airport"),
+      color: "#abc",
+    });
+    expect(styles.get(createVertexType("Country"))).toStrictEqual({
+      type: createVertexType("Country"),
+      color: "#def",
+    });
+  });
+
+  test("shortens a long rejected value in the warning", async () => {
+    const user = userEvent.setup();
+    renderButton();
+    const icon = `data:text/html;base64,${"A".repeat(500)}`;
+
+    await user.upload(
+      fileInput(),
+      stylingFile({
+        vertices: { Airport: { color: "#abc", icon } },
+        edges: {},
+      }),
+    );
+
+    const warning = await screen.findByRole("group", {
+      name: droppedFieldsText.title(1),
+    });
+    // The value is shown quoted, so the first 100 characters are the opening
+    // quote and the first 99 characters of the icon.
+    expect(
+      within(warning).getByText(`"data:text/html;base64,${"A".repeat(77)}…`),
+    ).toBeInTheDocument();
+    expect(
+      within(warning).queryByText(icon, { exact: false }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("warns about the values left out when nothing else is left to load", async () => {
+    const user = userEvent.setup();
+    renderButton();
 
     await user.upload(
       fileInput(),
       stylingFile({ vertices: { Airport: { shape: "blob" } }, edges: {} }),
     );
 
+    expect(await screen.findByText("No Styles to Load")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Graph Explorer left out the values below, and nothing else in the file is left to load.",
+      ),
+    ).toBeInTheDocument();
+    const warning = screen.getByRole("group", {
+      name: droppedFieldsText.title(1),
+    });
+    expect(
+      within(warning).getByText(
+        "Graph Explorer can't read these values, so it left them out. To load them, fix them in the file and try again.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test("warns about the values left out when every other style already matches", async () => {
+    const user = userEvent.setup();
+    renderButton(state => {
+      state.addVertexStyle(createVertexType("Airport"), { color: "#abc" });
+    });
+
+    await user.upload(
+      fileInput(),
+      stylingFile({
+        vertices: { Airport: { color: "#abc", shape: "blob" } },
+        edges: {},
+      }),
+    );
+
+    expect(await screen.findByText("No Styles to Load")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Graph Explorer left out the values below, and every other style in the file already matches your current styles.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: droppedFieldsText.title(1) }),
+    ).toBeInTheDocument();
+  });
+
+  test("rejects a file whose payload is not a styling payload", async () => {
+    const user = userEvent.setup();
+    const store = renderButton();
+
+    await user.upload(fileInput(), stylingFile({ vertices: [], edges: {} }));
+
     expect(await screen.findByText("Load Failed")).toBeInTheDocument();
-    expect(screen.getByText("Airport")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This file isn't a styling file Graph Explorer can read. Choose a styling file saved from Graph Explorer and try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("vertices")).toBeInTheDocument();
     expect(store.get(userVertexStylesAtom).size).toBe(0);
   });
 
@@ -181,6 +299,11 @@ describe("LoadStylesButton", () => {
     );
 
     expect(await screen.findByText("No Styles to Load")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The file was read successfully, but every style in it already matches your current styles.",
+      ),
+    ).toBeInTheDocument();
   });
 
   test("reports when the file contains no styles at all", async () => {
@@ -190,6 +313,11 @@ describe("LoadStylesButton", () => {
     await user.upload(fileInput(), stylingFile({ vertices: {}, edges: {} }));
 
     expect(await screen.findByText("No Styles Found")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The file was read successfully but contained no styles to load.",
+      ),
+    ).toBeInTheDocument();
   });
 
   test("renders an edge card with its before and after previews", async () => {

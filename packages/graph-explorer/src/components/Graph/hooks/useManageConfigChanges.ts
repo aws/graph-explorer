@@ -77,9 +77,9 @@ export const useManageConfigChanges = (config: Config, cy?: CytoscapeType) => {
     cy,
     pan,
     "pan",
-    (oldValue, newValue) =>
-      oldValue &&
-      newValue &&
+    (oldValue?: Config["pan"], newValue?: Config["pan"]) =>
+      oldValue !== undefined &&
+      newValue !== undefined &&
       (oldValue.x !== newValue.x || oldValue.y !== newValue.y),
   );
   useChangeConfig(cy, autounselectify, "autounselectify");

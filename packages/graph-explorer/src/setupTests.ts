@@ -11,6 +11,7 @@ import { afterEach, beforeEach, vi } from "vite-plus/test";
 
 import { iconRegistry } from "@/core/icons/iconRegistry";
 import { seedPersistedAtomsWithDefaults } from "@/core/StateProvider/persistedAtomRegistry";
+import { persistenceStatusStore } from "@/core/StateProvider/persistence";
 
 // Mock getAppStore to return a specific test store
 let store = createStore();
@@ -20,8 +21,11 @@ vi.mock(import("@/core/StateProvider/appStore"), () => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Persisted atom writes flush in the background, so a write left in
+  // flight could land in the next test's freshly dropped store.
+  await persistenceStatusStore.waitForIdle();
 });
 
 beforeEach(async () => {

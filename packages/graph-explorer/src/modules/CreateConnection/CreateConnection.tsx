@@ -1,5 +1,6 @@
 import type { QueryEngine } from "@shared/types";
 
+import { MAX_FETCH_TIMEOUT_MS } from "@shared/constants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomCallback } from "jotai/utils";
 import { ChevronRightIcon } from "lucide-react";
@@ -19,12 +20,15 @@ import {
   TextAreaField,
 } from "@/components";
 import { DialogBody, DialogFooter } from "@/components/Dialog";
-import { createNewConnectionId, type SavedConnection } from "@/connections";
+import {
+  createNewConnectionId,
+  normalizeConnection,
+  type SavedConnection,
+} from "@/connections";
 import {
   activeConnectionIdAtom,
   allGraphSessionsAtom,
   savedConnectionsAtom,
-  type ConfigurationContextProps,
   schemaAtom,
 } from "@/core";
 import useResetState from "@/core/StateProvider/useResetState";
@@ -54,10 +58,10 @@ const CONNECTIONS_OP: {
 ];
 
 export type CreateConnectionProps = {
-  existingConfig?: ConfigurationContextProps;
+  existingConnection?: SavedConnection;
   /**
    * Seeds a new connection form with prefilled, fully editable values. Unlike
-   * `existingConfig`, this stays in "add" mode and does not run the
+   * `existingConnection`, this stays in "add" mode and does not run the
    * meaningful-change reset logic.
    */
   initialValues?: ConnectionFormValues;
@@ -68,13 +72,17 @@ export type CreateConnectionProps = {
 export type CreateConnectionOutcome = "saved" | "cancelled";
 
 const CreateConnection = ({
-  existingConfig,
+  existingConnection,
   initialValues,
   onClose,
 }: CreateConnectionProps) => {
   const queryClient = useQueryClient();
 
-  const connectionId = existingConfig?.id;
+  const connectionId = existingConnection?.id;
+  // Compared and shown with the app's defaults, so a stored connection without a query language or with a trailing slash does not look changed.
+  const existingConnectionConfig =
+    existingConnection &&
+    normalizeConnection(existingConnection.connection || { graphDbUrl: "" });
 
   const onSave = useAtomCallback(
     useCallback(
@@ -117,7 +125,7 @@ const CreateConnection = ({
           return updated;
         });
 
-        const original = existingConfig?.connection;
+        const original = existingConnectionConfig;
         const dbUrlChange = original?.graphDbUrl !== data.graphDbUrl;
         const typeChange = original?.queryEngine !== data.queryEngine;
 
@@ -147,13 +155,16 @@ const CreateConnection = ({
           queryClient.removeQueries();
         }
       },
-      [connectionId, existingConfig, queryClient],
+      [connectionId, existingConnectionConfig, queryClient],
     ),
   );
 
   const [form, setForm] = useState<ConnectionFormValues>(() =>
-    existingConfig
-      ? mapSavedConnectionToConnectionForm(existingConfig)
+    existingConnection
+      ? mapSavedConnectionToConnectionForm({
+          ...existingConnection,
+          connection: existingConnectionConfig,
+        })
       : (initialValues ?? createNewConnectionForm(new Date())),
   );
   const [showErrors, setShowErrors] = useState(false);
@@ -256,7 +267,7 @@ const CreateConnection = ({
           <CollapsibleContent className="flex flex-col gap-6">
             <CheckboxField
               label="Set a fetch timeout"
-              description="Cancels a request that runs longer than the timeout. Useful for large datasets that are slow to fetch."
+              description="Cancels a request that runs longer than the timeout, up to 24 hours. Useful for large datasets that are slow to fetch."
               checked={form.fetchTimeoutEnabled}
               onCheckedChange={setField("fetchTimeoutEnabled")}
             />
@@ -269,6 +280,7 @@ const CreateConnection = ({
                   value={form.fetchTimeoutMs}
                   onChange={setNumberField("fetchTimeoutMs")}
                   min={1}
+                  max={MAX_FETCH_TIMEOUT_MS}
                   errorMessage={errors?.fetchTimeoutMs}
                   validationState={errors?.fetchTimeoutMs ? "invalid" : "valid"}
                 />

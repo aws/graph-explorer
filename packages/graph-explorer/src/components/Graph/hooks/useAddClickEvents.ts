@@ -189,7 +189,7 @@ const useAddClickEvents = ({
           .children()
           .nodes()
           .toArray()
-          .map(node => node.data()),
+          .map((node): unknown => node.data()),
         {
           top: y1,
           left: x1,
@@ -275,7 +275,7 @@ const useAddClickEvents = ({
       cy.off("cxttap", "edge", handleOnEdgeRightClick);
       cy.off("doubleTap", "edge", handleOnEdgeDoubleClick);
       cy.off("mouseover", "edge", handleOnEdgeMouseOver);
-      cy.off("mouseout", "edge", handleOnGroupClick);
+      cy.off("mouseout", "edge", handleOnEdgeMouseOut);
 
       // Group events
       if (onGroupClick) {

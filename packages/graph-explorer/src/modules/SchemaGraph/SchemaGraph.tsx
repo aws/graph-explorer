@@ -17,6 +17,7 @@ import { cn, logger } from "@/utils";
 
 import { SchemaGraphToolbar } from "./SchemaGraphToolbar";
 import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
+import { schemaViewLayoutOptions } from "./schemaViewLayoutOptions";
 import { SchemaExplorerSidebar } from "./Sidebar/SchemaExplorerSidebar";
 import { useSchemaViewSidebar } from "./Sidebar/schemaViewLayout";
 import { useSchemaGraphData } from "./useSchemaGraphData";
@@ -46,7 +47,7 @@ function preventContextMenu(e: MouseEvent<HTMLDivElement>) {
 /** Main schema graph visualization component */
 export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
   const { nodes, edges } = useSchemaGraphData();
-  const styles = useSchemaGraphStyles();
+  const { styles, subscribeStyles } = useSchemaGraphStyles();
   const layout = useAtomValue(schemaViewLayoutAlgorithmAtom);
 
   const [selection, setSelection] = useState<SchemaGraphSelection>(null);
@@ -101,7 +102,9 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 selectedEdgesIds={graphSelection?.edgeIds}
                 onSelectedElementIdsChange={handleSelectionChange}
                 styles={styles}
+                subscribeStyles={subscribeStyles}
                 layout={layout}
+                {...schemaViewLayoutOptions(layout, nodes.length)}
                 className="size-full"
                 onContextMenu={preventContextMenu}
               />

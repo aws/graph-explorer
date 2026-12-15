@@ -1,3 +1,5 @@
+import type * as NodeFetch from "node-fetch";
+
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -12,31 +14,47 @@ import {
   it,
   vi,
 } from "vite-plus/test";
+import { z } from "zod";
+
+import type { HostCheck } from "./host-check.ts";
+import type { Origin } from "./url-settings.ts";
 
 import { createApp, resolveEndpointUrl } from "./app.ts";
 import { blockedLookupErrorCode, dbAgentFor } from "./blocked-addresses.ts";
+import { resolveDefaultConnection } from "./default-connection.ts";
 import { RejectedRequestBodyError } from "./errors.ts";
 import { createLogger } from "./logging.ts";
-import { createTestEnvironment } from "./testing.ts";
+import {
+  allowedDbOriginsOf,
+  corsOriginsOf,
+  createTestEnvironment,
+  defaultConnectionUrlOf,
+} from "./testing.ts";
 
 // node-fetch is globally mocked in test-setup.ts
 const { default: fetch } = await import("node-fetch");
 const mockFetch = vi.mocked(fetch);
+// test-setup.ts mocks node-fetch's exports, so take the real Response class.
+const { Response: NodeFetchResponse } =
+  await vi.importActual<typeof NodeFetch>("node-fetch");
 
 const testVersion = "1.2.3";
 
 function createTestApp(
   configPath = ".",
-  corsOrigin?: string[],
-  allowedDbOrigins?: Set<string>,
+  corsOrigin?: Origin[],
+  allowedDbOrigins?: ReadonlySet<Origin>,
+  hostCheck?: HostCheck,
 ) {
   const app = createApp({
     configPath,
+    defaultConnection: { kind: "not-configured" },
     staticFilesVirtualPath: "/explorer",
     staticFilesPath: ".",
     version: testVersion,
     corsOrigin,
     allowedDbOrigins,
+    hostCheck,
   });
   app.locals.logger = createLogger(createTestEnvironment());
   return app;
@@ -61,24 +79,18 @@ const forwardingRoutes = [
   { method: "get", route: "/rdf/statistics/summary", body: undefined },
 ] as const;
 
-/** Creates a minimal node-fetch Response-like object that fetchData can pipe. */
+/** Creates a node-fetch Response whose body streams `body`, as fetchData pipes it. */
 function createMockFetchResponse(
   body: string,
   status = 200,
   headers: Record<string, string> = {},
 ) {
-  const readable = Readable.from([body]);
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: new Map(Object.entries(headers)),
-    body: readable,
-  };
+  return new NodeFetchResponse(Readable.from([body]), { status, headers });
 }
 
 function mockFetchOnce(body = "ok", status = 200, headers = {}) {
   mockFetch.mockResolvedValueOnce(
-    createMockFetchResponse(body, status, headers) as any,
+    createMockFetchResponse(body, status, headers),
   );
 }
 
@@ -88,6 +100,15 @@ const queryRoutes = ["sparql", "gremlin", "openCypher"] as const;
 function queryBody(route: (typeof queryRoutes)[number], query: string) {
   return route === "gremlin" ? { gremlin: query } : { query };
 }
+
+/** The parts of an outbound fetch's options these tests read. */
+const SentFetchOptionsSchema = z.object({
+  headers: z.record(z.string(), z.string()),
+  body: z.string().optional(),
+  redirect: z.string().optional(),
+  agent: z.unknown(),
+});
+type SentFetchOptions = z.infer<typeof SentFetchOptionsSchema>;
 
 /**
  * Returns the request options of the single outbound fetch to the given path.
@@ -100,7 +121,7 @@ function queryBody(route: (typeof queryRoutes)[number], query: string) {
  * replaced: it fails on a missing call and on an unexpected second call to the
  * same path, where reading an index silently accepted both.
  */
-function fetchOptionsFor(endpointPath: string): any {
+function fetchOptionsFor(endpointPath: string): SentFetchOptions {
   const url = `${graphDbUrl}/${endpointPath}`;
   // The proxy always passes url.href, so anything else is a test setup mistake
   const calledUrls = mockFetch.mock.calls.map(([calledUrl]) =>
@@ -114,7 +135,7 @@ function fetchOptionsFor(endpointPath: string): any {
     matches,
     `expected exactly one fetch to ${url}, called: ${calledUrls.join(", ") || "(none)"}`,
   ).toHaveLength(1);
-  return matches[0][1];
+  return SentFetchOptionsSchema.parse(matches[0][1]);
 }
 
 describe("createApp", () => {
@@ -152,7 +173,10 @@ describe("createApp", () => {
     });
 
     it("sets the configured corsOrigin when provided", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://my-app.example.com");
@@ -163,7 +187,10 @@ describe("createApp", () => {
     });
 
     it("sets the configured origin as a fixed header for single-origin config", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://evil.example.com");
@@ -177,7 +204,10 @@ describe("createApp", () => {
     });
 
     it("returns the configured origin on preflight regardless of the requesting origin", async () => {
-      const app = createTestApp(".", ["https://my-app.example.com"]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://my-app.example.com"),
+      );
       const response = await request(app)
         .options("/status")
         .set("Origin", "https://evil.example.com")
@@ -189,10 +219,10 @@ describe("createApp", () => {
     });
 
     it("reflects the matching origin when multiple origins are configured", async () => {
-      const app = createTestApp(".", [
-        "https://app-a.example.com",
-        "https://app-b.example.com",
-      ]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://app-a.example.com,https://app-b.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://app-b.example.com");
@@ -203,10 +233,10 @@ describe("createApp", () => {
     });
 
     it("does not reflect a non-matching origin when multiple origins are configured", async () => {
-      const app = createTestApp(".", [
-        "https://app-a.example.com",
-        "https://app-b.example.com",
-      ]);
+      const app = createTestApp(
+        ".",
+        corsOriginsOf("https://app-a.example.com,https://app-b.example.com"),
+      );
       const response = await request(app)
         .get("/status")
         .set("Origin", "https://evil.example.com");
@@ -215,7 +245,7 @@ describe("createApp", () => {
     });
 
     it("only allows GET and POST methods when corsOrigin is configured", async () => {
-      const app = createTestApp(".", ["http://example.com"]);
+      const app = createTestApp(".", corsOriginsOf("http://example.com"));
       const response = await request(app)
         .options("/status")
         .set("Origin", "http://example.com")
@@ -225,7 +255,7 @@ describe("createApp", () => {
     });
 
     it("sets preflight max-age cache header when corsOrigin is configured", async () => {
-      const app = createTestApp(".", ["http://example.com"]);
+      const app = createTestApp(".", corsOriginsOf("http://example.com"));
       const response = await request(app)
         .options("/status")
         .set("Origin", "http://example.com")
@@ -271,6 +301,108 @@ describe("createApp", () => {
     expect(response.status).toBe(404);
   });
 
+  describe("GET /defaultConnection", () => {
+    const defaultConnection = resolveDefaultConnection({
+      PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf("https://db:8182"),
+    });
+    const defaultConnectionJson =
+      '{"GRAPH_EXP_CONNECTION_URL":"https://db:8182","GRAPH_EXP_USING_PROXY_SERVER":false}';
+
+    it("serves the in-memory Default Connection as JSON", async () => {
+      const app = createApp({
+        configPath: ".",
+        defaultConnection,
+        staticFilesVirtualPath: "/explorer",
+        staticFilesPath: ".",
+      });
+      app.locals.logger = createLogger(createTestEnvironment());
+
+      const response = await request(app).get("/defaultConnection");
+
+      expect(response.status).toBe(200);
+      expect(response.type).toBe("application/json");
+      expect(response.text).toBe(defaultConnectionJson);
+    });
+
+    it("serves a URL holding a quote as valid JSON", async () => {
+      const url = 'https://db:8182/a"b';
+      const app = createApp({
+        configPath: ".",
+        defaultConnection: resolveDefaultConnection({
+          PUBLIC_OR_PROXY_ENDPOINT: defaultConnectionUrlOf(url),
+        }),
+        staticFilesVirtualPath: "/explorer",
+        staticFilesPath: ".",
+      });
+      app.locals.logger = createLogger(createTestEnvironment());
+
+      const response = await request(app).get("/defaultConnection");
+
+      expect(JSON.parse(response.text)).toMatchObject({
+        GRAPH_EXP_CONNECTION_URL: url,
+      });
+    });
+
+    it("prefers the in-memory Default Connection over defaultConnection.json", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        fs.writeFileSync(
+          path.join(tmpDir, "defaultConnection.json"),
+          JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+        );
+        const app = createApp({
+          configPath: tmpDir,
+          defaultConnection,
+          staticFilesVirtualPath: "/explorer",
+          staticFilesPath: ".",
+        });
+        app.locals.logger = createLogger(createTestEnvironment());
+
+        const response = await request(app).get("/defaultConnection");
+
+        expect(response.text).toBe(defaultConnectionJson);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it("returns 404 without a connection, even with defaultConnection.json", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        fs.writeFileSync(
+          path.join(tmpDir, "defaultConnection.json"),
+          JSON.stringify({ GRAPH_EXP_CONNECTION_URL: "https://mounted:8182" }),
+        );
+        const app = createApp({
+          configPath: tmpDir,
+          defaultConnection: { kind: "no-connection" },
+          staticFilesVirtualPath: "/explorer",
+          staticFilesPath: ".",
+        });
+        app.locals.logger = createLogger(createTestEnvironment());
+
+        const response = await request(app).get("/defaultConnection");
+
+        expect(response.status).toBe(404);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it("returns 404 with neither", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
+      try {
+        const response = await request(createTestApp(tmpDir)).get(
+          "/defaultConnection",
+        );
+
+        expect(response.status).toBe(404);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("GET /defaultConnection serves defaultConnection.json from configPath", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ge-app-test-"));
     try {
@@ -286,6 +418,67 @@ describe("createApp", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  // ── Host check ────────────────────────────────────────────────────
+
+  describe("host check", () => {
+    it("refuses a request addressed to another hostname", async () => {
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(403);
+      expect(response.body.error.message).toContain(
+        "This server answers only requests addressed to localhost, a .localhost name, or an IP address. Open Graph Explorer at localhost, or set HOST to the hostname you use, without a port, and restart the server.",
+      );
+    });
+
+    it("refuses another hostname before serving the default connection", async () => {
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
+      const response = await request(app)
+        .get("/defaultConnection")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(403);
+    });
+
+    it("answers a request addressed to localhost", async () => {
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: undefined,
+      });
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "localhost:8080");
+
+      expect(response.status).toBe(200);
+      expect(response.text).toBe("OK");
+    });
+
+    it("answers a request addressed to the HOST name", async () => {
+      const app = createTestApp(".", undefined, undefined, {
+        allowedHost: "graph.example.test",
+      });
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "graph.example.test:8080");
+
+      expect(response.status).toBe(200);
+    });
+
+    it("answers any hostname when the check is off", async () => {
+      const app = createTestApp();
+      const response = await request(app)
+        .get("/status")
+        .set("Host", "other.example.test");
+
+      expect(response.status).toBe(200);
+    });
   });
 
   // ── Static mount redirect ─────────────────────────────────────────
@@ -313,6 +506,7 @@ describe("createApp", () => {
     function createStaticTestApp(staticFilesVirtualPath = "/explorer") {
       const app = createApp({
         configPath: ".",
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath,
         staticFilesPath: tmpDir,
         version: testVersion,
@@ -409,6 +603,35 @@ describe("createApp", () => {
       expect(response.status).toBe(400);
       expect(response.body.error.message).toContain("level");
     });
+
+    it.each([
+      "constructor",
+      "__proto__",
+      "toString",
+      "hasOwnProperty",
+      "fatal",
+    ])(
+      "returns 400 and writes no client entry for the level %s, which is outside the client levels",
+      async level => {
+        const app = createTestApp();
+        const levelSpies = (
+          ["fatal", "error", "warn", "info", "debug", "trace"] as const
+        ).map(name => vi.spyOn(app.locals.logger, name));
+
+        const response = await request(app)
+          .post("/logger")
+          .send({ level, message: "msg" });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.message).toContain("level");
+        for (const spy of levelSpies) {
+          expect(spy).not.toHaveBeenCalledWith(
+            expect.objectContaining({ source: "client" }),
+            expect.anything(),
+          );
+        }
+      },
+    );
 
     it("returns 400 when the message is longer than the limit", async () => {
       const app = createTestApp();
@@ -735,6 +958,30 @@ describe("createApp", () => {
     });
   });
 
+  describe.each([
+    { route: "sparql", error: "[Proxy]SPARQL: Query not provided" },
+    { route: "openCypher", error: "[Proxy]OpenCypher: query not provided" },
+  ])("POST /$route with a query that is not a string", ({ route, error }) => {
+    it.each([
+      { kind: "a number", query: 42 },
+      { kind: "an array", query: ["MATCH (n) RETURN n"] },
+    ])("returns 400 without fetching for $kind", async ({ kind, query }) => {
+      const host = `non-string-${kind.replace(/\W/g, "-")}.example.com`;
+      const app = createTestApp();
+      const response = await request(app)
+        .post(`/${route}`)
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+        .send({ query });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({ error });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+  });
+
   // ── Database URLs carrying userinfo ───────────────────────────────
 
   describe("graph-db-connection-url with embedded credentials", () => {
@@ -923,7 +1170,7 @@ describe("createApp", () => {
         .send({ gremlin: query });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body);
+      const body = JSON.parse(fetchOptions.body ?? "");
       expect(body.gremlin).toBe(query);
     });
 
@@ -940,7 +1187,7 @@ describe("createApp", () => {
         .send({ gremlin: "g.V().limit(1)", language });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      expect(JSON.parse(fetchOptions.body)).toStrictEqual({
+      expect(JSON.parse(fetchOptions.body ?? "")).toStrictEqual({
         gremlin: "g.V().limit(1)",
         language: "gremlin-lang",
         queryId: "q-789",
@@ -952,29 +1199,40 @@ describe("createApp", () => {
       { request: "names a non-string language", language: 42 },
       { request: "names a null language", language: null },
       { request: "names an empty language", language: "" },
-    ])("returns 400 when the request $request", async ({ language }) => {
-      const app = createTestApp();
-      const response = await request(app)
-        .post("/gremlin")
-        .set(dbHeaders())
-        .send({ gremlin: "g.V().limit(1)", language });
+    ])(
+      "returns 400 when the request $request",
+      async ({ request: kind, language }) => {
+        const host = `gremlin-${kind.replace(/\W/g, "-")}.example.com`;
+        const app = createTestApp();
+        const response = await request(app)
+          .post("/gremlin")
+          .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+          .send({ gremlin: "g.V().limit(1)", language });
 
-      expect(response.status).toBe(400);
-      expect(response.body).toStrictEqual({
-        error: "[Proxy] Gremlin: language must be gremlin-lang",
-      });
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
+        expect(response.status).toBe(400);
+        expect(response.body).toStrictEqual({
+          error: "[Proxy] Gremlin: language must be gremlin-lang",
+        });
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining(host),
+          expect.anything(),
+        );
+      },
+    );
 
     it("returns 400 when the query is not in the gremlin field", async () => {
+      const host = "gremlin-missing-field.example.com";
       const app = createTestApp();
       const response = await request(app)
         .post("/gremlin")
-        .set(dbHeaders())
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
         .send({ query: "g.V()" });
 
       expect(response.status).toBe(400);
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
     });
 
     it("includes queryId in the JSON body when provided", async () => {
@@ -987,7 +1245,7 @@ describe("createApp", () => {
         .send({ gremlin: "g.V()" });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body);
+      const body = JSON.parse(fetchOptions.body ?? "");
       expect(body.queryId).toBe("q-456");
     });
 
@@ -1178,12 +1436,13 @@ describe("createApp", () => {
       it.each(forwardingRoutes)(
         "$method $route returns 400 without signing or fetching",
         async ({ method, route, body }) => {
+          const host = "iam-over-http.example.com";
           const app = createTestApp();
           const req = request(app)
             [method](route)
             .set(
               dbHeaders({
-                "graph-db-connection-url": httpDbUrl,
+                "graph-db-connection-url": `http://${host}:8182`,
                 "aws-neptune-region": "us-east-1",
                 "service-type": "neptune-db",
               }),
@@ -1194,7 +1453,10 @@ describe("createApp", () => {
           expect(response.body.error.message).toContain(
             "IAM authentication needs an https:// Database URL",
           );
-          expect(mockFetch).not.toHaveBeenCalled();
+          expect(mockFetch).not.toHaveBeenCalledWith(
+            expect.stringContaining(host),
+            expect.anything(),
+          );
         },
       );
 
@@ -1335,16 +1597,16 @@ describe("createApp", () => {
   describe("query cancellation", () => {
     /** Upstream response whose body keeps streaming and never ends. */
     function mockUnendingUpstream() {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        headers: new Map([["content-type", "application/json"]]),
-        body: new Readable({
-          read() {
-            this.push("partial");
-          },
-        }),
-      } as any);
+      mockFetch.mockResolvedValueOnce(
+        new NodeFetchResponse(
+          new Readable({
+            read() {
+              this.push("partial");
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
     }
 
     const queryBodies = {
@@ -1438,6 +1700,7 @@ describe("createApp", () => {
 
       const app = createApp({
         configPath: ".",
+        defaultConnection: { kind: "not-configured" },
         staticFilesVirtualPath: "/explorer",
         staticFilesPath: ".",
       });
@@ -1625,7 +1888,9 @@ describe("createApp", () => {
   // ── Allowed DB origins ─────────────────────────────────────────────
 
   describe("PROXY_SERVER_ALLOWED_DB_ORIGINS", () => {
-    const allowedOrigins = new Set(["https://my-graph-db.example.com:8182"]);
+    const allowedOrigins = allowedDbOriginsOf(
+      "https://my-graph-db.example.com:8182",
+    );
 
     it("allows requests when the origin is in the allowlist", async () => {
       mockFetchOnce(JSON.stringify({ results: [] }), 200, {
@@ -1694,7 +1959,10 @@ describe("createApp", () => {
         expect(response.body.error.message).toContain(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS",
         );
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining("https://blocked:8182"),
+          expect.anything(),
+        );
       },
     );
   });
@@ -1715,19 +1983,29 @@ describe("createApp", () => {
         expect(response.body.error.message).toContain(
           "not a permitted database host",
         );
-        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalledWith(
+          expect.stringContaining(reservedUrl),
+          expect.anything(),
+        );
       },
     );
 
     it("returns 403 when the allowlist names the reserved origin", async () => {
-      const app = createTestApp(".", undefined, new Set([reservedUrl]));
+      const app = createTestApp(
+        ".",
+        undefined,
+        allowedDbOriginsOf(reservedUrl),
+      );
       const response = await request(app)
         .post("/sparql")
         .set(dbHeaders({ "graph-db-connection-url": reservedUrl }))
         .send({ query: "SELECT 1" });
 
       expect(response.status).toBe(403);
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(reservedUrl),
+        expect.anything(),
+      );
     });
 
     it.each(forwardingRoutes)(
@@ -1783,7 +2061,7 @@ describe("createApp", () => {
     it("returns 403 when the allowlist names the origin", async () => {
       failLookupOnce();
 
-      const app = createTestApp(".", undefined, new Set([graphDbUrl]));
+      const app = createTestApp(".", undefined, allowedDbOriginsOf(graphDbUrl));
       const response = await request(app)
         .post("/sparql")
         .set(dbHeaders())

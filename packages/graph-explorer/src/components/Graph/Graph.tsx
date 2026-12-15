@@ -7,7 +7,6 @@ import klay from "cytoscape-klay";
 import {
   type ComponentPropsWithoutRef,
   memo,
-  useCallback,
   useImperativeHandle,
   useState,
 } from "react";
@@ -18,6 +17,7 @@ import { cn } from "@/utils";
 import type {
   Config,
   CytoscapeType,
+  ExpandBehavior,
   GraphEdge,
   GraphNode,
   Selection,
@@ -25,23 +25,21 @@ import type {
 import type { UseAddClickEvents } from "./hooks/useAddClickEvents";
 import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
-import type { StyleSelector } from "./hooks/useManageStyles";
+import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
 
+import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import { runLayout } from "./helpers/layout";
+import { createLayout, type LayoutsConfig } from "./helpers/layout";
 import useAddClickEvents from "./hooks/useAddClickEvents";
 import useBlastRadius from "./hooks/useBlastRadius";
 import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
 import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
-import useManageElementsLock from "./hooks/useManageElementsLock";
 import useManageElementsSelection from "./hooks/useManageElementsSelection";
-import useManageElementsVisibility from "./hooks/useManageElementsVisibility";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
-import useUpdateGraphElements from "./hooks/useUpdateGraphElements";
 
 cytoscape.use(klay);
 cytoscape.use(dagre);
@@ -69,11 +67,15 @@ export interface GraphProps<
   styles?: {
     [selector: string]: StyleSelector;
   };
+  /** Lets function mappers in `styles` signal that their values changed, so the canvas restyles in place. */
+  subscribeStyles?: StyleSubscriber;
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
-  additionalLayoutsConfig?: { [key: string]: Partial<cytoscape.LayoutOptions> };
+  additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
+  /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
+  expandBehavior?: ExpandBehavior;
   //callbacks
   // TODO: Update callbacks type
   onGraphClick?: (...args: any) => any;
@@ -81,11 +83,8 @@ export interface GraphProps<
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
-  hiddenEdgesIds?: Set<string>;
-  hiddenNodesIds?: Set<string>;
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;
-  lockedNodesIds?: Set<string>;
   //property getters
   /**
    * Blast Radius Config will configure how the graph will visualize elements near a reference node (inside the blast
@@ -137,7 +136,6 @@ export interface GraphProps<
   defaultNodeLabelAttribute?: string;
   hideDefaultEdgeLabels?: boolean;
   defaultEdgeLabelAttribute?: string;
-  hideEdges?: boolean;
 }
 
 const DEFAULT_LAYOUT_CONFIG = {};
@@ -155,6 +153,7 @@ export const Graph = ({
   onSelectedEdgesIdsChange,
   className,
   styles,
+  subscribeStyles,
   onEdgeClick,
   onEdgeRightClick,
   onEdgeDoubleClick,
@@ -174,22 +173,16 @@ export const Graph = ({
   onLayoutUpdated,
   minZoom = 0.01,
   maxZoom = 5,
-  motionBlur = true,
-  hideEdgesOnViewport = false,
   boxSelectionEnabled = true,
   zoom = 1,
   autounselectify = false,
   autolock = false,
-  disableLockOnChange = false,
   autoungrabify = false,
   selectionType = "single",
   userPanningEnabled = true,
   userZoomingEnabled = true,
   onZoomChanged,
   onPanChanged,
-  hiddenNodesIds = EMPTY_SET,
-  hiddenEdgesIds = EMPTY_SET,
-  lockedNodesIds = EMPTY_SET,
   outOfFocusNodesIds = EMPTY_SET,
   outOfFocusEdgesIds = EMPTY_SET,
   getNodeBadges,
@@ -206,16 +199,12 @@ export const Graph = ({
   hideDefaultNodeLabels = false,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels = false,
-  hideEdges,
+  expandBehavior,
   ...props
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
   // https://reactjs.org/docs/hooks-faq.html#how-can-i-measure-a-dom-node
-  const [wrapper, setWrapper] = useState();
-  const wrapperRefCb = useCallback(
-    (domElement: any) => setWrapper(domElement),
-    [],
-  );
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   // init cytoscape instance and attach some events listeners
   const cy = useInitCytoscape({
     wrapper,
@@ -226,12 +215,9 @@ export const Graph = ({
     minZoom,
     pan,
     maxZoom,
-    motionBlur,
-    hideEdgesOnViewport,
     boxSelectionEnabled,
     autounselectify,
     autolock,
-    disableLockOnChange,
     autoungrabify,
     selectionType,
     userPanningEnabled,
@@ -244,8 +230,6 @@ export const Graph = ({
     {
       minZoom,
       maxZoom,
-      motionBlur,
-      hideEdgesOnViewport,
       boxSelectionEnabled,
       zoom,
       autounselectify,
@@ -258,14 +242,12 @@ export const Graph = ({
     cy,
   );
 
-  // this hook return a different version number each time a node/edge is added or removed, it's used to trigger
-  // effects that need to run when the shape of the graph changes (like layouts)
-  const graphStructureVersion = useUpdateGraphElements({
+  const graphStructureVersion = useGraphCanvas({
     cy,
     nodes,
     edges,
-    lockedNodesIds,
-    disableLockOnChange,
+    outOfFocusNodesIds,
+    outOfFocusEdgesIds,
   });
 
   useManageElementsSelection(
@@ -286,26 +268,10 @@ export const Graph = ({
     },
   );
 
-  useManageElementsVisibility({
-    cy,
-    hiddenEdgesIds,
-    hiddenNodesIds,
-    outOfFocusNodesIds,
-    outOfFocusEdgesIds,
-    graphStructureVersion,
-    hideEdges,
-  });
-
-  useManageElementsLock({
-    cy,
-    autolock,
-    lockedNodesIds,
-    graphStructureVersion,
-  });
-
   useManageStyles({
     cy,
     styles,
+    subscribeStyles,
     layout,
     badgesEnabled,
     defaultNodeLabelAttribute,
@@ -353,6 +319,7 @@ export const Graph = ({
     additionalLayoutsConfig,
     graphStructureVersion,
     mounted,
+    expandBehavior,
   });
 
   // Set the graphRef context value so that the GraphContextProvider can access the graphRef
@@ -365,10 +332,13 @@ export const Graph = ({
         if (!cy) {
           return;
         }
-        runLayout(cy, layout, additionalLayoutsConfig, true);
+        createLayout(cy, layout, additionalLayoutsConfig, {
+          animate: useAnimation,
+          fit: true,
+        }).run();
       },
     }),
-    [additionalLayoutsConfig, cy, layout],
+    [additionalLayoutsConfig, cy, layout, useAnimation],
   );
 
   const isEmpty = !nodes.length && !edges.length;
@@ -376,7 +346,7 @@ export const Graph = ({
   return (
     <div
       className={cn("relative size-full overflow-hidden", className)}
-      ref={wrapperRefCb}
+      ref={setWrapper}
       inert={isEmpty}
       {...props}
     />

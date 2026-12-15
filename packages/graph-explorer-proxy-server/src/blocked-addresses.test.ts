@@ -27,6 +27,7 @@ import {
   dbAgentOptions,
   guardedLookup,
   isBlockedAddress,
+  isLoopbackAddress,
 } from "./blocked-addresses.ts";
 
 describe("isBlockedAddress", () => {
@@ -725,4 +726,24 @@ describe("database requests through an env proxy", () => {
     expect(proxied).toStrictEqual([`CONNECT graph-db.invalid:${httpsPort}`]);
     expect(lookupSpy).not.toHaveBeenCalled();
   });
+});
+
+describe("isLoopbackAddress", () => {
+  it.each([
+    "127.0.0.1",
+    "127.0.0.2",
+    "::1",
+    "0:0:0:0:0:0:0:1",
+    "::1%lo0",
+    "::ffff:127.0.0.1",
+  ])("treats %s as loopback", address => {
+    expect(isLoopbackAddress(address)).toBe(true);
+  });
+
+  it.each(["0.0.0.0", "::", "10.0.0.1", "::ffff:10.0.0.1", "localhost"])(
+    "treats %s as not loopback",
+    address => {
+      expect(isLoopbackAddress(address)).toBe(false);
+    },
+  );
 });

@@ -319,9 +319,11 @@ describe("edgeConnectionsQuery", () => {
     const options = edgeConnectionsQuery(schema);
     await expect(
       options.queryFn!({
+        client: createQueryClient(),
+        queryKey: options.queryKey,
         signal: abortController.signal,
         meta: { store, explorer },
-      } as any),
+      }),
     ).rejects.toBe(abortController.signal.reason);
 
     const schemaMap = store.get(schemaAtom);

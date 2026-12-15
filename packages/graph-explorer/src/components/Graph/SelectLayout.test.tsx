@@ -29,4 +29,25 @@ describe("SelectLayout", () => {
       "Hierarchical (Left to Right)",
     );
   });
+
+  test("labels the fCoSE layout and saves it as F_COSE", async () => {
+    const user = userEvent.setup();
+    const layoutAtom = atom<LayoutName>("D3");
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <SelectLayout layoutAtom={layoutAtom} />
+      </Provider>,
+    );
+
+    await user.click(screen.getByRole("combobox"));
+    await user.click(
+      screen.getByRole("option", { name: "Force Directed (fCoSE)" }),
+    );
+
+    expect(store.get(layoutAtom)).toBe("F_COSE");
+    expect(screen.getByRole("combobox")).toHaveTextContent(
+      "Force Directed (fCoSE)",
+    );
+  });
 });

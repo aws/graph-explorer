@@ -56,9 +56,7 @@ const useEntitySelection = (
     }
     cy.batch(() => {
       const cyRefSelectedEntities = cy.$(selector);
-      const cyRefSelectedEntitiesIds = cyRefSelectedEntities.map(
-        p => p.data().id,
-      );
+      const cyRefSelectedEntitiesIds = cyRefSelectedEntities.map(p => p.id());
 
       const unSelectedEntities = differenceBy(
         cyRefSelectedEntitiesIds,
@@ -195,7 +193,7 @@ export default function useManageElementsSelection(
     // These debounce functions avoid repeatedly call once by element.
     const debouncedNodeSelection = debounce(() => {
       const selectedNodes = cy.$("node:selected[!__isGroupNode]");
-      const selectedNodesIds = selectedNodes.map(p => p.data().id);
+      const selectedNodesIds = selectedNodes.map(p => p.id());
 
       // Only fire callback if node selection actually changed
       if (
@@ -215,9 +213,9 @@ export default function useManageElementsSelection(
       let selectedNodesIds: string[] = [];
       cy.batch(() => {
         selectedGroups.forEach(group => {
-          selectedGroupsIds.push(group.data().id);
+          selectedGroupsIds.push(group.id());
           const visibleChildren = group.children(":visible").nodes();
-          selectedNodesIds = visibleChildren.map(node => node.data().id);
+          selectedNodesIds = visibleChildren.map(node => node.id());
           visibleChildren.select();
         });
       });
@@ -240,7 +238,7 @@ export default function useManageElementsSelection(
     // handle edge selection
     const debouncedEdgeSelection = debounce(() => {
       const selectedEdges = cy.$("edge:selected");
-      const selectedEdgesIds = selectedEdges.map(p => p.data().id);
+      const selectedEdgesIds = selectedEdges.map(p => p.id());
 
       // Only fire callback if edge selection actually changed
       if (

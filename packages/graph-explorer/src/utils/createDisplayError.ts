@@ -1,4 +1,4 @@
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import {
   EmptyIdentifierError,
@@ -36,27 +36,72 @@ const defaultDisplayError: DisplayError = {
   message: "An error occurred. Please try again.",
 };
 
+// Graph Explorer 3.4 sends Gremlin Server queries to gremlin-lang, which
+// rejects Groovy that earlier versions ran.
+const groovyQueryHint =
+  "If this query uses Groovy, such as variables or closures, rewrite it as a single Gremlin traversal, since Graph Explorer 3.4 and later run traversals only.";
+
 /**
  * Errno codes that mean DNS never produced an address: no such host, or a
  * temporary resolver failure. They share one message because both point at the
  * hostname.
  */
-const UNREACHABLE_HOST_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
+const UNREACHABLE_HOST_CODES: ReadonlySet<unknown> = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+]);
+
+/** The errno-style codes an error body, or the error it wraps, carries. */
+type ErrorCodes = { code: string | undefined; causeCode: string | undefined };
+
+const CodeSchema = z.object({ code: z.string() });
+const CauseCodeSchema = z.object({ cause: CodeSchema });
 
 /**
- * Whether the database rejected the query as malformed. Gremlin Server reports
- * a parse failure with no code, so its message is the only signal.
+ * Reads `code` and `cause.code` from an error body of any shape. Each is read
+ * on its own, so a malformed `cause` still leaves `code` readable.
  */
-function isMalformedQuery(
+function errorCodesOf(data: unknown): ErrorCodes {
+  const code = CodeSchema.safeParse(data);
+  const cause = CauseCodeSchema.safeParse(data);
+  return {
+    code: code.success ? code.data.code : undefined,
+    causeCode: cause.success ? cause.data.cause.code : undefined,
+  };
+}
+
+function hasCode({ code, causeCode }: ErrorCodes, expected: string): boolean {
+  return code === expected || causeCode === expected;
+}
+
+/**
+ * Returns the display error for a parse failure reported with no code, adding
+ * the Groovy hint when the message names Gremlin, or `undefined` when the error
+ * is not a parse failure. Gremlin Server reports a parse failure with no code,
+ * so its message is the only signal.
+ */
+function uncodedParseFailure(
   error: unknown,
-  data: { code?: unknown; cause?: { code?: unknown } },
-): boolean {
-  return (
-    data.code === "MalformedQueryException" ||
-    data.cause?.code === "MalformedQueryException" ||
-    (error instanceof NetworkError &&
-      (extractErrorMessage(data)?.includes("Query parsing failed") ?? false))
-  );
+  data: unknown,
+): DisplayError | undefined {
+  if (!(error instanceof NetworkError)) {
+    return undefined;
+  }
+  const message = extractErrorMessage(data);
+  if (!message?.includes("Query parsing failed")) {
+    return undefined;
+  }
+  return {
+    title: "Malformed Query",
+    message: /gremlin/i.test(message)
+      ? `${asSentence(message)} ${groovyQueryHint}`
+      : message,
+  };
+}
+
+/** Ends the text with a period unless it already ends a sentence. */
+function asSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /**
@@ -67,30 +112,31 @@ function isMalformedQuery(
  * @returns A `DisplayError` that contains a title and message.
  */
 export function createDisplayError(error: any): DisplayError {
-  const data =
+  const data: unknown =
     error instanceof NetworkError
       ? error.data
       : typeof error === "object"
         ? error
         : null;
   if (data != null) {
+    const codes = errorCodesOf(data);
     // Bad connection configuration
-    if (data.code === "ECONNREFUSED" || data.cause?.code === "ECONNREFUSED") {
+    if (hasCode(codes, "ECONNREFUSED")) {
       return {
         title: "Connection refused",
         message:
           "The database host answered but refused the connection. Check that the port in the connection is correct and the database is running.",
       };
     }
-    if (data.code === "ECONNRESET" || data.cause?.code === "ECONNRESET") {
+    if (hasCode(codes, "ECONNRESET")) {
       return {
         title: "Connection reset",
         message: "Please check your connection and try again.",
       };
     }
     if (
-      UNREACHABLE_HOST_CODES.has(data.code) ||
-      UNREACHABLE_HOST_CODES.has(data.cause?.code)
+      UNREACHABLE_HOST_CODES.has(codes.code) ||
+      UNREACHABLE_HOST_CODES.has(codes.causeCode)
     ) {
       return {
         title: "Database unreachable",
@@ -100,20 +146,17 @@ export function createDisplayError(error: any): DisplayError {
     }
     // The hostname is the one thing already proven correct, so this cannot
     // reuse the message above.
-    if (data.code === "ETIMEDOUT" || data.cause?.code === "ETIMEDOUT") {
+    if (hasCode(codes, "ETIMEDOUT")) {
       return {
         title: "Database connection timed out",
         message:
           "The database hostname resolved, but nothing answered at that address. Check that a security group or firewall permits the Graph Explorer server, and that the port in the connection is correct.",
       };
     }
-    if (
-      data.code === "ERR_INVALID_URL" ||
-      data.cause?.code === "ERR_INVALID_URL"
-    ) {
+    if (hasCode(codes, "ERR_INVALID_URL")) {
       return invalidUrlDisplayError;
     }
-    if (isMalformedQuery(error, data)) {
+    if (hasCode(codes, "MalformedQueryException")) {
       return {
         title: "Malformed Query",
         // The database's message names the line and position that failed.
@@ -121,6 +164,10 @@ export function createDisplayError(error: any): DisplayError {
           extractErrorMessage(data) ??
           "The executed query was rejected by the database. It is possible the query structure is not supported by your database.",
       };
+    }
+    const parseFailure = uncodedParseFailure(error, data);
+    if (parseFailure != null) {
+      return parseFailure;
     }
   }
 

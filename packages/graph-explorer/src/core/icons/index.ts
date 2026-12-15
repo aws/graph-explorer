@@ -3,4 +3,4 @@ export * from "./iconImageUrl";
 export * from "./iconRegistry";
 export * from "./iconSource";
 export * from "./svgMarkup";
-export * from "./useResolvedIcons";
+export * from "./useResolvedIcon";

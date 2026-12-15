@@ -3,6 +3,7 @@
 import type { QueryEngine } from "@shared/types";
 
 import { createRandomDate, createRandomName } from "@shared/utils/testing";
+import { act as actOnStore } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
@@ -14,11 +15,14 @@ import {
   savedConnectionsAtom,
   createEdgeType,
   type Edge,
+  edgesAtom,
+  getAppStore,
   getRawId,
   schemaAtom,
   type SchemaStorageModel,
+  userEdgeStylesAtom,
 } from "@/core";
-import { formatDate } from "@/utils";
+import { formatDate, RESERVED_ID_PROPERTY } from "@/utils";
 import {
   createRandomEdge,
   createRandomEdgeStyleStorage,
@@ -32,7 +36,12 @@ import {
 
 import type { DisplayAttribute } from "./displayAttribute";
 
-import { useDisplayEdgeFromEdge } from "./displayEdge";
+import {
+  displayEdgeSelector,
+  useDisplayEdgeFromEdge,
+  useDisplayEdgeInCanvas,
+  useDisplayEdgesInCanvas,
+} from "./displayEdge";
 
 describe("useDisplayEdgeFromEdge", () => {
   let dbState = new DbState();
@@ -91,7 +100,7 @@ describe("useDisplayEdgeFromEdge", () => {
     );
   });
 
-  it("should have display name that matches the types when displayNameAttribute is 'type'", () => {
+  it("ignores a display name attribute stored on the schema", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
@@ -198,34 +207,32 @@ describe("useDisplayEdgeFromEdge", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     edge.attributes = {
       ...edge.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(edge, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(edge.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   it("should format date values in attribute", () => {
     const edge = createRandomEdge();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     edge.attributes = {
       ...edge.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(edge, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(edge.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   // Helpers
@@ -259,4 +266,185 @@ describe("useDisplayEdgeFromEdge", () => {
       store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("useDisplayEdgeInCanvas", () => {
+  it("maps a canvas edge by its id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgeInCanvas(edge.id),
+      dbState,
+    );
+
+    expect({
+      id: result.current.id,
+      type: result.current.type,
+      displayTypes: result.current.displayTypes,
+    }).toStrictEqual({ id: edge.id, type: edge.type, displayTypes: edge.type });
+  });
+});
+
+describe("useDisplayEdgesInCanvas", () => {
+  it("follows a canvas edge replaced under the same id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+    const attributeName = createRandomName("attribute");
+    const attributeValue = createRandomName("value");
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(edgesAtom, prev =>
+        new Map(prev).set(edge.id, {
+          ...edge,
+          attributes: { ...edge.attributes, [attributeName]: attributeValue },
+        }),
+      );
+    });
+
+    expect(
+      result.current
+        .get(edge.id)
+        ?.attributes.find(attribute => attribute.name === attributeName)
+        ?.displayValue,
+    ).toBe(attributeValue);
+  });
+
+  it("adds no family entry when a canvas edge is replaced under the same id", () => {
+    const dbState = new DbState();
+    const edge = createRandomEdge();
+    dbState.addEdgeToGraph(edge);
+
+    renderHookWithState(() => useDisplayEdgesInCanvas(), dbState);
+    const entriesBefore = Array.from(displayEdgeSelector.getParams()).length;
+
+    for (const value of ["first", "second", "third"]) {
+      actOnStore(() => {
+        getAppStore().set(edgesAtom, prev =>
+          new Map(prev).set(edge.id, {
+            ...edge,
+            attributes: { ...edge.attributes, replaced: value },
+          }),
+        );
+      });
+    }
+
+    expect(Array.from(displayEdgeSelector.getParams()).length).toBe(
+      entriesBefore,
+    );
+  });
+
+  it("keeps an edge's display object when another type's style changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const owns = createEdgeType("OWNS");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(edge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(owns, {
+          ...prev.get(owns),
+          lineColor: "#0000ff",
+          type: owns,
+        }),
+      );
+    });
+
+    expect(result.current.get(edge.id)).toBe(before);
+  });
+
+  it("keeps every display object when a type's line color changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const mapBefore = result.current;
+    const before = result.current.get(edge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          lineColor: "#0000ff",
+          type: worksAt,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(mapBefore);
+    expect(result.current.get(edge.id)).toBe(before);
+  });
+
+  it("re-derives only the edited type's edges when a display field changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const owns = createEdgeType("OWNS");
+    const worksAtEdge = { ...createRandomEdge(), type: worksAt };
+    const ownsEdge = { ...createRandomEdge(), type: owns };
+    dbState.addEdgeToGraph(worksAtEdge);
+    dbState.addEdgeToGraph(ownsEdge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+    const ownsBefore = result.current.get(ownsEdge.id);
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          displayNameAttribute: RESERVED_ID_PROPERTY,
+          type: worksAt,
+        }),
+      );
+    });
+
+    const worksAtAfter = result.current.get(worksAtEdge.id);
+    expect(worksAtAfter?.displayName).toBe(worksAtAfter?.displayId);
+    expect(result.current.get(ownsEdge.id)).toBe(ownsBefore);
+  });
+
+  it("re-derives an edge when its type's display label changes", () => {
+    const dbState = new DbState();
+    const worksAt = createEdgeType("WORKS_AT");
+    const edge = { ...createRandomEdge(), type: worksAt };
+    dbState.addEdgeToGraph(edge);
+
+    const { result } = renderHookWithState(
+      () => useDisplayEdgesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, {
+          ...prev.get(worksAt),
+          displayLabel: "Employment",
+          type: worksAt,
+        }),
+      );
+    });
+
+    expect(result.current.get(edge.id)?.displayTypes).toBe("Employment");
+  });
 });

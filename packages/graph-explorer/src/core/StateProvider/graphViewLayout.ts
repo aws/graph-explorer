@@ -47,6 +47,19 @@ export function useViewToggles() {
   };
 }
 
+/** Whether an expand rings the nodes it adds and the nodes that gained an edge. */
+export function useHighlightOnExpand() {
+  const [layout, setLayout] = useAtom(graphViewLayoutAtom);
+
+  const highlightOnExpand = layout.highlightOnExpand ?? true;
+
+  function setHighlightOnExpand(highlight: boolean) {
+    setLayout(prev => ({ ...prev, highlightOnExpand: highlight }));
+  }
+
+  return [highlightOnExpand, setHighlightOnExpand] as const;
+}
+
 export function useTableViewSize() {
   const [layout, setLayout] = useAtom(graphViewLayoutAtom);
 

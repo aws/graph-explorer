@@ -19,8 +19,13 @@ import {
   dbAgentFor,
   isBlockedLookupError,
 } from "./blocked-addresses.ts";
+import {
+  type DefaultConnection,
+  defaultConnectionFileName,
+} from "./default-connection.ts";
 import { errorHandlingMiddleware } from "./error-handler.ts";
 import { HttpError, RequestValidationError } from "./errors.ts";
+import { type HostCheck, hostCheckMiddleware } from "./host-check.ts";
 import {
   type AppLogger,
   CLIENT_LOG_PATH,
@@ -29,6 +34,11 @@ import {
 } from "./logging.ts";
 import { assertPermittedDbOrigin } from "./permitted-db-origins.ts";
 import { rejectUnreadableBody } from "./request-body.ts";
+import {
+  canSignRequestsTo,
+  hasNoUserInfo,
+  type Origin,
+} from "./url-settings.ts";
 
 const DEFAULT_SERVICE_TYPE = "neptune-db";
 
@@ -54,31 +64,9 @@ export function resolveEndpointUrl<T extends string>(
   return resolved;
 }
 
-/**
- * True when the database URL carries no userinfo.
- *
- * node-fetch refuses to build a request from a URL with an embedded username
- * or password, so such a connection has never been able to run a query.
- * Failing the request while it is still a header means the value is never
- * turned into a `URL` and never reaches a request.
- */
-function hasNoEmbeddedCredentials(value: string) {
-  try {
-    const url = new URL(value);
-    return !url.username && !url.password;
-  } catch {
-    // Not a URL at all; the format check reports that on its own.
-    return true;
-  }
-}
-
-/**
- * Throws {@link HttpError} 400 unless the database URL uses HTTPS. Neptune
- * accepts only HTTPS, so a signed request sent over plain HTTP can never
- * succeed.
- */
+/** Throws {@link HttpError} 400 unless {@link canSignRequestsTo} the database URL. */
 function assertHttpsForIamSigning(url: string) {
-  if (new URL(url).protocol !== "https:") {
+  if (!canSignRequestsTo(url)) {
     throw new HttpError(
       400,
       "IAM authentication needs an https:// Database URL. Change the Database URL to https://, or turn off IAM authentication for this connection.",
@@ -91,7 +79,7 @@ const DbQueryHeadersSchema = z.object({
   queryid: z.string().optional(),
   "graph-db-connection-url": z
     .url({ protocol: /^https?$/ })
-    .refine(hasNoEmbeddedCredentials, {
+    .refine(hasNoUserInfo, {
       message: "Must not include a username or password",
     }),
   "aws-neptune-region": z.string().optional(),
@@ -101,6 +89,9 @@ const DbQueryHeadersSchema = z.object({
     .default(DEFAULT_SERVICE_TYPE),
   "db-query-logging-enabled": z.stringbool().optional().default(false),
 });
+
+/** Zod schema for the body of a SPARQL or openCypher query request. */
+const QueryBodySchema = z.object({ query: z.string().min(1) });
 
 const CLIENT_LOG_MESSAGE_MAX_LENGTH = 10_000;
 
@@ -118,7 +109,7 @@ const ClientLogBodySchema = z.object({
  */
 function parseDbQueryHeaders(
   headers: IncomingHttpHeaders,
-  allowedDbOrigins: Set<string> | undefined,
+  allowedDbOrigins: ReadonlySet<Origin> | undefined,
 ) {
   const result = DbQueryHeadersSchema.safeParse(headers);
   if (!result.success) {
@@ -163,26 +154,42 @@ function onClientDisconnect(res: Response, onDisconnect: () => void) {
   });
 }
 
+/** The fields of an outbound database request that the proxy sets. */
+type DbRequestOptions = {
+  method: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
 interface CreateAppOptions {
   configPath: string;
+  /** What `/defaultConnection` serves. When it's `not-configured`, the configuration folder's `defaultConnection.json` is. */
+  defaultConnection: DefaultConnection;
   staticFilesVirtualPath: string;
   staticFilesPath: string;
   version?: string;
-  corsOrigin?: string[];
-  allowedDbOrigins?: Set<string>;
+  corsOrigin?: Origin[];
+  allowedDbOrigins?: ReadonlySet<Origin>;
+  /** When set, a request whose Host is not localhost, a .localhost name, an IP address, or its `allowedHost` gets a 403. */
+  hostCheck?: HostCheck;
 }
 
 export function createApp({
   configPath,
+  defaultConnection,
   staticFilesVirtualPath,
   staticFilesPath,
   version,
   corsOrigin,
   allowedDbOrigins,
+  hostCheck,
 }: CreateAppOptions): express.Express {
   const app = express();
 
   app.use(requestLoggingMiddleware());
+  if (hostCheck !== undefined) {
+    app.use(hostCheckMiddleware(hostCheck));
+  }
   app.use(compression());
   if (corsOrigin) {
     app.use(
@@ -199,9 +206,22 @@ export function createApp({
       bodyParser.urlencoded({ extended: true, limit: "50mb" }),
     ),
   );
+  app.get("/defaultConnection", (_req, res, next) => {
+    switch (defaultConnection.kind) {
+      case "connection":
+        res.type("json").send(JSON.stringify(defaultConnection.fields));
+        return;
+      case "no-connection":
+        res.sendStatus(404);
+        return;
+      case "not-configured":
+        next();
+        return;
+    }
+  });
   app.use(
     "/defaultConnection",
-    express.static(path.join(configPath, "defaultConnection.json")),
+    express.static(path.join(configPath, defaultConnectionFileName)),
   );
 
   // Host the Graph Explorer UI static files. express.static's built-in
@@ -250,7 +270,7 @@ export function createApp({
   // fields are returned; the fields fed to the signer are signing inputs only.
   async function buildFetchOptions(
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -270,7 +290,7 @@ export function createApp({
           // drop all but the last, diverging from the signed request).
           query: Object.fromEntries(url.searchParams),
           headers: { ...options.headers, host: url.host },
-          body: options.body ?? undefined,
+          body: options.body,
         }),
         { signingRegion: region, signingService: serviceType },
       );
@@ -278,7 +298,7 @@ export function createApp({
     }
     return {
       method: options.method,
-      body: options.body ?? undefined,
+      body: options.body,
       headers,
       compress: false,
       redirect: "error",
@@ -289,7 +309,7 @@ export function createApp({
   // Function to retry fetch requests with exponential backoff.
   const retryFetch = async (
     url: URL,
-    options: any,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -349,7 +369,7 @@ export function createApp({
     res: Response,
     next: NextFunction,
     url: string,
-    options: RequestInit,
+    options: DbRequestOptions,
     isIamEnabled: boolean,
     region: string | undefined,
     serviceType: string,
@@ -437,11 +457,12 @@ export function createApp({
     onClientDisconnect(res, () => void cancelQuery());
 
     // Validate the input before making any external calls.
-    const queryString = req.body.query;
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]SPARQL: Query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[SPARQL] Received database query:\n%s", queryString);
@@ -569,12 +590,13 @@ export function createApp({
       serviceType,
     } = parseDbQueryHeaders(req.headers, allowedDbOrigins);
 
-    const queryString = req.body.query;
     // Validate the input before making any external calls.
-    if (!queryString) {
+    const parsedBody = QueryBodySchema.safeParse(req.body);
+    if (!parsedBody.success) {
       res.status(400).send({ error: "[Proxy]OpenCypher: query not provided" });
       return;
     }
+    const queryString = parsedBody.data.query;
 
     if (shouldLogDbQuery) {
       logger.debug("[openCypher] Received database query:\n%s", queryString);
@@ -679,12 +701,33 @@ export function createApp({
     }
     const { level, message } = result.data;
 
+    const logger = getLogger();
     // A structured field keeps a multi-line message in one log entry, and
     // escaping keeps DEL and C1 controls from reaching the terminal.
-    getLogger()[level](
-      { source: "client", clientLog: escapeControlCharacters(message) },
-      "client log",
-    );
+    const entry = {
+      source: "client",
+      clientLog: escapeControlCharacters(message),
+    };
+    switch (level) {
+      case "error":
+        logger.error(entry, "client log");
+        break;
+      case "warn":
+        logger.warn(entry, "client log");
+        break;
+      case "info":
+        logger.info(entry, "client log");
+        break;
+      case "debug":
+        logger.debug(entry, "client log");
+        break;
+      case "trace":
+        logger.trace(entry, "client log");
+        break;
+      default:
+        level satisfies never;
+        throw new Error("Unhandled client log level");
+    }
     res.send("Log received.");
   });
 

@@ -33,4 +33,26 @@ describe("proxyServerUrl", () => {
       "http://localhost",
     );
   });
+
+  it.each([
+    "http://api.graph-explorer.localhost:18080",
+    "http://my-branch.api.graph-explorer.localhost:18080",
+    "https://my-branch.api.graph-explorer.localhost",
+  ])("uses the Portless proxy server URL %s when set", portlessUrl => {
+    expect(
+      proxyServerUrl({
+        PORTLESS_URL_API_GRAPH_EXPLORER: portlessUrl,
+        PROXY_SERVER_PORT: "9250",
+      }),
+    ).toBe(portlessUrl);
+  });
+
+  it("ignores an empty Portless proxy server URL", () => {
+    expect(
+      proxyServerUrl({
+        PORTLESS_URL_API_GRAPH_EXPLORER: "",
+        PROXY_SERVER_PORT: "9250",
+      }),
+    ).toBe("http://localhost:9250");
+  });
 });

@@ -16,5 +16,3 @@ export * from "./graphSession";
 export * from "./graphViewLayout";
 export * from "./typeConfigs";
 export * from "./typeConfigTypes";
-export { default as useConfiguration } from "./useConfiguration";
-export * from "./useConfiguration";

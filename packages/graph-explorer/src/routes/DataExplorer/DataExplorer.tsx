@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { z } from "zod";
 
 import {
@@ -32,7 +37,7 @@ import {
 } from "@/components";
 import {
   type ColumnDefinition,
-  DEFAULT_PAGE_OPTIONS,
+  nearestPageOption,
   PaginationControl,
   TabularEmptyBodyControls,
   TabularFooterControls,
@@ -40,6 +45,7 @@ import {
 } from "@/components/Tabular";
 import { ExternalExportControl } from "@/components/Tabular/controls/ExportControl/ExternalExportControl";
 import Tabular from "@/components/Tabular/Tabular";
+import { useActiveSavedConnection } from "@/connections";
 import {
   type KeywordSearchRequest,
   nodeCountByNodeTypeQuery,
@@ -49,16 +55,15 @@ import {
   createVertexType,
   positiveWholeNumberSchema,
   type DisplayVertex,
-  useConfiguration,
   useDisplayVertexTypeConfig,
   useDisplayVertexTypeConfigs,
   useDisplayVerticesFromVertices,
   useUpdateSchemaFromEntities,
+  useVertexTypeConfig,
   type Vertex,
   type VertexType,
 } from "@/core";
 import { useVertexStyling } from "@/core/StateProvider/graphStyles";
-import { useVertexTypeConfig } from "@/core/StateProvider/useConfiguration";
 import { useAddVertexToGraph, useHasVertexBeenAddedToGraph } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
 import { digitStringSchema } from "@/utils";
@@ -77,6 +82,8 @@ export default function DataExplorer() {
   const { vertexType } = useParams();
   const navigate = useNavigate();
   const vtConfigs = useDisplayVertexTypeConfigs();
+  const [searchParams] = useSearchParams();
+  const pagingSearch = normalizedPagingSearch(searchParams);
 
   useEffect(() => {
     if (vertexType) {
@@ -106,9 +113,13 @@ export default function DataExplorer() {
 
   return (
     <Layout>
-      <PanelGroup className="grid">
-        <DataExplorerContent vertexType={createVertexType(vertexType)} />
-      </PanelGroup>
+      {pagingSearch !== null ? (
+        <Navigate to={{ search: pagingSearch }} replace />
+      ) : (
+        <PanelGroup className="grid">
+          <DataExplorerContent vertexType={createVertexType(vertexType)} />
+        </PanelGroup>
+      )}
     </Layout>
   );
 }
@@ -218,7 +229,7 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
 }
 
 function Layout({ children }: { children: React.ReactNode }) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   return (
     <Workspace>
@@ -226,7 +237,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         <NavBarContent>
           <NavBarTitle
             title="Data Explorer"
-            subtitle={`Connection: ${config?.displayLabel || config?.id || "none"}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>
@@ -245,7 +256,7 @@ function DisplayNameAndDescriptionOptions({
   vertexType: VertexType;
 }) {
   const t = useTranslations();
-  const vertexConfig = useVertexTypeConfig(vertexType);
+  const { vertexStyle, setVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
   const selectOptions = (() => {
     const options = displayConfig.attributes.map(attr => ({
@@ -265,7 +276,6 @@ function DisplayNameAndDescriptionOptions({
     return options;
   })();
 
-  const { setVertexStyle } = useVertexStyling(vertexType);
   const onDisplayNameChange =
     (field: "name" | "longName") => (value: string | string[]) => {
       if (field === "name") {
@@ -281,7 +291,7 @@ function DisplayNameAndDescriptionOptions({
     <div className="flex flex-wrap gap-2">
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.displayNameAttribute || ""}
+        value={vertexStyle.displayNameAttribute}
         onValueChange={onDisplayNameChange("name")}
         options={selectOptions}
         label="Display Name"
@@ -289,7 +299,7 @@ function DisplayNameAndDescriptionOptions({
       />
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.longDisplayNameAttribute || ""}
+        value={vertexStyle.longDisplayNameAttribute}
         onValueChange={onDisplayNameChange("longName")}
         options={selectOptions}
         label="Display Description"
@@ -359,20 +369,39 @@ const DEFAULT_PAGE_SIZE = 20;
 const pagingSearchParamsSchema = z.object({
   page: digitStringSchema.pipe(positiveWholeNumberSchema).catch(DEFAULT_PAGE),
   pageSize: digitStringSchema
-    .pipe(z.number().refine(size => DEFAULT_PAGE_OPTIONS.includes(size)))
+    .refine(size => size >= 1)
+    .transform(nearestPageOption)
     .catch(DEFAULT_PAGE_SIZE),
 });
 
 /**
  * Reads the page and page size from the URL. A page that is not a whole
- * number of at least 1, or a page size the table does not offer, reads as
- * the default.
+ * number of at least 1 reads as the first page. A page size of digits worth
+ * at least 1 reads as the nearest size the table offers, however large, and
+ * any other reads as the default.
  */
 function parsePagingSearchParams(searchParams: URLSearchParams) {
   return pagingSearchParamsSchema.parse({
     page: searchParams.get("page"),
     pageSize: searchParams.get("pageSize"),
   });
+}
+
+/**
+ * The URL's search string with its page and page size written as they read,
+ * or null when the URL already says what it reads as. A paging param the URL
+ * leaves out stays out.
+ */
+function normalizedPagingSearch(searchParams: URLSearchParams): string | null {
+  const paging = parsePagingSearchParams(searchParams);
+  const normalized = new URLSearchParams(searchParams);
+  for (const key of ["page", "pageSize"] as const) {
+    if (searchParams.has(key)) {
+      normalized.set(key, String(paging[key]));
+    }
+  }
+  const search = normalized.toString();
+  return search === searchParams.toString() ? null : search;
 }
 
 function usePagingOptions() {

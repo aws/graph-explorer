@@ -1,11 +1,7 @@
-import dotenv from "dotenv";
-import fs from "fs";
-import path from "path";
 import { expect } from "vite-plus/test";
 
 import type { EnvironmentValues } from "../env.ts";
 
-import { clientRoot } from "../paths.ts";
 import { legacyStartupBlock, withoutBlankLines } from "../testing.ts";
 
 /** What `GET /defaultConnection` returned. */
@@ -17,44 +13,42 @@ export type DefaultConnectionResponse =
 
 /** What a start leaves behind, whether or not the server runs afterwards. */
 export type LeftBehind = {
-  /**
-   * The variables `.env` holds after the start, as dotenv reads them: the last
-   * line of a repeated name wins. A refusal to write leaves it as mounted.
-   */
-  envFile: Record<string, string>;
   /** Whether this start generated the self-signed certificate. */
   certificatesGenerated: boolean;
 };
 
+type OriginKey = "PROXY_SERVER_CORS_ORIGIN" | "PROXY_SERVER_ALLOWED_DB_ORIGINS";
+
+/** {@link EnvironmentValues} with its origins as plain strings, so an expectation writes them as literals. */
+type ObservedEnvironment = Omit<Partial<EnvironmentValues>, OriginKey> & {
+  PROXY_SERVER_CORS_ORIGIN?: string[];
+  PROXY_SERVER_ALLOWED_DB_ORIGINS?: ReadonlySet<string>;
+};
+
 /** A server that started, with everything an operator can observe about it. */
 export type ServerStart = LeftBehind & {
-  /** Every field of the parsed EnvironmentValues that isn't undefined. */
-  environment: Partial<EnvironmentValues>;
+  /** Every field of the server's settings that isn't undefined. */
+  environment: ObservedEnvironment;
   listener: { protocol: "http" | "https"; port: number };
   defaultConnection: DefaultConnectionResponse;
   /** Every warning the start logged, in order. */
   warnings: string[];
   /**
-   * The line the start logged when it skipped certificate generation for the
+   * The line the server logged when it skipped the certificate step for the
    * notebook preset or because HTTPS is off.
    */
   httpsNotice: string | undefined;
 };
 
 /**
- * The entrypoint exits with 1 before it starts the server, and prints exactly
- * `refused` to stderr.
- */
-export type Refusal = LeftBehind & { refused: string };
-
-/**
- * The entrypoint starts the server, which stops on `serverFailed`: the parse
- * failure it logged, or the server configuration error it threw.
+ * The server stops on `serverFailed`: the startup error it printed, such as
+ * for a setting or a `config.json` it can't use, or the certificate error it
+ * stopped on.
  */
 export type ServerFailure = LeftBehind & { serverFailed: string };
 
 /** What one start of the container does. */
-export type StartupOutcome = { started: ServerStart } | Refusal | ServerFailure;
+export type StartupOutcome = { started: ServerStart } | ServerFailure;
 
 type DeploymentInputs = {
   /** Describes the inputs only, so it stays true when the outcome changes. */
@@ -74,7 +68,7 @@ type DeploymentInputs = {
   existingEnvFile?: Record<string, string> | string;
   /** Content already in `.env.local`, which the server reads before `.env`. */
   existingEnvLocalFile?: string;
-  /** Certificate files already in `cert-info` before the first start. */
+  /** Certificate files already in `cert-info` before the first start, from a certificate Graph Explorer generated for `localhost`. */
   existingCertificates?: "all" | "server-only";
   /** A `defaultConnection.json` already in the configuration folder. */
   mountedDefaultConnection?: Record<string, unknown>;
@@ -101,44 +95,53 @@ export type Deployment = DeploymentInputs &
       }
   );
 
-export const conflictMessage =
-  "NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. " +
-  "The Neptune Notebook preset serves Graph Explorer over HTTP and does " +
-  "not generate TLS certificates, so this combination cannot start. " +
-  "Either set PROXY_SERVER_HTTPS_CONNECTION to false or remove it " +
-  "(from -e flags or config.json) to run under the notebook preset, " +
-  "or set NEPTUNE_NOTEBOOK to false to run with TLS.";
-
-/** Expects a parse failure at `key`, logging `message` when it is given. */
-export function parseFailureAt(
-  key: string,
-  left: LeftBehind,
-  message?: string,
-): ServerFailure {
+/** Expects the server to stop because the preset meets an HTTPS `true` set in `place`. */
+export function notebookConflict(place: string): ServerFailure {
   return {
-    serverFailed: expect.stringContaining(
-      message === undefined ? `→ at ${key}` : `✖ ${message}\n  → at ${key}`,
-    ),
-    envFile: left.envFile,
-    certificatesGenerated: left.certificatesGenerated,
+    serverFailed: `Graph Explorer can't start, because NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. The Neptune Notebook preset serves Graph Explorer over HTTP and doesn't generate TLS certificates. PROXY_SERVER_HTTPS_CONNECTION is set in ${place}. Set it to false or remove it to run under the notebook preset, or set NEPTUNE_NOTEBOOK to false to run with TLS.`,
+    certificatesGenerated: false,
   };
 }
 
-/**
- * Expects the refusal process-environment.sh prints when it can't write
- * `file`. It leaves the folder as mounted, so `.env` is `envFile`.
- */
-export function cannotWrite(
-  file: string,
-  envFile: Record<string, string> = {},
-): Refusal {
+/** The problem the server reports for a `NEPTUNE_NOTEBOOK` key in `config.json`. */
+const notebookKeyProblem =
+  "NEPTUNE_NOTEBOOK isn't a config.json setting. Pass -e NEPTUNE_NOTEBOOK=true instead.";
+
+/** The problem the server reports for a `NEPTUNE_NOTEBOOK` key set to false in `config.json`. */
+const notebookFalseKeyProblem =
+  "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.";
+
+/** Expects the server to stop on a `config.json` whose settings have the `problems`, in order. */
+export function configJsonRefusal(...problems: string[]): ServerFailure {
   return {
-    refused:
-      `Graph Explorer can't start because it can't write ./packages/graph-explorer/${file}. ` +
-      "The container writes its settings to the configuration folder at startup, " +
-      "so ./packages/graph-explorer must be writable. " +
-      "Check that it isn't mounted read-only.\n",
-    envFile,
+    serverFailed: expect.stringMatching(
+      new RegExp(
+        `^Graph Explorer can't start, because \\S*config\\.json has settings it can't use:${problems.map(problem => `\\n- ${RegExp.escape(problem)}`).join("")}$`,
+      ),
+    ),
+    // The server reads config.json before its certificate step.
+    certificatesGenerated: false,
+  };
+}
+
+/** Expects the server to stop on a `config.json` that isn't plain JSON. */
+export function configJsonNotJson(): ServerFailure {
+  return {
+    serverFailed: expect.stringMatching(
+      /^Graph Explorer can't start, because \S*config\.json isn't valid JSON: [\s\S]+\. config\.json must be plain JSON, without comments or trailing commas\.$/,
+    ),
+    // The server reads config.json before its certificate step.
+    certificatesGenerated: false,
+  };
+}
+
+/** Expects the server to stop on the text settings it can't use, one line each. */
+export function settingRefusal(...lines: string[]): ServerFailure {
+  return {
+    serverFailed:
+      "Graph Explorer can't start, because it can't use these settings:\n" +
+      lines.join("\n"),
+    // The server reads its settings before its certificate step.
     certificatesGenerated: false,
   };
 }
@@ -147,14 +150,31 @@ export function deprecated(name: string) {
   return `${name} is deprecated. Use PROXY_SERVER_PORT instead.`;
 }
 
+export function configJsonOverride(key: string) {
+  return `${key} from the environment overrides a different value in config.json.`;
+}
+
 export function ignored(name: string, value: number, port: number) {
   return `${name} (${value}) is ignored because PROXY_SERVER_PORT (${port}) is set. ${name} is deprecated, remove it.`;
 }
 
+/** The warning for the `.env` lines earlier versions appended, such as `ignoredLines("2-7 and 9-20")`. */
+export function ignoredLines(list: string) {
+  return `Ignored lines ${list} of .env, which earlier versions of Graph Explorer added at every start. You can delete them.`;
+}
+
+/** The warning for a `NEPTUNE_NOTEBOOK=true` in `file`, which only the environment sets. */
+export function ignoredNotebook(file: string) {
+  return `NEPTUNE_NOTEBOOK in ${file} is ignored. Set NEPTUNE_NOTEBOOK in the environment instead, such as --env NEPTUNE_NOTEBOOK=true with docker run.`;
+}
+
+const noConnectionWarning =
+  "There's no Default Connection, because USING_PROXY_SERVER, set in the environment, is true but GRAPH_CONNECTION_URL isn't set. Set GRAPH_CONNECTION_URL, or set USING_PROXY_SERVER to false to connect directly to PUBLIC_OR_PROXY_ENDPOINT.";
+
 /** `environment` without the fields whose value is undefined. */
 export function definedFields(
-  environment: Partial<EnvironmentValues>,
-): Partial<EnvironmentValues> {
+  environment: ObservedEnvironment,
+): ObservedEnvironment {
   return Object.fromEntries(
     Object.entries(environment).filter(([, value]) => value !== undefined),
   );
@@ -166,14 +186,9 @@ const httpsOffNotice =
   "SSL disabled. Skipping self-signed certificate generation.";
 
 export const https: ServerStart = {
-  envFile: {
-    NEPTUNE_NOTEBOOK: "false",
-    PROXY_SERVER_HTTPS_CONNECTION: "true",
-    GRAPH_EXP_HTTPS_CONNECTION: "true",
-  },
   environment: {
     HOST: "localhost",
-    PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1",
+    PROXY_SERVER_LISTEN_ADDRESS: "::",
     NEPTUNE_NOTEBOOK: false,
     PROXY_SERVER_HTTPS_CONNECTION: true,
     LOG_LEVEL: "info",
@@ -186,7 +201,6 @@ export const https: ServerStart = {
   httpsNotice: undefined,
 };
 export const http: ServerStart = {
-  envFile: { ...https.envFile, PROXY_SERVER_HTTPS_CONNECTION: "false" },
   environment: { ...https.environment, PROXY_SERVER_HTTPS_CONNECTION: false },
   listener: { protocol: "http", port: 80 },
   certificatesGenerated: false,
@@ -195,13 +209,6 @@ export const http: ServerStart = {
   httpsNotice: httpsOffNotice,
 };
 export const notebook: ServerStart = {
-  envFile: {
-    ...http.envFile,
-    NEPTUNE_NOTEBOOK: "true",
-    GRAPH_EXP_HTTPS_CONNECTION: "false",
-    PROXY_SERVER_PORT: "9250",
-    LOG_STYLE: "cloudwatch",
-  },
   environment: {
     ...http.environment,
     NEPTUNE_NOTEBOOK: true,
@@ -216,38 +223,16 @@ export const notebook: ServerStart = {
 };
 
 /**
- * Expects the server to stop on the missing certificate files. They are
- * missing because this start didn't generate them.
- */
-export const missingCertificates: ServerFailure = {
-  serverFailed: expect.stringContaining(
-    "PROXY_SERVER_HTTPS_CONNECTION is true but certificate files are missing",
-  ),
-  envFile: https.envFile,
-  certificatesGenerated: false,
-};
-
-/** `variables` without the entries whose value is undefined. */
-function definedEntries(variables: Record<string, string | undefined>) {
-  return Object.fromEntries(
-    Object.entries(variables).filter(([, value]) => value !== undefined),
-  ) as Record<string, string>;
-}
-
-/**
  * A start that serves like `base`, apart from `changes`. Their `environment`
- * and `envFile` merge over the base's, and a field set to undefined is
- * removed.
+ * merges over the base's, and a field set to undefined is removed.
  */
 export function served(
   base: ServerStart,
   {
     environment = {},
-    envFile = {},
     ...changes
-  }: Partial<Omit<ServerStart, "environment" | "envFile">> & {
-    environment?: Partial<EnvironmentValues>;
-    envFile?: Record<string, string | undefined>;
+  }: Partial<Omit<ServerStart, "environment">> & {
+    environment?: ObservedEnvironment;
   } = {},
 ): StartupOutcome {
   return {
@@ -255,7 +240,6 @@ export function served(
       ...base,
       ...changes,
       environment: definedFields({ ...base.environment, ...environment }),
-      envFile: definedEntries({ ...base.envFile, ...envFile }),
     },
   };
 }
@@ -263,15 +247,6 @@ export function served(
 export const standardTls = served(https);
 export const standardHttp = served(http);
 export const notebookPreset = served(notebook);
-export const notebookConflict = parseFailureAt(
-  "PROXY_SERVER_HTTPS_CONNECTION",
-  {
-    // The preset writes its port and log style, and keeps the HTTPS request.
-    envFile: { ...notebook.envFile, PROXY_SERVER_HTTPS_CONNECTION: "true" },
-    certificatesGenerated: false,
-  },
-  conflictMessage,
-);
 
 /** What an HTTP container, an HTTPS container, and a notebook container each appended per start. */
 const httpContainerBlock = {
@@ -291,8 +266,9 @@ const notebookContainerBlock = {
   graphExpHttps: "false",
 } as const;
 
-/** The `.env` the image ships in its configuration folder. */
-const imageEnvFile = fs.readFileSync(path.join(clientRoot, ".env"), "utf-8");
+/** The `.env` earlier images shipped in their configuration folder, which set only the feedback URL. */
+const earlierImageEnvFile =
+  "## Feedback URL\nGRAPH_EXP_FEEDBACK_URL=https://github.com/aws/graph-explorer/issues/new/choose\n";
 
 const clusterUrl = "https://my-cluster.us-west-2.neptune.amazonaws.com:8182";
 
@@ -324,12 +300,9 @@ function proxiedConnection(
   };
 }
 
-/** `base` with `envFile` merged over the variables it leaves in `.env`. */
-function withEnvFile(
-  base: ServerStart,
-  envFile: Record<string, string>,
-): ServerStart {
-  return { ...base, envFile: { ...base.envFile, ...envFile } };
+/** The warning for IAM on without AWS_REGION, with IAM set in `place`. */
+function noRegionWarning(place: string) {
+  return `IAM, set in ${place}, is true but AWS_REGION isn't set, so the proxy can't sign queries for the database. Set AWS_REGION to the database's region, such as us-east-1.`;
 }
 
 /** A start that serves `body` as the Default Connection, over `base`. */
@@ -337,34 +310,21 @@ function servingConnection(body: unknown, base: ServerStart = https) {
   return served(base, { defaultConnection: { status: 200, body } });
 }
 
-/** A start that serves `text`, which isn't JSON, as the Default Connection. */
-function servingInvalidConnection(text: string, base: ServerStart = https) {
-  return served(base, {
-    defaultConnection: { status: 200, invalidJson: text },
-  });
-}
-
 /**
- * Expects the refusal setup-ssl.sh prints when it can't generate certificates
- * for lack of HOST and `missing` of the files in cert-info are absent. The
- * script wrote .env before it refused.
+ * Expects the server to stop because it can't generate certificates for lack
+ * of HOST and `missing` of the files in cert-info are absent.
  */
-function noCertificateFiles(missing: string[]): Refusal {
+function noCertificateFiles(missing: string[]): ServerFailure {
   return {
-    refused:
-      `Missing certificate files in ./cert-info:${missing.map(file => ` ${file}`).join("")}\n` +
-      "Please specify --env HOST=<hostname> during docker run command to create SSL cert.\n",
-    envFile: https.envFile,
+    serverFailed: `Missing certificate files in ./cert-info: ${missing.join(" ")}. Set HOST to generate a self-signed certificate, such as --env HOST=<hostname> with docker run, or HOST=<hostname> in .env.`,
     certificatesGenerated: false,
   };
 }
 
 /**
- * Startup scenarios for the one image the Dockerfile builds. Its `ENV` lines
- * set nothing the startup reads, so the container's environment is `HOST`
- * plus the `-e` flags. The image's `PROXY_SERVER_LISTEN_ADDRESS=::` reaches
- * only the server, so the Docker build workflow checks it rather than this
- * table.
+ * Startup scenarios for the one image the Dockerfile builds, which starts the
+ * server with `--use-image-defaults`. The container's environment is `HOST` plus
+ * the `-e` flags.
  */
 export const deployments: Deployment[] = [
   {
@@ -377,6 +337,22 @@ export const deployments: Deployment[] = [
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     // HTTPS off serves HTTP on its default port, without a certificate.
     expected: standardHttp,
+  },
+  {
+    name: "-e PROXY_SERVER_LISTEN_ADDRESS=127.0.0.1",
+    dockerEnv: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" },
+    // Host networking keeps the server private this way.
+    expected: served(https, {
+      environment: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" },
+    }),
+  },
+  {
+    name: "PROXY_SERVER_LISTEN_ADDRESS=127.0.0.1 in .env",
+    existingEnvFile: "PROXY_SERVER_LISTEN_ADDRESS=127.0.0.1\n",
+    // A file in the configuration folder outranks the image defaults.
+    expected: served(https, {
+      environment: { PROXY_SERVER_LISTEN_ADDRESS: "127.0.0.1" },
+    }),
   },
   {
     name: "-e PROXY_SERVER_HTTP_PORT=8080 and HTTPS off",
@@ -443,7 +419,6 @@ export const deployments: Deployment[] = [
     // The server reads .env, so its deprecated port applies, with a warning.
     expected: served(http, {
       environment: { PROXY_SERVER_HTTP_PORT: 8080 },
-      envFile: { PROXY_SERVER_HTTP_PORT: "8080" },
       listener: { protocol: "http", port: 8080 },
       warnings: [deprecated("PROXY_SERVER_HTTP_PORT")],
     }),
@@ -455,7 +430,6 @@ export const deployments: Deployment[] = [
     // The server reads .env, so its port applies.
     expected: served(http, {
       environment: { PROXY_SERVER_PORT: 8081 },
-      envFile: { PROXY_SERVER_PORT: "8081" },
       listener: { protocol: "http", port: 8081 },
     }),
   },
@@ -470,7 +444,6 @@ export const deployments: Deployment[] = [
     // .env for the same name.
     expected: served(http, {
       environment: { PROXY_SERVER_PORT: 8081, PROXY_SERVER_HTTP_PORT: 8080 },
-      envFile: { PROXY_SERVER_PORT: "8081" },
       listener: { protocol: "http", port: 8081 },
       warnings: [ignored("PROXY_SERVER_HTTP_PORT", 8080, 8081)],
     }),
@@ -482,19 +455,21 @@ export const deployments: Deployment[] = [
     // beat a mounted .env.
     expected: served(https, {
       environment: { LOG_STYLE: "cloudwatch" },
-      envFile: { LOG_STYLE: "cloudwatch" },
     }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with PROXY_SERVER_HTTP_PORT=8080 in .env",
     existingEnvFile: { PROXY_SERVER_HTTP_PORT: "8080" },
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
-    // The preset can't see the mounted line, so it still sets its port, and
-    // PROXY_SERVER_PORT wins over the deprecated variable.
+    // The preset fills only unset settings and sees the .env port, so it
+    // leaves the port alone. Earlier versions set PROXY_SERVER_PORT=9250 over it.
     expected: served(notebook, {
-      environment: { PROXY_SERVER_HTTP_PORT: 8080 },
-      envFile: { PROXY_SERVER_HTTP_PORT: "8080" },
-      warnings: [ignored("PROXY_SERVER_HTTP_PORT", 8080, 9250)],
+      environment: {
+        PROXY_SERVER_PORT: undefined,
+        PROXY_SERVER_HTTP_PORT: 8080,
+      },
+      listener: { protocol: "http", port: 8080 },
+      warnings: [deprecated("PROXY_SERVER_HTTP_PORT")],
     }),
   },
   {
@@ -506,13 +481,9 @@ export const deployments: Deployment[] = [
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION=TRUE",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
-    // The entrypoint generates certificates only for an exact "true", but the
-    // server reads HTTPS without regard to case, so it fails on the missing
-    // certificates. The script copies the value as written.
-    expected: {
-      ...missingCertificates,
-      envFile: { ...https.envFile, PROXY_SERVER_HTTPS_CONNECTION: "TRUE" },
-    },
+    // The server reads HTTPS without regard to case and sets up the
+    // certificate from that same value, so HOST generates it.
+    expected: standardTls,
   },
   {
     name: "config.json HTTPS true",
@@ -530,22 +501,21 @@ export const deployments: Deployment[] = [
     name: "config.json HTTPS true and -e HTTPS false",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json decides what the entrypoint reads, so it generates a
-    // certificate, while the -e value wins in the server, which serves HTTP.
+    // -e beats config.json, so the server serves HTTP and skips the
+    // certificate, with a warning.
     expected: served(http, {
-      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-      certificatesGenerated: true,
-      httpsNotice: undefined,
+      warnings: [configJsonOverride("PROXY_SERVER_HTTPS_CONNECTION")],
     }),
   },
   {
     name: "config.json HTTPS false and -e HTTPS true",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
-    // config.json decides what the entrypoint reads, so it skips the
-    // certificate, while the -e value wins in the server, which wants TLS and
-    // fails on the missing certificates.
-    expected: { ...missingCertificates, envFile: http.envFile },
+    // -e beats config.json, and the certificate step uses the same value, so
+    // HOST generates one and it serves TLS, with a warning.
+    expected: served(https, {
+      warnings: [configJsonOverride("PROXY_SERVER_HTTPS_CONNECTION")],
+    }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true",
@@ -562,7 +532,6 @@ export const deployments: Deployment[] = [
         PROXY_SERVER_PORT: undefined,
         PROXY_SERVER_HTTP_PORT: 8080,
       },
-      envFile: { PROXY_SERVER_PORT: undefined },
       listener: { protocol: "http", port: 8080 },
       warnings: [deprecated("PROXY_SERVER_HTTP_PORT")],
     }),
@@ -573,7 +542,6 @@ export const deployments: Deployment[] = [
     // An explicit port keeps the preset from setting its own.
     expected: served(notebook, {
       environment: { PROXY_SERVER_PORT: 8080 },
-      envFile: { PROXY_SERVER_PORT: undefined },
       listener: { protocol: "http", port: 8080 },
     }),
   },
@@ -589,7 +557,6 @@ export const deployments: Deployment[] = [
     // PROXY_SERVER_PORT, so matching values start without a warning.
     expected: served(notebook, {
       environment: { PROXY_SERVER_HTTP_PORT: 9250 },
-      envFile: { PROXY_SERVER_PORT: undefined },
     }),
   },
   {
@@ -598,8 +565,9 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: "true",
       PROXY_SERVER_HTTPS_CONNECTION: "true",
     },
-    // The preset serves HTTP only, so it refuses an explicit HTTPS request.
-    expected: notebookConflict,
+    // The preset serves HTTP only, so it refuses an explicit HTTPS request and
+    // names where it is set.
+    expected: notebookConflict("the environment"),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and -e PROXY_SERVER_HTTPS_CONNECTION=false",
@@ -629,14 +597,8 @@ export const deployments: Deployment[] = [
       PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
     },
     // The server reads HTTPS without regard to case, so TRUE conflicts with
-    // the preset. The script copies the value as written.
-    expected: {
-      ...notebookConflict,
-      envFile: {
-        ...notebookConflict.envFile,
-        PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
-      },
-    },
+    // the preset.
+    expected: notebookConflict("the environment"),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and -e PROXY_SERVER_HTTPS_CONNECTION=true without HOST",
@@ -645,16 +607,17 @@ export const deployments: Deployment[] = [
       PROXY_SERVER_HTTPS_CONNECTION: "true",
     },
     host: false,
-    // The preset skips certificates, so the start reaches the conflict
-    // instead of stopping on the missing HOST.
-    expected: notebookConflict,
+    // The server refuses the preset with HTTPS on before its certificate step,
+    // so the missing HOST never comes up.
+    expected: notebookConflict("the environment"),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK and HTTPS true",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json's HTTPS request conflicts with the preset.
-    expected: notebookConflict,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
+    // before it reaches the notebook conflict.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK true and HTTPS false",
@@ -663,8 +626,8 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: true,
       PROXY_SERVER_HTTPS_CONNECTION: false,
     },
-    // config.json's HTTPS off matches the preset.
-    expected: notebookPreset,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   ...[null, "yes", 0].map((value): Deployment => ({
     name: `-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK true and HTTPS ${JSON.stringify(value)}`,
@@ -673,9 +636,12 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: true,
       PROXY_SERVER_HTTPS_CONNECTION: value,
     },
-    // The preset replaces an HTTPS value that doesn't read as true with
-    // false.
-    expected: notebookPreset,
+    // The server reads config.json itself and refuses both an HTTPS value
+    // that isn't a flag and a NEPTUNE_NOTEBOOK key.
+    expected: configJsonRefusal(
+      "PROXY_SERVER_HTTPS_CONNECTION must be true or false.",
+      notebookKeyProblem,
+    ),
   })),
   {
     name: '-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK true and HTTPS "TRUE"',
@@ -684,16 +650,9 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: true,
       PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
     },
-    // config.json can hold "TRUE" just as easily as the boolean true; both
-    // read as a request for HTTPS under the preset, and the script copies the
-    // value as written.
-    expected: {
-      ...notebookConflict,
-      envFile: {
-        ...notebookConflict.envFile,
-        PROXY_SERVER_HTTPS_CONNECTION: "TRUE",
-      },
-    },
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
+    // before it reaches the notebook conflict.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and -e PROXY_SERVER_HTTPS_CONNECTION=yes",
@@ -701,10 +660,11 @@ export const deployments: Deployment[] = [
       NEPTUNE_NOTEBOOK: "true",
       PROXY_SERVER_HTTPS_CONNECTION: "yes",
     },
-    // -e always wins over .env, since dotenv never overrides a variable
-    // already in the environment, so the invalid value fails the parse. The
-    // preset writes its own HTTPS value to .env.
-    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", notebook),
+    // The environment's value takes effect, and the server can't read it as
+    // HTTPS on or off.
+    expected: settingRefusal(
+      '- PROXY_SERVER_HTTPS_CONNECTION must be "true" or "false", in any letter case. It\'s set in the environment.',
+    ),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and -e GRAPH_EXP_HTTPS_CONNECTION=true",
@@ -716,16 +676,15 @@ export const deployments: Deployment[] = [
     name: "-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK and GRAPH_EXP_HTTPS_CONNECTION true",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: true, GRAPH_EXP_HTTPS_CONNECTION: true },
-    // GRAPH_EXP_HTTPS_CONNECTION doesn't change how the server listens.
-    expected: notebookPreset,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   ...["TRUE", "True", "1", "yes"].flatMap((value): Deployment[] => [
     {
       name: `-e NEPTUNE_NOTEBOOK=${value}`,
       dockerEnv: { NEPTUNE_NOTEBOOK: value },
-      // Only an exact "true" applies the preset, so HTTPS defaults to on. The
-      // script copies the value as written.
-      expected: served(https, { envFile: { NEPTUNE_NOTEBOOK: value } }),
+      // Only an exact "true" applies the preset, so HTTPS defaults to on.
+      expected: standardTls,
     },
     {
       name: `-e NEPTUNE_NOTEBOOK=${value} and -e PROXY_SERVER_HTTPS_CONNECTION=false`,
@@ -733,70 +692,71 @@ export const deployments: Deployment[] = [
         NEPTUNE_NOTEBOOK: value,
         PROXY_SERVER_HTTPS_CONNECTION: "false",
       },
-      // Only an exact "true" applies the preset, so it serves plain HTTP. The
-      // script copies the value as written.
-      expected: served(http, { envFile: { NEPTUNE_NOTEBOOK: value } }),
+      // Only an exact "true" applies the preset, so it serves plain HTTP.
+      expected: standardHttp,
     },
   ]),
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION=",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "" },
-    // The script treats the empty value as unset and writes the TLS default,
-    // but dotenv never overrides a variable already in the environment, so
-    // the server reads the empty value directly and its schema rejects it.
-    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", https),
+    // The server counts the empty value as unset, so the image default turns
+    // HTTPS on and HOST generates the certificate. Earlier versions refused
+    // the empty value.
+    expected: standardTls,
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json HTTPS true and no NEPTUNE_NOTEBOOK key",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json replaces -e NEPTUNE_NOTEBOOK, and a missing key reads as
-    // unset, so the preset is off and it serves TLS.
-    expected: standardTls,
+    // The preset applies with a config.json too, so config.json's HTTPS true
+    // conflicts with it. Earlier versions let config.json turn the preset off.
+    expected: notebookConflict("config.json"),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and a config.json without the key",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: {},
-    // config.json replaces -e NEPTUNE_NOTEBOOK even when it lacks the key, so
-    // the preset is off and it serves TLS.
-    expected: standardTls,
+    // The preset applies with a config.json too. Earlier versions let any
+    // config.json turn the preset off and served TLS.
+    expected: notebookPreset,
   },
   {
     name: "config.json NEPTUNE_NOTEBOOK and HTTPS true without HOST",
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
     host: false,
-    // The preset skips certificates, so the start reaches the conflict
-    // instead of stopping on the missing HOST.
-    expected: notebookConflict,
+    // The server reads config.json before its certificate step and refuses a
+    // NEPTUNE_NOTEBOOK key, so the missing HOST never comes up.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK and HTTPS true without HOST",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
     host: false,
-    // The preset skips certificates, so the start reaches the conflict
-    // instead of stopping on the missing HOST.
-    expected: notebookConflict,
+    // The server reads config.json before its certificate step and refuses a
+    // NEPTUNE_NOTEBOOK key, so the missing HOST never comes up.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "config.json NEPTUNE_NOTEBOOK and HTTPS true",
     configJson: { NEPTUNE_NOTEBOOK: true, PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json's HTTPS request conflicts with its own preset.
-    expected: notebookConflict,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
+    // before it reaches the notebook conflict.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with config.json NEPTUNE_NOTEBOOK false",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     configJson: { NEPTUNE_NOTEBOOK: false },
-    // config.json's false replaces -e NEPTUNE_NOTEBOOK, so it serves TLS.
-    expected: standardTls,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key,
+    // whatever its value, saying to remove a false one.
+    expected: configJsonRefusal(notebookFalseKeyProblem),
   },
   {
     name: "config.json NEPTUNE_NOTEBOOK true",
     configJson: { NEPTUNE_NOTEBOOK: true },
-    // config.json applies the preset.
-    expected: notebookPreset,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true and -e PROXY_SERVER_HTTPS_CONNECTION=true, restarted",
@@ -805,8 +765,11 @@ export const deployments: Deployment[] = [
       PROXY_SERVER_HTTPS_CONNECTION: "true",
     },
     secondStart: "restart",
-    // The lines the first start appended don't hide the conflict.
-    expected: [notebookConflict, notebookConflict],
+    // The first start writes nothing, so the restart refuses the same way.
+    expected: [
+      notebookConflict("the environment"),
+      notebookConflict("the environment"),
+    ],
   },
   {
     name: "the SageMaker lifecycle script's -e flags, restarted",
@@ -825,56 +788,53 @@ export const deployments: Deployment[] = [
   {
     name: "nothing about HTTPS set, restarted",
     secondStart: "restart",
-    // The entrypoint reads PROXY_SERVER_HTTPS_CONNECTION by its first match,
-    // not its last, so a restart's repeated "true" line doesn't re-trigger
-    // setup-ssl.sh. The container keeps serving TLS on the certificate
-    // generated at first start, though the entrypoint logs that SSL is
-    // disabled.
-    expected: [
-      standardTls,
-      served(https, {
-        certificatesGenerated: false,
-        httpsNotice: httpsOffNotice,
-      }),
-    ],
+    // The restart reuses the certificate generated at first start, since it
+    // still names HOST, and serves TLS on it.
+    expected: [standardTls, served(https, { certificatesGenerated: false })],
   },
   {
     name: "a read-only configuration folder",
     readOnly: "configFolder",
-    // The script writes .env at every start, so it refuses.
-    expected: cannotWrite(".env"),
+    // Startup only reads the configuration folder, so a read-only one starts.
+    // Earlier versions wrote .env at every start and refused.
+    expected: standardTls,
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with a read-only configuration folder",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     readOnly: "configFolder",
-    // The script writes .env at every start, so it refuses.
-    expected: cannotWrite(".env"),
+    // Startup only reads the configuration folder, so a read-only one starts.
+    // Earlier versions wrote .env at every start and refused.
+    expected: notebookPreset,
   },
   {
     name: "LOG_LEVEL=debug in a read-only .env",
     existingEnvFile: { LOG_LEVEL: "debug" },
     readOnly: ".env",
-    // The script writes .env at every start, so it refuses and leaves the
-    // mounted line.
-    expected: cannotWrite(".env", { LOG_LEVEL: "debug" }),
+    // Startup only reads .env, so a read-only one starts with its settings.
+    // Earlier versions wrote .env at every start and refused.
+    expected: served(https, { environment: { LOG_LEVEL: "debug" } }),
   },
   {
     name: "-e PUBLIC_OR_PROXY_ENDPOINT with a read-only defaultConnection.json",
     dockerEnv: { PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182" },
     readOnly: "defaultConnection.json",
-    // A legacy direct connection resolves to PUBLIC_OR_PROXY_ENDPOINT, so the
-    // script has a defaultConnection.json to write, and refuses before it
-    // writes .env.
-    expected: cannotWrite("defaultConnection.json"),
+    // A legacy direct connection resolves to PUBLIC_OR_PROXY_ENDPOINT, which
+    // the server serves without writing defaultConnection.json. Earlier
+    // versions wrote the file at every start and refused.
+    expected: servingConnection({
+      GRAPH_EXP_CONNECTION_URL: "https://endpoint:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    }),
   },
   {
     name: "-e GRAPH_CONNECTION_URL with a read-only defaultConnection.json",
     dockerEnv: { GRAPH_CONNECTION_URL: "https://endpoint:8182" },
     readOnly: "defaultConnection.json",
-    // The script has a defaultConnection.json to write, so it refuses before
-    // it writes .env.
-    expected: cannotWrite("defaultConnection.json"),
+    // A URL key is set, so the server serves the connection it builds rather
+    // than the empty mounted file. Earlier versions wrote the file at every
+    // start and refused.
+    expected: servingConnection(proxiedConnection({}, "https://endpoint:8182")),
   },
   {
     name: "-e PUBLIC_OR_PROXY_ENDPOINT and -e USING_PROXY_SERVER=true with a read-only defaultConnection.json",
@@ -883,76 +843,74 @@ export const deployments: Deployment[] = [
       USING_PROXY_SERVER: "true",
     },
     readOnly: "defaultConnection.json",
-    // A proxied legacy connection resolves to GRAPH_CONNECTION_URL, which is
-    // empty here, so there is no defaultConnection.json to write. The empty
-    // file the row makes read-only is what the route serves.
+    // A proxied legacy connection needs GRAPH_CONNECTION_URL, which isn't set,
+    // so there is no Default Connection. A URL key is set, so the server
+    // doesn't serve the empty file the row makes read-only, and warns that it
+    // doesn't.
     expected: served(https, {
-      defaultConnection: { status: 200, invalidJson: "" },
+      warnings: [
+        noConnectionWarning,
+        "Graph Explorer doesn't serve defaultConnection.json from the config folder while PUBLIC_OR_PROXY_ENDPOINT, set in the environment, is set. To serve it, remove PUBLIC_OR_PROXY_ENDPOINT and USING_PROXY_SERVER.",
+      ],
     }),
   },
   {
     name: "PROXY_SERVER_HTTPS_CONNECTION=false in a mounted .env",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
-    // The entrypoint reads the first PROXY_SERVER_HTTPS_CONNECTION line and
-    // process-environment.sh appends its own "true" default after the mounted
-    // one, so the entrypoint reads "false" while dotenv reads the last line,
-    // "true". No certificates are generated, yet the server wants TLS. The
-    // script keeps the mounted line.
-    expected: missingCertificates,
+    // The .env value takes effect, so the server serves HTTP and skips the
+    // certificate (#2504). Earlier versions appended a "true" after it, which
+    // won.
+    expected: standardHttp,
   },
   {
     name: "PROXY_SERVER_HTTPS_CONNECTION=true in a mounted .env",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-    // The mounted "true" and the appended "true" read back as "true\ntrue",
-    // which isn't the exact "true" that triggers setup-ssl.sh.
-    expected: missingCertificates,
+    // The .env value turns HTTPS on, and HOST generates the certificate.
+    expected: standardTls,
   },
   {
     name: "an operator .env with PROXY_SERVER_HTTPS_CONNECTION=false and all five certificate files present",
     existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
     existingCertificates: "all",
-    // The entrypoint reads the operator's "false" first and skips generation,
-    // while the server reads the "true" the script appends and serves TLS on
-    // the files already in cert-info.
-    expected: served(https, {
-      certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
-    }),
+    // The .env value takes effect, so the server serves HTTP and leaves the
+    // certificate files alone. Earlier versions appended a "true" after it and
+    // served TLS.
+    expected: standardHttp,
   },
   {
     name: "no HOST and no certificate files",
     host: false,
-    // setup-ssl.sh needs HOST to generate a certificate, and finds none to
-    // reuse, so the entrypoint refuses.
-    expected: noCertificateFiles([
-      "rootCA.key",
-      "rootCA.crt",
-      "server.key",
-      "server.csr",
-      "server.crt",
-    ]),
+    // The certificate step needs HOST to generate a certificate, and finds no
+    // server.key or server.crt to reuse, so the server stops naming the two.
+    expected: noCertificateFiles(["server.key", "server.crt"]),
   },
   {
     name: "no HOST with all five certificate files in cert-info",
     host: false,
     existingCertificates: "all",
-    // setup-ssl.sh reuses the files it finds.
-    expected: served(https, { certificatesGenerated: false }),
+    // The certificate step reuses the files it finds.
+    expected: served(https, {
+      environment: { HOST: undefined },
+      certificatesGenerated: false,
+    }),
   },
   {
     name: "no HOST with only server.key and server.crt in cert-info",
     host: false,
     existingCertificates: "server-only",
-    // setup-ssl.sh reuses only a complete set of files, so the entrypoint
-    // refuses.
-    expected: noCertificateFiles(["rootCA.key", "rootCA.crt", "server.csr"]),
+    // The listener reads only these two files, so the certificate step reuses
+    // them without the root CA and server.csr.
+    expected: served(https, {
+      environment: { HOST: undefined },
+      certificatesGenerated: false,
+    }),
   },
   {
     name: "a new container reusing the configuration folder",
     secondStart: "new-container",
-    // The first start leaves a block in .env, so the next container that
-    // mounts the folder reads "true\ntrue" and skips generation.
-    expected: [standardTls, missingCertificates],
+    // The first start leaves the folder as it was, so the new container starts
+    // the same way, and HOST generates a certificate in its empty cert-info.
+    expected: [standardTls, standardTls],
   },
   {
     name: "-e GRAPH_CONNECTION_URL",
@@ -972,29 +930,45 @@ export const deployments: Deployment[] = [
       GRAPH_CONNECTION_URL: "https://from-config:8182",
       AWS_REGION: "us-west-2",
     },
-    // config.json replaces the environment for every key it can hold.
-    expected: servingConnection(
-      proxiedConnection(
-        { GRAPH_EXP_GRAPH_TYPE: "sparql", GRAPH_EXP_AWS_REGION: "us-west-2" },
-        "https://from-config:8182",
-      ),
-    ),
+    // The server builds the Default Connection itself, and -e beats
+    // config.json for each key, with a warning for each.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection(
+          {
+            GRAPH_EXP_GRAPH_TYPE: "gremlin",
+            GRAPH_EXP_AWS_REGION: "eu-west-1",
+          },
+          "https://from-env:8182",
+        ),
+      },
+      warnings: [
+        configJsonOverride("GRAPH_TYPE"),
+        configJsonOverride("GRAPH_CONNECTION_URL"),
+        configJsonOverride("AWS_REGION"),
+      ],
+    }),
   },
   {
     name: "-e GRAPH_CONNECTION_URL with config.json HTTPS true and no GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
-    // config.json replaces the environment for every key it can hold, even
-    // one it leaves out, so there is no Default Connection.
-    expected: standardTls,
+    // The server builds the Default Connection one key at a time, so the -e
+    // URL applies where config.json leaves it out.
+    expected: servingConnection(proxiedConnection()),
   },
   {
     name: "-e USING_PROXY_SERVER=false with config.json GRAPH_CONNECTION_URL",
     dockerEnv: { USING_PROXY_SERVER: "false" },
     configJson: { GRAPH_CONNECTION_URL: clusterUrl },
-    // config.json replaces the environment, so USING_PROXY_SERVER is unset
-    // and GRAPH_CONNECTION_URL alone makes a proxied connection.
-    expected: servingConnection(proxiedConnection()),
+    // The server builds the Default Connection one key at a time, so the -e
+    // USING_PROXY_SERVER=false applies beside config.json's URL and makes a
+    // direct connection.
+    expected: servingConnection({
+      GRAPH_EXP_CONNECTION_URL: clusterUrl,
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    }),
   },
   {
     name: "-e GRAPH_EXP_FETCH_REQUEST_TIMEOUT and GRAPH_EXP_NODE_EXPANSION_LIMIT with GRAPH_CONNECTION_URL",
@@ -1003,8 +977,14 @@ export const deployments: Deployment[] = [
       GRAPH_EXP_FETCH_REQUEST_TIMEOUT: "60000",
       GRAPH_EXP_NODE_EXPANSION_LIMIT: "500",
     },
-    // Shape from #2291: the script never writes these two settings.
-    expected: servingConnection(proxiedConnection()),
+    // The server builds the Default Connection itself, with both settings as
+    // numbers, which fixes #2291.
+    expected: servingConnection(
+      proxiedConnection({
+        GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
+        GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
+      }),
+    ),
   },
   {
     name: "config.json GRAPH_EXP_FETCH_REQUEST_TIMEOUT and GRAPH_EXP_NODE_EXPANSION_LIMIT with GRAPH_CONNECTION_URL",
@@ -1013,17 +993,67 @@ export const deployments: Deployment[] = [
       GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
       GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
     },
-    // Shape from #2291: the script never writes these two settings.
-    expected: servingConnection(proxiedConnection()),
+    // The server builds the Default Connection itself, with both settings as
+    // numbers, which fixes #2291.
+    expected: servingConnection(
+      proxiedConnection({
+        GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
+        GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
+      }),
+    ),
+  },
+  {
+    name: "a plain JSON config.json with a proxied connection",
+    configJson: {
+      GRAPH_CONNECTION_URL: clusterUrl,
+      SERVICE_TYPE: "neptune-graph",
+      GRAPH_TYPE: "openCypher",
+      IAM: true,
+      AWS_REGION: "us-west-2",
+      USING_PROXY_SERVER: true,
+    },
+    // The server builds the Default Connection from config.json's settings.
+    expected: servingConnection(
+      proxiedConnection({
+        GRAPH_EXP_GRAPH_TYPE: "openCypher",
+        GRAPH_EXP_SERVICE_TYPE: "neptune-graph",
+        GRAPH_EXP_IAM: true,
+        GRAPH_EXP_AWS_REGION: "us-west-2",
+      }),
+    ),
+  },
+  {
+    name: "a plain JSON config.json with a direct connection",
+    configJson: {
+      PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182",
+      USING_PROXY_SERVER: false,
+    },
+    // The server builds the Default Connection from config.json's settings.
+    expected: servingConnection({
+      GRAPH_EXP_CONNECTION_URL: "https://endpoint:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    }),
+  },
+  {
+    name: "-e USING_PROXY_SERVER=true with config.json PUBLIC_OR_PROXY_ENDPOINT",
+    dockerEnv: { USING_PROXY_SERVER: "true" },
+    configJson: { PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182" },
+    // The server's merge makes a proxied connection without
+    // GRAPH_CONNECTION_URL, so there is no Default Connection.
+    expected: served(https, { warnings: [noConnectionWarning] }),
   },
   {
     name: "-e IAM=True with GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "True" },
-    // The script writes the IAM value as it is, so anything but a JSON
-    // boolean makes the file invalid.
-    expected: servingInvalidConnection(
-      expect.stringContaining('"GRAPH_EXP_IAM":True,'),
-    ),
+    // The server reads IAM text in any letter case as the flag.
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("the environment")],
+    }),
   },
   {
     name: "a mounted defaultConnection.json",
@@ -1044,8 +1074,31 @@ export const deployments: Deployment[] = [
       GRAPH_EXP_USING_PROXY_SERVER: true,
     },
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
-    // The script replaces the mounted file with the -e connection.
+    // The server builds the Default Connection from -e and serves it over the
+    // mounted file.
     expected: servingConnection(proxiedConnection()),
+  },
+  {
+    name: "a mounted defaultConnection.json with -e GRAPH_EXP_NODE_EXPANSION_LIMIT=0",
+    mountedDefaultConnection: {
+      GRAPH_EXP_CONNECTION_URL: "https://mounted:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: true,
+    },
+    dockerEnv: { GRAPH_EXP_NODE_EXPANSION_LIMIT: "0" },
+    // 3.3 served the mounted file whatever -e held, so without a URL the bad
+    // limit only warns and the mounted file is still served.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: {
+          GRAPH_EXP_CONNECTION_URL: "https://mounted:8182",
+          GRAPH_EXP_USING_PROXY_SERVER: true,
+        },
+      },
+      warnings: [
+        "Graph Explorer ignores GRAPH_EXP_NODE_EXPANSION_LIMIT, set in the environment, because no source sets GRAPH_CONNECTION_URL or PUBLIC_OR_PROXY_ENDPOINT. Fix or remove it, since it stops startup once one is set: GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0.",
+      ],
+    }),
   },
   {
     name: "config.json with // comments and a trailing comma",
@@ -1061,16 +1114,9 @@ export const deployments: Deployment[] = [
   "GRAPH_EXP_NODE_EXPANSION_LIMIT": 500,
 }
 `,
-    // process-environment.sh greps the text rather than parsing it, so a
-    // comment or a trailing comma doesn't matter. It never writes the two
-    // #2291 settings.
-    expected: servingConnection(
-      proxiedConnection({
-        GRAPH_EXP_GRAPH_TYPE: "gremlin",
-        GRAPH_EXP_IAM: true,
-        GRAPH_EXP_AWS_REGION: "us-west-2",
-      }),
-    ),
+    // The server reads config.json itself, as plain JSON, so a comment or a
+    // trailing comma stops it.
+    expected: configJsonNotJson(),
   },
   {
     name: "config.json with CRLF line endings",
@@ -1082,25 +1128,23 @@ export const deployments: Deployment[] = [
       null,
       2,
     ).replaceAll("\n", "\r\n"),
-    // The carriage returns sit outside the values the script reads.
+    // JSON.parse reads the carriage returns as whitespace between values.
     expected: servingConnection(proxiedConnection(), http),
   },
   {
     name: 'config.json HTTPS "True"',
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: "True" },
-    // Like -e PROXY_SERVER_HTTPS_CONNECTION=TRUE, only an exact "true" makes
-    // the entrypoint generate certificates, so the server fails on the
-    // missing certificates. The script copies the value as written.
-    expected: {
-      ...missingCertificates,
-      envFile: { ...https.envFile, PROXY_SERVER_HTTPS_CONNECTION: "True" },
-    },
+    // Like -e PROXY_SERVER_HTTPS_CONNECTION=TRUE, the server reads the value
+    // without regard to case and sets up the certificate from it, so HOST
+    // generates one.
+    expected: standardTls,
   },
   {
     name: "config.json IAM null with GRAPH_CONNECTION_URL",
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: null },
-    // The script writes the IAM value as it is.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: null })),
+    // The server reads config.json itself and refuses an IAM that isn't a
+    // flag.
+    expected: configJsonRefusal("IAM must be true or false."),
   },
   {
     name: "config.json with PROXY_SERVER_HTTPS_CONNECTION false commented out",
@@ -1108,16 +1152,17 @@ export const deployments: Deployment[] = [
   // "PROXY_SERVER_HTTPS_CONNECTION": false,
 }
 `,
-    // The script greps the text, comments included, so the key takes effect.
-    expected: standardHttp,
+    // The server reads config.json itself, as plain JSON, so the comment
+    // stops it.
+    expected: configJsonNotJson(),
   },
   {
     name: "an .env from an HTTP container after three starts",
     existingEnvFile: legacyStartupBlock(httpContainerBlock).repeat(3),
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "false" },
-    // The blocks only restate what the entrypoint reads from the environment,
-    // so they change nothing.
-    expected: standardHttp,
+    // The server ignores the appended blocks and logs their lines, and -e
+    // turns HTTPS off.
+    expected: served(http, { warnings: [ignoredLines("1-18")] }),
   },
   {
     name: "an .env from a notebook container after two starts with the 3.3.0 port line",
@@ -1126,13 +1171,9 @@ export const deployments: Deployment[] = [
       port: "PROXY_SERVER_HTTP_PORT",
     }).repeat(2),
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
-    // The port line is what v3.3.0 wrote. It matches the PROXY_SERVER_PORT
-    // line the script writes now, so the server starts without a warning, and
-    // the script keeps the old line.
-    expected: served(notebook, {
-      environment: { PROXY_SERVER_HTTP_PORT: 9250 },
-      envFile: { PROXY_SERVER_HTTP_PORT: "9250" },
-    }),
+    // The server ignores the appended blocks, v3.3.0's port line with them,
+    // and the preset serves on its own port.
+    expected: served(notebook, { warnings: [ignoredLines("1-20")] }),
   },
   {
     name: "an .env from a notebook container after two starts with the PROXY_SERVER_PORT line",
@@ -1141,8 +1182,8 @@ export const deployments: Deployment[] = [
       port: "PROXY_SERVER_PORT",
     }).repeat(2),
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
-    // The blocks restate the preset.
-    expected: notebookPreset,
+    // The server ignores the appended blocks, which only restated the preset.
+    expected: served(notebook, { warnings: [ignoredLines("1-20")] }),
   },
   {
     name: "an .env from a notebook container after two starts, started without -e",
@@ -1150,19 +1191,10 @@ export const deployments: Deployment[] = [
       ...notebookContainerBlock,
       port: "PROXY_SERVER_PORT",
     }).repeat(2),
-    // The script appends a block without the preset. The entrypoint reads the
-    // blocks' "false" lines first and skips generation, while the server reads
-    // the appended "true" with the blocks' port and fails on the missing
-    // certificates. The blocks' lines stay, and the appended ones win where
-    // they repeat a name.
-    expected: {
-      ...missingCertificates,
-      envFile: {
-        ...https.envFile,
-        PROXY_SERVER_PORT: "9250",
-        LOG_STYLE: "cloudwatch",
-      },
-    },
+    // The server ignores the notebook blocks, so without the preset it serves
+    // TLS on the default port. Earlier versions read the blocks' port and log
+    // style.
+    expected: served(https, { warnings: [ignoredLines("1-20")] }),
   },
   {
     name: "a tidied .env from an HTTP container started without -e or HOST",
@@ -1172,12 +1204,13 @@ export const deployments: Deployment[] = [
     host: false,
     existingCertificates: "all",
     // An operator tidied the blocks a container run with
-    // -e PROXY_SERVER_HTTPS_CONNECTION=false left. The script appended a block
-    // with the default, which the server read last, and the entrypoint, seeing
-    // several lines, kept the certificates and logged that SSL is disabled.
+    // -e PROXY_SERVER_HTTPS_CONNECTION=false left. The server ignores them, so
+    // HTTPS defaults to on, and without HOST it reuses the certificates in
+    // cert-info.
     expected: served(https, {
+      environment: { HOST: undefined },
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
+      warnings: [ignoredLines("1-6")],
     }),
   },
   {
@@ -1189,34 +1222,28 @@ export const deployments: Deployment[] = [
       }).repeat(2),
     ),
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
-    // The blocks restate the preset, and the old port line matches its port.
-    expected: served(notebook, {
-      environment: { PROXY_SERVER_HTTP_PORT: 9250 },
-      envFile: { PROXY_SERVER_HTTP_PORT: "9250" },
-    }),
+    // The server ignores the tidied blocks, and the preset serves on its own
+    // port.
+    expected: served(notebook, { warnings: [ignoredLines("1-10")] }),
   },
   {
     name: "the #2504 .env: a user's PROXY_SERVER_HTTPS_CONNECTION=false followed by one block",
     existingEnvFile: `PROXY_SERVER_HTTPS_CONNECTION=false\n${legacyStartupBlock(httpsContainerBlock)}`,
-    // The operator's line comes first, and the script appends a "true"
-    // default after it, which the server reads while the entrypoint reads
-    // "false".
-    expected: missingCertificates,
+    // The server ignores the appended block, so the operator's "false" takes
+    // effect and it serves HTTP. Earlier versions read the block's "true".
+    expected: served(http, { warnings: [ignoredLines("2-7")] }),
   },
   {
     name: "an .env with an HTTP block, an operator line, and two HTTPS blocks, without HOST",
     existingEnvFile: `LOG_STYLE=default\n${legacyStartupBlock(httpContainerBlock)}LOG_LEVEL=debug\n${legacyStartupBlock(httpsContainerBlock).repeat(2)}`,
     host: false,
     existingCertificates: "all",
-    // The script appended the current value after every earlier block, so the
-    // server read the newest "true" while the entrypoint, seeing several
-    // lines, left the existing certificates alone and logged that SSL is
-    // disabled.
+    // The server ignores the blocks and reads the operator's lines, so HTTPS
+    // defaults to on, and without HOST it reuses the existing certificates.
     expected: served(https, {
-      environment: { LOG_LEVEL: "debug" },
-      envFile: { LOG_STYLE: "default", LOG_LEVEL: "debug" },
+      environment: { HOST: undefined, LOG_LEVEL: "debug" },
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
+      warnings: [ignoredLines("2-7 and 9-20")],
     }),
   },
   {
@@ -1224,48 +1251,51 @@ export const deployments: Deployment[] = [
     existingEnvFile: `LOG_STYLE=default\n${legacyStartupBlock(httpContainerBlock)}\n${legacyStartupBlock(httpsContainerBlock).repeat(2)}`,
     host: false,
     existingCertificates: "all",
-    // The server reads the newest "true" while the entrypoint, seeing several
-    // lines, leaves the existing certificates alone and logs that SSL is
-    // disabled.
+    // The server ignores the blocks, so HTTPS defaults to on, and without HOST
+    // it reuses the existing certificates.
     expected: served(https, {
-      envFile: { LOG_STYLE: "default" },
+      environment: { HOST: undefined },
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
+      warnings: [ignoredLines("2-7 and 9-20")],
     }),
   },
   {
     name: "an .env from an HTTPS container in a new container",
     existingEnvFile: legacyStartupBlock(httpsContainerBlock),
-    // The block's "true" and the appended "true" read back as "true\ntrue",
-    // so the entrypoint skips generation and the server fails on the missing
-    // certificates.
-    expected: missingCertificates,
+    // The server ignores the appended block, so HTTPS defaults to on, and HOST
+    // generates the certificate in the new container's cert-info.
+    expected: served(https, { warnings: [ignoredLines("1-6")] }),
   },
   {
     name: "an empty configuration folder in a new container with all five certificate files present",
     existingCertificates: "all",
-    // With HOST set, setup-ssl.sh generates a new certificate over the files
-    // in cert-info, whatever they hold.
-    expected: standardTls,
+    // The files are the certificate Graph Explorer generated for HOST, so the certificate step reuses them.
+    expected: served(https, { certificatesGenerated: false }),
   },
   {
     name: "an .env from an HTTPS container in a new container with all five certificate files present",
     existingEnvFile: legacyStartupBlock(httpsContainerBlock),
     existingCertificates: "all",
-    // The block's "true" and the appended "true" read back as "true\ntrue", so
-    // the entrypoint skips generation and logs that SSL is disabled, while the
-    // server reads "true" and serves TLS on the certificates in cert-info.
+    // The server ignores the appended block and reuses the certificate in
+    // cert-info, which names HOST.
     expected: served(https, {
       certificatesGenerated: false,
-      httpsNotice: httpsOffNotice,
+      warnings: [ignoredLines("1-6")],
     }),
+  },
+  {
+    name: "the .env an earlier image shipped, after two starts of an HTTPS container",
+    existingEnvFile: `${earlierImageEnvFile}${legacyStartupBlock(httpsContainerBlock).repeat(2)}`,
+    // The server ignores the two appended blocks, lines 3-14, and keeps the
+    // feedback lines. HTTPS is on by the image default.
+    expected: served(https, { warnings: [ignoredLines("3-14")] }),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with PROXY_SERVER_PORT and LOG_STYLE in .env.local",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     existingEnvLocalFile: "PROXY_SERVER_PORT=8082\nLOG_STYLE=default\n",
-    // dotenv reads .env.local first and the preset's lines sit in .env, so
-    // the operator's .env.local beats the preset.
+    // The preset fills only unset settings, so .env.local's port and log style
+    // apply.
     expected: served(notebook, {
       environment: { PROXY_SERVER_PORT: 8082, LOG_STYLE: "default" },
       listener: { protocol: "http", port: 8082 },
@@ -1275,30 +1305,25 @@ export const deployments: Deployment[] = [
     name: "config.json HTTPS false with HTTPS true in .env.local",
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
     existingEnvLocalFile: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
-    // The server reads .env.local before the config.json value the script
-    // appends to .env, but the entrypoint decides certificates from .env
-    // alone, so the server fails on the missing certificates.
-    expected: { ...missingCertificates, envFile: http.envFile },
+    // .env.local beats config.json, and the certificate step uses the same
+    // value, so HOST generates one.
+    expected: standardTls,
   },
   {
     name: "config.json HTTPS true with HTTPS false in .env.local",
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: true },
     existingEnvLocalFile: "PROXY_SERVER_HTTPS_CONNECTION=false\n",
-    // The entrypoint generates a certificate from the .env line and then the
-    // server serves HTTP from the .env.local line.
-    expected: served(http, {
-      envFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
-      certificatesGenerated: true,
-      httpsNotice: undefined,
-    }),
+    // .env.local beats config.json, so the server serves HTTP and skips the
+    // certificate.
+    expected: standardHttp,
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with HTTPS true in .env.local",
     dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
     existingEnvLocalFile: "PROXY_SERVER_HTTPS_CONNECTION=true\n",
-    // The server reads .env.local first and rejects the preset with HTTPS on,
-    // though the script wrote HTTPS off to .env.
-    expected: { ...notebookConflict, envFile: notebook.envFile },
+    // The preset meets .env.local's HTTPS true, so the server refuses and
+    // names the file.
+    expected: notebookConflict(".env.local"),
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=true with HTTPS false in .env.local",
@@ -1313,7 +1338,6 @@ export const deployments: Deployment[] = [
     // dotenv keeps the last line.
     expected: served(https, {
       environment: { LOG_STYLE: "cloudwatch" },
-      envFile: { LOG_STYLE: "cloudwatch" },
     }),
   },
   {
@@ -1322,28 +1346,19 @@ export const deployments: Deployment[] = [
     existingCertificates: "all",
     existingEnvFile: {
       HOST: "graph.example.com",
-      PROXY_SERVER_LISTEN_ADDRESS: "::",
+      PROXY_SERVER_LISTEN_ADDRESS: "192.0.2.10",
       PROXY_SERVER_PORT: "8443",
       LOG_LEVEL: "debug",
       LOG_STYLE: "cloudwatch",
       PROXY_SERVER_CORS_ORIGIN: "https://app.example.com",
       PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://db.example.com:8182",
     },
-    // The server reads every setting from .env. HOST there doesn't reach
-    // setup-ssl.sh, which reuses the existing certificates.
+    // The server reads every server setting from .env, HOST included, and
+    // generates a certificate for that HOST.
     expected: served(https, {
-      envFile: {
-        HOST: "graph.example.com",
-        PROXY_SERVER_LISTEN_ADDRESS: "::",
-        PROXY_SERVER_PORT: "8443",
-        LOG_LEVEL: "debug",
-        LOG_STYLE: "cloudwatch",
-        PROXY_SERVER_CORS_ORIGIN: "https://app.example.com",
-        PROXY_SERVER_ALLOWED_DB_ORIGINS: "https://db.example.com:8182",
-      },
       environment: {
         HOST: "graph.example.com",
-        PROXY_SERVER_LISTEN_ADDRESS: "::",
+        PROXY_SERVER_LISTEN_ADDRESS: "192.0.2.10",
         PROXY_SERVER_PORT: 8443,
         LOG_LEVEL: "debug",
         LOG_STYLE: "cloudwatch",
@@ -1353,84 +1368,96 @@ export const deployments: Deployment[] = [
         ]),
       },
       listener: { protocol: "https", port: 8443 },
-      certificatesGenerated: false,
     }),
   },
   {
     name: "Default Connection settings in .env",
     existingEnvFile: connectionSettings,
-    // The script reads connection settings from the environment and
-    // config.json only, and keeps the mounted lines.
-    expected: served(https, { envFile: dotenv.parse(connectionSettings) }),
+    // The server builds the Default Connection from .env too.
+    expected: servingConnection(
+      proxiedConnection({
+        GRAPH_EXP_GRAPH_TYPE: "gremlin",
+        GRAPH_EXP_IAM: true,
+        GRAPH_EXP_AWS_REGION: "us-west-2",
+        GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
+        GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
+      }),
+    ),
   },
   {
     name: "Default Connection settings in .env.local",
     existingEnvLocalFile: connectionSettings,
-    // The script reads connection settings from the environment and
-    // config.json only.
-    expected: standardTls,
+    // The server builds the Default Connection from .env.local too.
+    expected: servingConnection(
+      proxiedConnection({
+        GRAPH_EXP_GRAPH_TYPE: "gremlin",
+        GRAPH_EXP_IAM: true,
+        GRAPH_EXP_AWS_REGION: "us-west-2",
+        GRAPH_EXP_FETCH_REQUEST_TIMEOUT: 60000,
+        GRAPH_EXP_NODE_EXPANSION_LIMIT: 500,
+      }),
+    ),
   },
   {
     name: "GRAPH_CONNECTION_URL in .env and config.json",
     existingEnvFile: { GRAPH_CONNECTION_URL: "https://from-dotenv:8182" },
     configJson: { GRAPH_CONNECTION_URL: "https://from-config:8182" },
-    // The script reads connection settings from config.json, never .env, and
-    // keeps the mounted line.
+    // The server builds the Default Connection itself, and config.json beats
+    // .env.
     expected: servingConnection(
       proxiedConnection({}, "https://from-config:8182"),
-      withEnvFile(https, { GRAPH_CONNECTION_URL: "https://from-dotenv:8182" }),
     ),
   },
   {
     name: "GRAPH_CONNECTION_URL in .env.local and config.json",
     existingEnvLocalFile: "GRAPH_CONNECTION_URL=https://from-local:8182\n",
     configJson: { GRAPH_CONNECTION_URL: "https://from-config:8182" },
-    // The script reads connection settings from config.json, never
-    // .env.local.
+    // The server builds the Default Connection itself, and .env.local beats
+    // config.json.
     expected: servingConnection(
-      proxiedConnection({}, "https://from-config:8182"),
+      proxiedConnection({}, "https://from-local:8182"),
     ),
   },
   {
-    name: "the image's own .env with -e GRAPH_CONNECTION_URL",
-    existingEnvFile: imageEnvFile,
+    name: "the .env an earlier image shipped, with -e GRAPH_CONNECTION_URL",
+    existingEnvFile: earlierImageEnvFile,
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
-    // The script ignores the connection settings in .env, and keeps its lines.
-    expected: servingConnection(
-      proxiedConnection(),
-      withEnvFile(https, dotenv.parse(imageEnvFile)),
-    ),
+    // That .env holds no Default Connection settings, so the server builds it from -e alone.
+    expected: servingConnection(proxiedConnection()),
   },
   {
     name: "-e GRAPH_CONNECTION_URL= with config.json GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: "" },
     configJson: { GRAPH_CONNECTION_URL: clusterUrl },
-    // config.json replaces the environment.
+    // The server counts the empty -e value as unset, so config.json's URL
+    // applies.
     expected: servingConnection(proxiedConnection()),
   },
   {
     name: "-e GRAPH_CONNECTION_URL with an empty config.json GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     configJson: { GRAPH_CONNECTION_URL: "" },
-    // config.json replaces the environment, and its empty URL makes no
-    // Default Connection.
-    expected: standardTls,
+    // The -e URL takes effect, so config.json's empty URL is never checked,
+    // but it's still a different value the environment overrides.
+    expected: served(https, {
+      defaultConnection: { status: 200, body: proxiedConnection() },
+      warnings: [configJsonOverride("GRAPH_CONNECTION_URL")],
+    }),
   },
   {
     name: "-e PROXY_SERVER_HTTPS_CONNECTION= with config.json HTTPS false",
     dockerEnv: { PROXY_SERVER_HTTPS_CONNECTION: "" },
     configJson: { PROXY_SERVER_HTTPS_CONNECTION: false },
-    // dotenv never overrides a variable already in the environment, so the
-    // server reads the empty value and its schema rejects it.
-    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", http),
+    // The server counts the empty value as unset, so config.json's false
+    // applies. Earlier versions refused the empty value.
+    expected: standardHttp,
   },
   {
     name: "-e NEPTUNE_NOTEBOOK=false with config.json NEPTUNE_NOTEBOOK true",
     dockerEnv: { NEPTUNE_NOTEBOOK: "false" },
     configJson: { NEPTUNE_NOTEBOOK: true },
-    // config.json replaces -e NEPTUNE_NOTEBOOK, and the entrypoint passes the
-    // .env value to the server.
-    expected: notebookPreset,
+    // The server reads config.json itself and refuses a NEPTUNE_NOTEBOOK key.
+    expected: configJsonRefusal(notebookKeyProblem),
   },
   {
     name: "-e PUBLIC_OR_PROXY_ENDPOINT",
@@ -1446,12 +1473,13 @@ export const deployments: Deployment[] = [
     name: "-e GRAPH_CONNECTION_URL with a .env PUBLIC_OR_PROXY_ENDPOINT",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl },
     existingEnvFile: { PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182" },
-    // The script reads connection settings from the environment and
-    // config.json only, and keeps the mounted line.
-    expected: servingConnection(
-      proxiedConnection(),
-      withEnvFile(https, { PUBLIC_OR_PROXY_ENDPOINT: "https://endpoint:8182" }),
-    ),
+    // The server builds the Default Connection one key at a time, so the .env
+    // endpoint applies beside the -e URL, and with USING_PROXY_SERVER unset
+    // the connection is direct.
+    expected: servingConnection({
+      GRAPH_EXP_CONNECTION_URL: "https://endpoint:8182",
+      GRAPH_EXP_USING_PROXY_SERVER: false,
+    }),
   },
   {
     name: "-e PUBLIC_OR_PROXY_ENDPOINT and GRAPH_CONNECTION_URL with IAM, region, and service type",
@@ -1533,47 +1561,97 @@ export const deployments: Deployment[] = [
       }),
     ),
   },
-  ...["TRUE", "FALSE", "yes"].map((value): Deployment => ({
+  ...(
+    [
+      ["TRUE", true],
+      ["FALSE", false],
+    ] as const
+  ).map(([value, flag]): Deployment => ({
     name: `-e IAM=${value} with GRAPH_CONNECTION_URL`,
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: value },
-    // The script writes the IAM value as it is, so anything but a JSON
-    // boolean makes the file invalid.
-    expected: servingInvalidConnection(
-      expect.stringContaining(`"GRAPH_EXP_IAM":${value},`),
-    ),
+    // The server reads IAM text in any letter case as the flag. Without
+    // AWS_REGION, a true one also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: flag }),
+      },
+      warnings: flag ? [noRegionWarning("the environment")] : [],
+    }),
   })),
+  {
+    name: "-e IAM=yes with GRAPH_CONNECTION_URL",
+    dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "yes" },
+    // The server renders real JSON, so IAM text that isn't true or false
+    // passes through as a string, with a warning that browsers ignore it.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: "yes" }),
+      },
+      warnings: [
+        "IAM, set in the environment, must be true or false, so browsers ignore the Default Connection. Set IAM to true or false.",
+      ],
+    }),
+  },
   ...[" true", "true\n"].map((value): Deployment => ({
     name: `-e IAM=${JSON.stringify(value)} with GRAPH_CONNECTION_URL`,
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, IAM: value },
-    // The script writes the IAM value as it is, and JSON reads the space or
-    // line break around it as whitespace.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: true })),
+    // The server trims the space or line break around IAM text, so it reads
+    // as the flag.
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("the environment")],
+    }),
   })),
   {
     name: "-e GRAPH_TYPE=Gremlin with GRAPH_CONNECTION_URL",
     dockerEnv: { GRAPH_CONNECTION_URL: clusterUrl, GRAPH_TYPE: "Gremlin" },
-    // The script writes the graph type as it is.
-    expected: servingConnection(
-      proxiedConnection({ GRAPH_EXP_GRAPH_TYPE: "Gremlin" }),
-    ),
+    // The server passes the graph type through as given, with a warning that
+    // browsers ignore a query language they don't know.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_GRAPH_TYPE: "Gremlin" }),
+      },
+      warnings: [
+        "GRAPH_TYPE, set in the environment, must be gremlin, openCypher, or sparql, so browsers ignore the Default Connection.",
+      ],
+    }),
   },
   {
     name: "config.json IAM 1 with GRAPH_CONNECTION_URL",
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: 1 },
-    // The script writes the IAM value as it is.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: 1 })),
+    // The server reads config.json itself and refuses an IAM that isn't a
+    // flag.
+    expected: configJsonRefusal("IAM must be true or false."),
   },
   {
     name: 'config.json IAM "true" with GRAPH_CONNECTION_URL',
     configJson: { GRAPH_CONNECTION_URL: clusterUrl, IAM: "true" },
-    // The script drops the quotes, so the string reads as the boolean.
-    expected: servingConnection(proxiedConnection({ GRAPH_EXP_IAM: true })),
+    // The server reads config.json's flag text in any letter case, so the
+    // string reads as the boolean.
+    // Without AWS_REGION, it also warns that nothing signs the queries.
+    expected: served(https, {
+      defaultConnection: {
+        status: 200,
+        body: proxiedConnection({ GRAPH_EXP_IAM: true }),
+      },
+      warnings: [noRegionWarning("config.json")],
+    }),
   },
   {
     name: "config.json GRAPH_EXP_FETCH_REQUEST_TIMEOUT as the bare number 1e999 with GRAPH_CONNECTION_URL",
     configJson: `{ "GRAPH_CONNECTION_URL": "${clusterUrl}", "GRAPH_EXP_FETCH_REQUEST_TIMEOUT": 1e999 }`,
-    // The script never writes the fetch timeout.
-    expected: servingConnection(proxiedConnection()),
+    // The server reads config.json itself, and JSON.parse reads 1e999 as
+    // Infinity, which the timeout refuses.
+    expected: configJsonRefusal(
+      "GRAPH_EXP_FETCH_REQUEST_TIMEOUT must be a whole number of milliseconds from 1 to 86400000 (24 hours), without quotes.",
+    ),
   },
   {
     name: "-e GRAPH_EXP_NODE_EXPANSION_LIMIT=-5 with GRAPH_CONNECTION_URL",
@@ -1581,8 +1659,11 @@ export const deployments: Deployment[] = [
       GRAPH_CONNECTION_URL: clusterUrl,
       GRAPH_EXP_NODE_EXPANSION_LIMIT: "-5",
     },
-    // The script never writes the expansion limit.
-    expected: servingConnection(proxiedConnection()),
+    // The server builds the Default Connection itself and stops on a limit
+    // that isn't a whole number greater than 0.
+    expected: settingRefusal(
+      "- GRAPH_EXP_NODE_EXPANSION_LIMIT must be a whole number greater than 0. It's set in the environment.",
+    ),
   },
   {
     name: "a duplicated PROXY_SERVER_PORT in .env.local",
@@ -1596,33 +1677,37 @@ export const deployments: Deployment[] = [
   {
     name: "config.json with a byte-order mark",
     configJson: "﻿" + JSON.stringify({ PROXY_SERVER_HTTPS_CONNECTION: false }),
-    // The script greps the text, so the mark before the brace doesn't matter.
+    // The server skips a byte-order mark before the JSON, so config.json turns
+    // HTTPS off.
     expected: standardHttp,
   },
   {
     name: "config.json with a space before a key's colon",
     configJson: '{ "PROXY_SERVER_HTTPS_CONNECTION" : false }',
-    // The script's grep expects the colon right after the key, so it misses
-    // the key and HTTPS defaults to on.
-    expected: standardTls,
+    // The server parses config.json as JSON, where the space doesn't matter,
+    // so HTTPS is off. Earlier versions' grep missed the key and served TLS.
+    expected: standardHttp,
   },
   {
     name: "an empty config.json",
     configJson: "",
-    // The script finds no keys, so HTTPS defaults to on.
-    expected: standardTls,
+    // The server reads config.json itself, as plain JSON, so an empty file
+    // stops it.
+    expected: configJsonNotJson(),
   },
   {
     name: "a config.json holding only a comment",
     configJson: "// nothing yet\n",
-    // The script finds no keys, so HTTPS defaults to on.
-    expected: standardTls,
+    // The server reads config.json itself, as plain JSON, so a comment stops
+    // it.
+    expected: configJsonNotJson(),
   },
   {
     name: "a config.json that isn't JSON",
     configJson: '{ "PROXY_SERVER_HTTPS_CONNECTION": false',
-    // The script greps the text, so the missing brace doesn't matter.
-    expected: standardHttp,
+    // The server reads config.json itself, as plain JSON, so the missing
+    // brace stops it.
+    expected: configJsonNotJson(),
   },
   {
     name: "config.json setting PROXY_SERVER_HTTPS_CONNECTION twice",
@@ -1631,33 +1716,114 @@ export const deployments: Deployment[] = [
   "PROXY_SERVER_HTTPS_CONNECTION": true
 }
 `,
-    // The script greps both values and joins them into "falsetrue", which the
-    // server's schema rejects. The entrypoint reads the joined value too, so
-    // it generates nothing.
-    expected: parseFailureAt("PROXY_SERVER_HTTPS_CONNECTION", {
-      envFile: {
-        ...https.envFile,
-        PROXY_SERVER_HTTPS_CONNECTION: "falsetrue",
-      },
-      certificatesGenerated: false,
-    }),
+    // JSON.parse keeps the last value, true, so HOST generates the
+    // certificate. Earlier versions joined both values and refused.
+    expected: standardTls,
   },
   {
     name: "the #2504 .env with blank and whitespace-only lines between the block's keys",
     existingEnvFile:
       "PROXY_SERVER_HTTPS_CONNECTION=false\n" +
       "NEPTUNE_NOTEBOOK=false\n\n\n  \nPROXY_SERVER_HTTPS_CONNECTION=true\n\t\nGRAPH_EXP_HTTPS_CONNECTION=true\n",
-    // The entrypoint reads the operator's "false" first while the server reads
-    // the appended "true", so it fails on the missing certificates.
-    expected: missingCertificates,
+    // The server ignores the block, whose blank lines hold whitespace, so the
+    // operator's "false" takes effect and it serves HTTP. Earlier versions
+    // read the block's "true".
+    expected: served(http, { warnings: [ignoredLines("2-8")] }),
   },
   {
     name: "a tidied .env from an HTTP container started without -e, with HOST",
     existingEnvFile: withoutBlankLines(
       legacyStartupBlock(httpContainerBlock).repeat(2),
     ),
-    // The entrypoint reads the tidied "false" lines first while the server
-    // reads the appended "true", so it fails on the missing certificates.
-    expected: missingCertificates,
+    // The server ignores the tidied blocks, so HTTPS defaults to on, and HOST
+    // generates the certificate.
+    expected: served(https, { warnings: [ignoredLines("1-6")] }),
+  },
+  {
+    name: "-e GRAPH_EXP_HTTPS_CONNECTION= with config.json GRAPH_EXP_HTTPS_CONNECTION false",
+    dockerEnv: { GRAPH_EXP_HTTPS_CONNECTION: "" },
+    configJson: { GRAPH_EXP_HTTPS_CONNECTION: false },
+    // Nothing reads the legacy key, so HTTPS defaults to on.
+    expected: standardTls,
+  },
+  {
+    name: "-e HOST with HOST=graph.example.com in .env.local",
+    existingEnvLocalFile: "HOST=graph.example.com\n",
+    // The environment's HOST wins over .env.local's.
+    expected: standardTls,
+  },
+  {
+    name: "HOST=graph.example.com in .env.local, without -e HOST",
+    host: false,
+    existingEnvLocalFile: "HOST=graph.example.com\n",
+    // HOST from .env.local names the generated certificate.
+    expected: served(https, { environment: { HOST: "graph.example.com" } }),
+  },
+  {
+    name: "HOST in config.json and .env, without -e HOST",
+    host: false,
+    configJson: { HOST: "config.example.com" },
+    existingEnvFile: { HOST: "dotenv.example.com" },
+    // config.json comes before .env, so its HOST names the certificate.
+    expected: served(https, { environment: { HOST: "config.example.com" } }),
+  },
+  {
+    name: "-e NEPTUNE_NOTEBOOK=true with PROXY_SERVER_HTTPS_CONNECTION=true in .env",
+    dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
+    existingEnvFile: { PROXY_SERVER_HTTPS_CONNECTION: "true" },
+    // The preset meets .env's HTTPS true, so the server refuses and names the
+    // file.
+    expected: notebookConflict(".env"),
+  },
+  {
+    name: "-e NEPTUNE_NOTEBOOK=true with LOG_STYLE=default in .env",
+    dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
+    existingEnvFile: { LOG_STYLE: "default" },
+    // The preset fills only unset settings, so .env's log style applies.
+    expected: served(notebook, { environment: { LOG_STYLE: "default" } }),
+  },
+  {
+    name: "a notebook block with its port changed to 8080, started with -e NEPTUNE_NOTEBOOK=true",
+    dockerEnv: { NEPTUNE_NOTEBOOK: "true" },
+    existingEnvFile: legacyStartupBlock({
+      ...notebookContainerBlock,
+      port: "PROXY_SERVER_PORT",
+    }).replace("PROXY_SERVER_PORT=9250", "PROXY_SERVER_PORT=8080"),
+    // An edited block is the operator's own lines, so its port applies. Its
+    // NEPTUNE_NOTEBOOK line repeats the environment's, so it draws no warning.
+    expected: served(notebook, {
+      environment: { PROXY_SERVER_PORT: 8080 },
+      listener: { protocol: "http", port: 8080 },
+    }),
+  },
+  {
+    name: "a notebook block with the 3.3.0 port line and GRAPH_EXP_HTTPS_CONNECTION changed to true",
+    existingEnvFile: legacyStartupBlock({
+      ...notebookContainerBlock,
+      port: "PROXY_SERVER_HTTP_PORT",
+      graphExpHttps: "true",
+    }),
+    // The script always wrote false there under the preset, so the block is
+    // the operator's own lines: HTTP on its port with its log style. Its
+    // NEPTUNE_NOTEBOOK line draws a warning, since only the environment sets it.
+    expected: served(http, {
+      environment: { PROXY_SERVER_HTTP_PORT: 9250, LOG_STYLE: "cloudwatch" },
+      listener: { protocol: "http", port: 9250 },
+      warnings: [ignoredNotebook(".env"), deprecated("PROXY_SERVER_HTTP_PORT")],
+    }),
+  },
+  {
+    name: "an HTTP block missing its GRAPH_EXP_HTTPS_CONNECTION line",
+    existingEnvFile:
+      "\nNEPTUNE_NOTEBOOK=false\n\nPROXY_SERVER_HTTPS_CONNECTION=false\n",
+    // An edited block is the operator's own lines, so its HTTPS off applies.
+    expected: standardHttp,
+  },
+  {
+    name: "an HTTP block with LOG_LEVEL=debug added after its first line",
+    existingEnvFile:
+      "\nNEPTUNE_NOTEBOOK=false\nLOG_LEVEL=debug\n\nPROXY_SERVER_HTTPS_CONNECTION=false\n\nGRAPH_EXP_HTTPS_CONNECTION=true\n",
+    // An edited block is the operator's own lines, so all of them apply.
+    expected: served(http, { environment: { LOG_LEVEL: "debug" } }),
   },
 ];

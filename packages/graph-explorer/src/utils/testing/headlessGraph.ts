@@ -13,7 +13,7 @@ export function createHeadlessGraph(
   const cy = cytoscape({
     headless: true,
     styleEnabled: true,
-    style: getStyles({ styles, layout: "F_COSE" }),
+    style: getStyles({ styles, isSubwayLayout: false }),
     elements,
   });
   onTestFinished(() => cy.destroy());

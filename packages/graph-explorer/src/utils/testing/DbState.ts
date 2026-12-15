@@ -5,8 +5,10 @@ import type { SchemaViewLayout } from "@/core/StateProvider/schemaViewLayoutDefa
 import {
   activeConnectionIdAtom,
   allGraphSessionsAtom,
+  allowLoggingDbQueryAtom,
   type AppStore,
   savedConnectionsAtom,
+  defaultNeighborExpansionLimitAtom,
   type Edge,
   type EdgeId,
   type EdgeStyleStorage,
@@ -56,6 +58,8 @@ export class DbState {
   #activeSchema: SchemaStorageModel | null;
   #hasActiveConnection = true;
   #inactiveConnections: SavedConnection[] = [];
+  #allowLoggingDbQuery: boolean | undefined;
+  #defaultNeighborExpansionLimit: number | undefined;
   activeConnection: SavedConnection;
   vertexStyles: Map<VertexType, VertexStyleStorage>;
   edgeStyles: Map<EdgeType, EdgeStyleStorage>;
@@ -229,6 +233,20 @@ export class DbState {
     return this;
   }
 
+  /* Settings Helpers */
+
+  /** Sets whether the proxy server logs the generated database queries. */
+  withAllowLoggingDbQuery(allowed: boolean) {
+    this.#allowLoggingDbQuery = allowed;
+    return this;
+  }
+
+  /** Sets the default limit for neighbor expansion. */
+  withDefaultNeighborExpansionLimit(limit: number) {
+    this.#defaultNeighborExpansionLimit = limit;
+    return this;
+  }
+
   /** Applies the state to the given Jotai store. */
   applyTo(store: AppStore) {
     // Connections
@@ -288,5 +306,16 @@ export class DbState {
 
     // Explorer
     store.set(explorerForTestingAtom, this.explorer);
+
+    // Settings, left at their defaults unless a test sets them
+    if (this.#allowLoggingDbQuery !== undefined) {
+      store.set(allowLoggingDbQueryAtom, this.#allowLoggingDbQuery);
+    }
+    if (this.#defaultNeighborExpansionLimit !== undefined) {
+      store.set(
+        defaultNeighborExpansionLimitAtom,
+        this.#defaultNeighborExpansionLimit,
+      );
+    }
   }
 }

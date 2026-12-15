@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   createEdgeId,
+  createEdgeType,
+  createVertex,
   createVertexId,
   createVertexType,
 } from "@/core/entities";
@@ -12,10 +14,13 @@ import {
   createRandomEdge,
   createRandomVertex,
   createTestableVertex,
+  createRandomVertexId,
   DbState,
   renderHookWithJotai,
+  renderHookWithState,
 } from "@/utils/testing";
 
+import { getAppStore } from "./appStore";
 import {
   createRenderedEdgeId,
   createRenderedVertexId,
@@ -25,6 +30,7 @@ import {
   type RenderedVertexId,
   useRenderedEntities,
 } from "./renderedEntities";
+import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 describe("createRenderedVertexId", () => {
   it("should create a rendered vertex id out of a string", () => {
@@ -92,7 +98,7 @@ describe("getEdgeIdFromRenderedEdgeId", () => {
   });
 });
 
-describe("useRenderedVertices", () => {
+describe("useRenderedEntities vertices", () => {
   it("should return the filtered vertices by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());
@@ -139,9 +145,33 @@ describe("useRenderedVertices", () => {
       expect(vertexIds).toStrictEqual([vertex3.id]);
     });
   });
+
+  it("should hide a vertex when any of its types is filtered", async () => {
+    const dbState = new DbState();
+
+    const multiTypeVertex = createTestableVertex().with({
+      types: [createVertexType("Person"), createVertexType("Employee")],
+    });
+    const plainVertex = createTestableVertex();
+
+    dbState.addTestableVertexToGraph(multiTypeVertex);
+    dbState.addTestableVertexToGraph(plainVertex);
+
+    dbState.filterVertexType(createVertexType("Employee"));
+
+    const { result } = renderHookWithJotai(
+      () => useRenderedEntities(),
+      store => dbState.applyTo(store),
+    );
+
+    await waitFor(() => {
+      const vertexIds = result.current.vertices.map(v => v.data.vertexId);
+      expect(vertexIds).toStrictEqual([plainVertex.id]);
+    });
+  });
 });
 
-describe("useRenderedEdges", () => {
+describe("useRenderedEntities edges", () => {
   it("should return the filtered edges by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());
@@ -293,5 +323,89 @@ describe("useRenderedEdges", () => {
       const edgeIds = result.current.edges.map(e => e.data.id);
       expect(edgeIds).toEqual(expectedRenderedEdges);
     });
+  });
+});
+
+describe("useRenderedEntities", () => {
+  it("keeps the drawn vertices and edges when an undrawn type's style changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph(createRandomEdge(source, target));
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+    dbState.addEdgeStyle(worksAt, { lineColor: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, { type: company, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
+  });
+
+  it("keeps the drawn vertices and edges when a drawn type's color changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph({
+      ...createRandomEdge(source, target),
+      type: worksAt,
+    });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, { type: person, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
   });
 });

@@ -29,6 +29,7 @@ export * from "./PanelEmptyState";
 export { default as PanelError } from "./PanelError";
 
 export * from "./Dialog";
+export * from "./DiscardChangesDialog";
 export { default as Divider } from "./Divider";
 
 export * from "./EdgePreview";
@@ -38,7 +39,8 @@ export * from "./EmptyState";
 
 export * from "./Field";
 export * from "./FileButton";
-export * from "./Form";
+export * from "./FormError";
+export * from "./FormItem";
 export * from "./Group";
 
 export * from "./IconPicker";

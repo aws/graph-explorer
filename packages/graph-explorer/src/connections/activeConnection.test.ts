@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import type { QueryEngine } from "@shared/types";
 
 import { createStore } from "jotai";
@@ -5,16 +7,22 @@ import { describe, expect, test } from "vite-plus/test";
 
 import type { SavedConnection } from "@/connections";
 
+import { displayVertexTypeConfigsSelector } from "@/core/StateProvider/displayTypeConfigs";
 import {
   activeConnectionIdAtom,
   savedConnectionsAtom,
 } from "@/core/StateProvider/storageAtoms";
-import { createRandomSavedConnection } from "@/utils/testing";
+import {
+  createRandomSavedConnection,
+  DbState,
+  renderHookWithState,
+} from "@/utils/testing";
 
 import {
   activeSavedConnectionSelector,
   activeConnectionAtom,
   queryEngineSelector,
+  useActiveSavedConnection,
 } from "./activeConnection";
 
 function connectionWithEngine(queryEngine: QueryEngine): SavedConnection {
@@ -104,4 +112,49 @@ describe("queryEngineSelector", () => {
       expect(store.get(queryEngineSelector)).toBe(queryEngine);
     },
   );
+
+  test("follows connection switches when a reader starts reading it mid-switch", () => {
+    const gremlin = connectionWithEngine("gremlin");
+    const openCypher = connectionWithEngine("openCypher");
+    const sparql = connectionWithEngine("sparql");
+    const dbState = new DbState()
+      .addInactiveConnection(openCypher)
+      .addInactiveConnection(sparql);
+    dbState.activeConnection = gremlin;
+    const store = createStore();
+    dbState.applyTo(store);
+    store.set(activeConnectionIdAtom, sparql.id);
+    // Like the Connections page's node type list, this reads the engine only
+    // while the active schema has node types.
+    store.sub(displayVertexTypeConfigsSelector, () => {});
+    store.sub(queryEngineSelector, () => {});
+
+    store.set(activeConnectionIdAtom, gremlin.id);
+    store.set(activeConnectionIdAtom, openCypher.id);
+
+    expect(store.get(queryEngineSelector)).toBe("openCypher");
+    expect(store.get(activeConnectionAtom)?.queryEngine).toBe("openCypher");
+  });
+});
+
+describe("useActiveSavedConnection", () => {
+  test("gives the active saved connection", () => {
+    const dbState = new DbState();
+
+    const { result } = renderHookWithState(
+      () => useActiveSavedConnection(),
+      dbState,
+    );
+
+    expect(result.current).toBe(dbState.activeConnection);
+  });
+
+  test("gives null when no connection is active", () => {
+    const { result } = renderHookWithState(
+      () => useActiveSavedConnection(),
+      new DbState().withNoActiveConnection(),
+    );
+
+    expect(result.current).toBeNull();
+  });
 });

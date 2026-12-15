@@ -36,7 +36,7 @@ export function SelectLayout({
         </div>
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="F_COSE">Force Directed (F0Cose)</SelectItem>
+        <SelectItem value="F_COSE">Force Directed (fCoSE)</SelectItem>
         <SelectItem value="D3">Force Directed (D3)</SelectItem>
         <SelectItem value="CONCENTRIC">Concentric</SelectItem>
         <SelectSeparator />

@@ -93,7 +93,7 @@ Graph Explorer keeps its connections, schema, and exploration sessions in the br
 
 ## Check the setup
 
-1. Request the health check through the reverse proxy: `curl -i https://app.example.com/graph/status`. A signed-in caller gets a 200 response, and a caller who isn't signed in gets whatever your authentication layer returns.
+1. Request the health check through the reverse proxy: `curl -i https://app.example.com/graph/status`. Supply credentials using the method your authentication layer requires to test the signed-in request; it should return 200. Without credentials, the response depends on that layer.
 2. Open `https://app.example.com/graph/explorer/` in a browser while signed in. The page loads without a "Reverse proxy misconfigured" error.
 3. Add a connection, run a query, and confirm results come back. A page that loads and then fails every query points to a rule that forwards only `/graph/explorer/`.
 4. Confirm that port `9250` isn't reachable from any other machine.

@@ -18,6 +18,7 @@ import {
   abortableFetch,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import { createOpenCypherExplorer } from "./openCypherExplorer";
@@ -117,27 +118,84 @@ describe("createOpenCypherExplorer", () => {
       );
     });
 
-    it("falls back to query-based discovery when summary API fails", async () => {
-      mockFetch
-        .mockResolvedValueOnce(
-          new Response("Not Found", {
-            status: 404,
-            headers: { "Content-Type": "text/plain" },
-          }),
-        )
-        .mockImplementation(() =>
-          Promise.resolve(jsonResponse({ results: [] })),
+    const graphSummary = {
+      numNodes: 10,
+      numEdges: 5,
+      nodeLabels: ["Person"],
+      edgeLabels: ["knows"],
+    };
+
+    async function fetchSchemaGivenSummaryResponse(
+      connection: NormalizedConnection,
+      summaryResponse: Response,
+    ) {
+      // The server logger also calls fetch, so route by path, not call order.
+      mockFetch.mockImplementation(input => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const isSummaryRequest = url.pathname.endsWith("/summary");
+        return Promise.resolve(
+          isSummaryRequest ? summaryResponse : jsonResponse({ results: [] }),
         );
+      });
 
       const explorer = createOpenCypherExplorer(
-        createConnection(),
+        connection,
         createFeatureFlags(),
       );
-      const schema = await explorer.fetchSchema();
+      return explorer.fetchSchema();
+    }
 
-      expect(schema).toBeDefined();
-      expect(schema).toHaveProperty("vertices");
-      expect(schema).toHaveProperty("edges");
+    it("falls back to query-based discovery when summary API fails", async () => {
+      const schema = await fetchSchemaGivenSummaryResponse(
+        createConnection(),
+        new Response("Not Found", {
+          status: 404,
+          headers: { "Content-Type": "text/plain" },
+        }),
+      );
+
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
+    });
+
+    it("uses the Neptune Database summary from the response payload", async () => {
+      const schema = await fetchSchemaGivenSummaryResponse(
+        createConnection(),
+        jsonResponse({ payload: { graphSummary } }),
+      );
+
+      expect(schema.totalVertices).toBe(10);
+      expect(schema.totalEdges).toBe(5);
+    });
+
+    it("uses the Neptune Analytics summary from the top of the response", async () => {
+      const schema = await fetchSchemaGivenSummaryResponse(
+        createConnection({ serviceType: "neptune-graph" }),
+        jsonResponse({ graphSummary }),
+      );
+
+      expect(schema.totalVertices).toBe(10);
+      expect(schema.totalEdges).toBe(5);
+    });
+
+    it("ignores a top-level summary on a Neptune Database connection", async () => {
+      const schema = await fetchSchemaGivenSummaryResponse(
+        createConnection(),
+        jsonResponse({ graphSummary }),
+      );
+
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
+    });
+
+    it("ignores a payload summary on a Neptune Analytics connection", async () => {
+      const schema = await fetchSchemaGivenSummaryResponse(
+        createConnection({ serviceType: "neptune-graph" }),
+        jsonResponse({ payload: { graphSummary } }),
+      );
+
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
     });
   });
 
@@ -159,9 +217,10 @@ describe("createOpenCypherExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -175,9 +234,10 @@ describe("createOpenCypherExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "MATCH (n) RETURN n LIMIT 10" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);

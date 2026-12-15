@@ -2,36 +2,38 @@ import type { ConnectionConfig } from "@shared/types";
 
 import { saveAs } from "file-saver";
 
-import type { ConfigurationContextProps } from "@/core/StateProvider/typeConfigTypes";
-
 import { apiUrl } from "@/connector/utils/apiUrl";
 import { toJsonFileData } from "@/utils/fileData";
 
 import type { ExportedConnectionFile } from "./parseConnectionFile";
+import type { ConnectionWithSchema } from "./prepareConnectionForExport";
 
 import { isDirectConnection, normalizeUrl } from "./normalizeConnection";
 
 export default function saveConnectionToFile(
-  config: ConfigurationContextProps,
+  connectionWithSchema: ConnectionWithSchema,
 ) {
-  const { graphDbUrl, ...connection } = config.connection ?? {};
+  const { graphDbUrl, ...connection } = connectionWithSchema.connection ?? {};
   const normalizedGraphDbUrl = normalizeUrl(graphDbUrl);
   const exportableConnection: ExportedConnectionFile = {
-    id: config.id,
-    displayLabel: config.displayLabel || config.id,
+    id: connectionWithSchema.id,
+    displayLabel: connectionWithSchema.displayLabel || connectionWithSchema.id,
     connection: {
       ...connection,
-      queryEngine: config.connection?.queryEngine || "gremlin",
+      queryEngine: connectionWithSchema.connection?.queryEngine || "gremlin",
       // A connection with no URL must omit the key entirely; a present "" fails the z.url() check on import.
       ...(normalizedGraphDbUrl && { graphDbUrl: normalizedGraphDbUrl }),
-      ...legacyConnectionFields(config.connection, normalizedGraphDbUrl),
+      ...legacyConnectionFields(
+        connectionWithSchema.connection,
+        normalizedGraphDbUrl,
+      ),
     },
     schema: {
-      vertices: config.schema.vertices,
-      edges: config.schema.edges,
-      prefixes: config.schema.prefixes,
-      lastUpdate: config.schema.lastUpdate,
-      edgeConnections: config.schema.edgeConnections,
+      vertices: connectionWithSchema.schema.vertices,
+      edges: connectionWithSchema.schema.edges,
+      prefixes: connectionWithSchema.schema.prefixes,
+      lastUpdate: connectionWithSchema.schema.lastUpdate,
+      edgeConnections: connectionWithSchema.schema.edgeConnections,
     },
   };
 

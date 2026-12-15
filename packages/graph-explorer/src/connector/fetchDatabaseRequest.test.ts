@@ -28,6 +28,7 @@ import {
   abortableFetch,
   normalizeHeaders,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import { fetchDatabaseRequest } from "./fetchDatabaseRequest";
@@ -321,12 +322,15 @@ describe("fetchDatabaseRequest", () => {
       const cause = new TypeError("Failed to fetch");
       mockFetch.mockRejectedValue(cause);
 
-      const error = await fetchDatabaseRequest(
-        directConnection("http://db.example.com:8182"),
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(
+          directConnection("http://db.example.com:8182"),
+          featureFlags,
+          "gremlin",
+          { method: "POST" },
+        ),
+        InsecureDatabaseUrlError,
+      );
 
       expect(error).toStrictEqual(
         new InsecureDatabaseUrlError("http://db.example.com:8182", cause),
@@ -367,12 +371,15 @@ describe("fetchDatabaseRequest", () => {
         const cause = new TypeError("Failed to fetch");
         mockFetch.mockRejectedValue(cause);
 
-        const error = await fetchDatabaseRequest(
-          directConnection(graphDbUrl),
-          featureFlags,
-          "gremlin",
-          { method: "POST" },
-        ).catch(e => e);
+        const error = await rejectionOf(
+          fetchDatabaseRequest(
+            directConnection(graphDbUrl),
+            featureFlags,
+            "gremlin",
+            { method: "POST" },
+          ),
+          DatabaseUnreachableError,
+        );
 
         expect(error).toStrictEqual(
           new DatabaseUnreachableError(`${graphDbUrl}/gremlin`, cause),
@@ -385,12 +392,15 @@ describe("fetchDatabaseRequest", () => {
       const cause = new TypeError("Failed to fetch");
       mockFetch.mockRejectedValue(cause);
 
-      const error = await fetchDatabaseRequest(
-        directConnection("http://db.example.com:8182"),
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(
+          directConnection("http://db.example.com:8182"),
+          featureFlags,
+          "gremlin",
+          { method: "POST" },
+        ),
+        DatabaseUnreachableError,
+      );
 
       expect(error).toStrictEqual(
         new DatabaseUnreachableError(
@@ -405,12 +415,15 @@ describe("fetchDatabaseRequest", () => {
       const cause = new TypeError("Failed to fetch");
       mockFetch.mockRejectedValue(cause);
 
-      const error = await fetchDatabaseRequest(
-        createConnection({ graphDbUrl: "http://db.example.com:8182" }),
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(
+          createConnection({ graphDbUrl: "http://db.example.com:8182" }),
+          featureFlags,
+          "gremlin",
+          { method: "POST" },
+        ),
+        ServerConnectionError,
+      );
 
       expect(error).toStrictEqual(
         new ServerConnectionError(
@@ -731,12 +744,12 @@ describe("fetchDatabaseRequest", () => {
       };
       mockFetch.mockResolvedValue(jsonResponse(errorBody, 400));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error).toBeInstanceOf(NetworkError);
       expect(error.data).toStrictEqual(errorBody);
@@ -745,12 +758,12 @@ describe("fetchDatabaseRequest", () => {
     it("preserves the HTTP status code", async () => {
       mockFetch.mockResolvedValue(jsonResponse({ message: "nope" }, 403));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error.statusCode).toBe(403);
     });
@@ -800,12 +813,12 @@ describe("fetchDatabaseRequest", () => {
       const innerError = { code: "ECONNREFUSED", message: "refused" };
       mockFetch.mockResolvedValue(jsonResponse({ error: innerError }, 502));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error.data).toStrictEqual(innerError);
     });
@@ -818,12 +831,12 @@ describe("fetchDatabaseRequest", () => {
         }),
       );
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error.data).toBe("not valid json");
     });
@@ -831,12 +844,12 @@ describe("fetchDatabaseRequest", () => {
     it("returns raw text for non-JSON content", async () => {
       mockFetch.mockResolvedValue(textResponse("Service Unavailable", 503));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error.data).toBe("Service Unavailable");
     });
@@ -861,12 +874,12 @@ describe("fetchDatabaseRequest", () => {
       response.headers.delete("Content-Type");
       mockFetch.mockResolvedValue(response);
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error.message).toBe("no content type");
     });
@@ -876,12 +889,12 @@ describe("fetchDatabaseRequest", () => {
     it("wraps failed to fetch in ServerConnectionError with the URL", async () => {
       mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        ServerConnectionError,
+      );
 
       expect(error).toBeInstanceOf(ServerConnectionError);
       expect(error.url).toBe("http://localhost/gremlin");
@@ -892,12 +905,15 @@ describe("fetchDatabaseRequest", () => {
       const cause = new TypeError("Failed to fetch");
       mockFetch.mockRejectedValue(cause);
 
-      const error = await fetchDatabaseRequest(
-        createConnection({ proxyConnection: false }),
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(
+          createConnection({ proxyConnection: false }),
+          featureFlags,
+          "gremlin",
+          { method: "POST" },
+        ),
+        DatabaseUnreachableError,
+      );
 
       expect(error).toStrictEqual(
         new DatabaseUnreachableError(
@@ -926,12 +942,12 @@ describe("fetchDatabaseRequest", () => {
       const error = new TypeError("Cannot read properties of null");
       mockFetch.mockRejectedValue(error);
 
-      const caught = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const caught = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        ServerConnectionError,
+      );
 
       expect(caught).toBeInstanceOf(ServerConnectionError);
       expect(caught.cause).toBe(error);
@@ -940,12 +956,12 @@ describe("fetchDatabaseRequest", () => {
     it("reports the resolved URL of the endpoint path", async () => {
       mockFetch.mockRejectedValue(new TypeError("Failed to fetch"));
 
-      const caught = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "sparql",
-        { method: "POST" },
-      ).catch(e => e);
+      const caught = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "sparql", {
+          method: "POST",
+        }),
+        ServerConnectionError,
+      );
 
       expect(caught).toBeInstanceOf(ServerConnectionError);
       expect(caught.url).toBe("http://localhost/sparql");
@@ -1013,14 +1029,17 @@ describe("fetchDatabaseRequest", () => {
       mockFetch.mockImplementation(abortableFetch);
       const conn = createConnection({ fetchTimeoutMs: 1 });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
       expect(error.cause).toBeInstanceOf(DOMException);
-      expect(error.cause.name).toBe("TimeoutError");
+      expect(error.cause).toHaveProperty("name", "TimeoutError");
     });
 
     it("throws FetchTimeoutError when the fetch timer fires on a direct connection", async () => {
@@ -1030,14 +1049,17 @@ describe("fetchDatabaseRequest", () => {
         proxyConnection: false,
       });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
       expect(error.cause).toBeInstanceOf(DOMException);
-      expect(error.cause.name).toBe("TimeoutError");
+      expect(error.cause).toHaveProperty("name", "TimeoutError");
     });
 
     it("throws exactly the caller's AbortError when the caller aborts first", async () => {
@@ -1049,7 +1071,7 @@ describe("fetchDatabaseRequest", () => {
       const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
         method: "POST",
         signal: controller.signal,
-      }).catch(e => e);
+      }).catch((e: unknown) => e);
 
       expect(error).toBe(controller.signal.reason);
       expect(error).not.toBeInstanceOf(FetchTimeoutError);
@@ -1063,7 +1085,7 @@ describe("fetchDatabaseRequest", () => {
       const promise = fetchDatabaseRequest(conn, featureFlags, "gremlin", {
         method: "POST",
         signal: controller.signal,
-      }).catch(e => e);
+      }).catch((e: unknown) => e);
 
       // Abort before the fetch timeout's 5ms elapses. `delayedAbortableFetch`
       // won't reject for another 20ms, so by the time this module's catch
@@ -1081,10 +1103,13 @@ describe("fetchDatabaseRequest", () => {
       const conn = createConnection({ fetchTimeoutMs: 5 });
       const controller = new AbortController();
 
-      const promise = fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-        signal: controller.signal,
-      }).catch(e => e);
+      const promise = rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+          signal: controller.signal,
+        }),
+        FetchTimeoutError,
+      );
 
       // Wait for the fetch timeout to fire first, then abort the caller's
       // signal before `delayedAbortableFetch`'s 20ms delay rejects, so both
@@ -1109,9 +1134,12 @@ describe("fetchDatabaseRequest", () => {
       );
       const conn = createConnection({ fetchTimeoutMs: 5 });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error).not.toBeInstanceOf(FetchTimeoutError);
@@ -1122,9 +1150,12 @@ describe("fetchDatabaseRequest", () => {
       mockFetch.mockImplementation((_uri, init) => hangingJsonResponse(init));
       const conn = createConnection({ fetchTimeoutMs: 1 });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
@@ -1135,9 +1166,12 @@ describe("fetchDatabaseRequest", () => {
       mockFetch.mockRejectedValue(cause);
       const conn = createConnection({ fetchTimeoutMs: 240000 });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        ServerConnectionError,
+      );
 
       expect(error).toStrictEqual(
         new ServerConnectionError("http://localhost/gremlin", cause),
@@ -1152,9 +1186,12 @@ describe("fetchDatabaseRequest", () => {
         proxyConnection: false,
       });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        DatabaseUnreachableError,
+      );
 
       expect(error).toStrictEqual(
         new DatabaseUnreachableError(
@@ -1173,9 +1210,12 @@ describe("fetchDatabaseRequest", () => {
       );
       const conn = createConnection({ fetchTimeoutMs: 240000 });
 
-      const error = await fetchDatabaseRequest(conn, featureFlags, "gremlin", {
-        method: "POST",
-      }).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(conn, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        SyntaxError,
+      );
 
       expect(error).toBeInstanceOf(SyntaxError);
     });
@@ -1188,12 +1228,12 @@ describe("fetchDatabaseRequest", () => {
       };
       mockFetch.mockResolvedValue(jsonResponse(errorBody, 500));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -1209,12 +1249,12 @@ describe("fetchDatabaseRequest", () => {
       };
       mockFetch.mockResolvedValue(jsonResponse({ error: innerError }, 500));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -1226,12 +1266,12 @@ describe("fetchDatabaseRequest", () => {
         jsonResponse({ code: "MemoryLimitExceededException" }, 500),
       );
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error).toBeInstanceOf(NetworkError);
       expect(error).not.toBeInstanceOf(DatabaseTimeoutError);
@@ -1240,12 +1280,12 @@ describe("fetchDatabaseRequest", () => {
     it("throws a plain NetworkError for ETIMEDOUT, not DatabaseTimeoutError", async () => {
       mockFetch.mockResolvedValue(jsonResponse({ code: "ETIMEDOUT" }, 500));
 
-      const error = await fetchDatabaseRequest(
-        connection,
-        featureFlags,
-        "gremlin",
-        { method: "POST" },
-      ).catch(e => e);
+      const error = await rejectionOf(
+        fetchDatabaseRequest(connection, featureFlags, "gremlin", {
+          method: "POST",
+        }),
+        NetworkError,
+      );
 
       expect(error).toBeInstanceOf(NetworkError);
       expect(error).not.toBeInstanceOf(DatabaseTimeoutError);

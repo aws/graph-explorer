@@ -1,7 +1,29 @@
 /**
- * Captures the docs landing page screenshots from a running Graph Explorer and
- * a Gremlin Server loaded with the air routes sample. See
- * `docs/agents/docs-screenshots.md` for the setup.
+ * Captures the three docs landing page screenshots from a running Graph
+ * Explorer and a Gremlin Server loaded with the air routes sample, and writes
+ * over the files in `packages/docs/public/images/`, which
+ * `packages/docs/src/pages/index.astro` loads by name.
+ *
+ * Setup, from the repo root:
+ *
+ * 1. Start Gremlin Server with the sample on loopback. The sample config binds
+ *    to the host name `database`, so the server exits without
+ *    `--hostname database`. It is ready when `g.V().count()` returns 3749.
+ *
+ *    docker run -d --name gx-screens-gremlin --hostname database \
+ *      -p 127.0.0.1:18182:8182 \
+ *      -v "$PWD/samples/air_routes/sample:/opt/gremlin-server/sample:ro" \
+ *      --entrypoint /opt/gremlin-server/bin/gremlin-server.sh \
+ *      tinkerpop/gremlin-server:3.8 \
+ *      /opt/gremlin-server/sample/conf/gremlin-server-air-routes.yaml
+ *
+ * 2. Start the app: `PROXY_SERVER_PORT=9251 GRAPH_EXP_DEV_PORT=5188 vp run dev`.
+ *    Pass `--app` when you change the dev port.
+ * 3. Run this script. It needs Google Chrome.
+ * 4. Stop what you started: `docker rm -f gx-screens-gremlin`, then the dev
+ *    server.
+ *
+ * Retake all three together, and compare each with the version on `main`.
  *
  * vpx packages/docs/screenshots/capture.ts [--app <url>] [--db <url>] [--out <dir>] [--only graph,schema,data]
  */

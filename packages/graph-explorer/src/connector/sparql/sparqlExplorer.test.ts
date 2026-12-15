@@ -13,12 +13,16 @@ import {
 import type { NormalizedConnection } from "@/connections";
 import type { FeatureFlags } from "@/core";
 
+import { createVertexId } from "@/core";
 import { DatabaseTimeoutError, FetchTimeoutError } from "@/utils";
 import {
   abortableFetch,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
+
+import type { BlankNodesMap } from "./types";
 
 import { createSparqlExplorer } from "./sparqlExplorer";
 
@@ -45,6 +49,10 @@ function jsonResponse(body: unknown): Response {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function isSparqlRequest(input: RequestInfo | URL) {
+  return input instanceof URL && input.pathname === "/sparql";
 }
 
 describe("createSparqlExplorer", () => {
@@ -93,16 +101,18 @@ describe("createSparqlExplorer", () => {
     });
 
     it("falls back to query-based discovery when summary API fails", async () => {
-      mockFetch
-        .mockResolvedValueOnce(
-          new Response("Not Found", {
-            status: 404,
-            headers: { "Content-Type": "text/plain" },
-          }),
-        )
-        .mockImplementation(() =>
-          Promise.resolve(jsonResponse({ results: { bindings: [] } })),
+      // The server logger also calls fetch, so route by path, not call order.
+      mockFetch.mockImplementation(input => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        return Promise.resolve(
+          url.pathname.endsWith("/statistics/summary")
+            ? new Response("Not Found", {
+                status: 404,
+                headers: { "Content-Type": "text/plain" },
+              })
+            : jsonResponse({ results: { bindings: [] } }),
         );
+      });
 
       const explorer = createSparqlExplorer(
         createConnection(),
@@ -111,9 +121,8 @@ describe("createSparqlExplorer", () => {
       );
       const schema = await explorer.fetchSchema();
 
-      expect(schema).toBeDefined();
-      expect(schema).toHaveProperty("vertices");
-      expect(schema).toHaveProperty("edges");
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
     });
   });
 
@@ -136,9 +145,10 @@ describe("createSparqlExplorer", () => {
         new Map(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("TimeLimitExceededException");
@@ -153,9 +163,10 @@ describe("createSparqlExplorer", () => {
         new Map(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "SELECT * WHERE { ?s ?p ?o } LIMIT 10" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
@@ -227,6 +238,70 @@ describe("createSparqlExplorer", () => {
         new URL("https://my-neptune:8182/rdf/statistics/summary?mode=basic"),
         expect.objectContaining({ method: "GET" }),
       );
+    });
+  });
+
+  describe("neighbor expansion", () => {
+    it("counts an edge-only blank node neighbor through the blank node path", async () => {
+      const sourceId = "http://example.org/laureate/259";
+      const blankNodeId = "d31718c5856d46f9aa8963926f0fd13299";
+      const neighborsBody = {
+        head: { vars: ["subject", "predicate", "object"] },
+        results: {
+          bindings: [
+            {
+              subject: { type: "uri", value: sourceId },
+              predicate: {
+                type: "uri",
+                value: "http://example.org/deathPlace",
+              },
+              object: { type: "bnode", value: blankNodeId },
+            },
+          ],
+        },
+      };
+      const emptyBody = { head: { vars: [] }, results: { bindings: [] } };
+      let sparqlRequests = 0;
+      mockFetch.mockImplementation(input => {
+        const isFirstSparqlRequest =
+          isSparqlRequest(input) && sparqlRequests++ === 0;
+        return Promise.resolve(
+          jsonResponse(isFirstSparqlRequest ? neighborsBody : emptyBody),
+        );
+      });
+
+      const blankNodes: BlankNodesMap = new Map();
+      const explorer = createSparqlExplorer(
+        createConnection(),
+        createFeatureFlags(),
+        blankNodes,
+      );
+
+      const neighbors = await explorer.fetchNeighbors({
+        vertexId: createVertexId(sourceId),
+      });
+      const counts = await explorer.neighborCounts({
+        vertexIds: neighbors.vertices.map(v => v.id),
+      });
+      const sentQueries = mockFetch.mock.calls
+        .filter(([input]) => isSparqlRequest(input))
+        .slice(1)
+        .map(([, init]) =>
+          typeof init?.body === "string" ? decodeURIComponent(init.body) : "",
+        );
+
+      expect(neighbors.vertices.map(v => v.isBlankNode)).toStrictEqual([true]);
+      expect(blankNodes.has(createVertexId(blankNodeId))).toBe(true);
+      expect(sentQueries.length).toBeGreaterThan(0);
+      expect(
+        sentQueries.some(query => query.includes(`<${blankNodeId}>`)),
+      ).toBe(false);
+      expect(
+        sentQueries.some(query => query.includes("isBlank(?neighbor)")),
+      ).toBe(true);
+      expect(counts.counts.map(c => c.vertexId)).toStrictEqual([
+        createVertexId(blankNodeId),
+      ]);
     });
   });
 });

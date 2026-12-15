@@ -10,6 +10,7 @@ import type { GraphViewLayout } from "./graphViewLayout";
 
 import {
   useGraphViewSidebar,
+  useHighlightOnExpand,
   useTableViewSize,
   useViewToggles,
 } from "./graphViewLayout";
@@ -237,6 +238,39 @@ describe("useGraphViewSidebar", () => {
     act(() => result.current.toggleDetailsAutoOpen());
 
     expect(result.current.detailsAutoOpenOnSelection).toBe(false);
+  });
+});
+
+describe("useHighlightOnExpand", () => {
+  it("is on when the stored layout has no value (older data)", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout(),
+    );
+
+    expect(result.current[0]).toBe(true);
+  });
+
+  it("is off when stored off", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout({ highlightOnExpand: false }),
+    );
+
+    expect(result.current[0]).toBe(false);
+  });
+
+  it("reads back what it sets", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout(),
+    );
+
+    act(() => result.current[1](false));
+    expect(result.current[0]).toBe(false);
+
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
   });
 });
 

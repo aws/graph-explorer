@@ -57,6 +57,7 @@ const storedGraphViewLayoutSchema = z.object({
   activeToggles: z.set(toggleableViewSchema),
   tableView: z.object({ height: z.number() }).optional(),
   detailsAutoOpenOnSelection: z.boolean().optional(),
+  highlightOnExpand: z.boolean().optional(),
   layoutAlgorithm: storedLayoutNameSchema,
 });
 export type GraphViewLayout = z.infer<typeof storedGraphViewLayoutSchema>;
@@ -79,6 +80,7 @@ export const defaultGraphViewLayout: GraphViewLayout = {
   activeToggles: new Set(["graph-viewer", "table-view"]),
   activeSidebarItem: "search",
   detailsAutoOpenOnSelection: true,
+  highlightOnExpand: true,
   sidebar: { width: DEFAULT_SIDEBAR_WIDTH },
   tableView: { height: DEFAULT_TABLE_VIEW_HEIGHT },
   layoutAlgorithm: DEFAULT_LAYOUT_NAME,

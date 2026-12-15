@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-05
-- **Related:** `connector/sparql/fragments.ts` (`SHORT_ESCAPES` and `FORBIDDEN_IRI_CHARS`, the one place each is implemented); `connector/queryValueError.ts` (`UnescapableValueError`); `docs/agents/connectors.md`. Issue #2020.
+- **Related:** `connector/sparql/fragments.ts` (`SHORT_ESCAPES` and `FORBIDDEN_IRI_CHARS`, the one place each is implemented); `connector/queryValueError.ts` (`UnescapableValueError`); `AGENTS.md`. Issue #2020.
 
 ## Context
 

@@ -20,6 +20,7 @@ import {
   bodySentTo,
   headersSentTo,
   stubDocumentUrl,
+  rejectionOf,
 } from "@/utils/testing";
 
 import { createGremlinExplorer } from "./gremlinExplorer";
@@ -99,16 +100,18 @@ describe("createGremlinExplorer", () => {
     });
 
     it("falls back to query-based discovery when summary API fails", async () => {
-      mockFetch
-        .mockResolvedValueOnce(
-          new Response("Not Found", {
-            status: 404,
-            headers: { "Content-Type": "text/plain" },
-          }),
-        )
-        .mockImplementation(() =>
-          Promise.resolve(jsonResponse(emptyGremlinList)),
+      // The server logger also calls fetch, so route by path, not call order.
+      mockFetch.mockImplementation(input => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        return Promise.resolve(
+          url.pathname.endsWith("/statistics/summary")
+            ? new Response("Not Found", {
+                status: 404,
+                headers: { "Content-Type": "text/plain" },
+              })
+            : jsonResponse(emptyGremlinList),
         );
+      });
 
       const explorer = createGremlinExplorer(
         createConnection(),
@@ -116,9 +119,8 @@ describe("createGremlinExplorer", () => {
       );
       const schema = await explorer.fetchSchema();
 
-      expect(schema).toBeDefined();
-      expect(schema).toHaveProperty("vertices");
-      expect(schema).toHaveProperty("edges");
+      expect(schema.totalVertices).toBe(0);
+      expect(schema.totalEdges).toBe(0);
     });
   });
 
@@ -144,9 +146,10 @@ describe("createGremlinExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "g.V().limit(10)" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "g.V().limit(10)" }),
+        DatabaseTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(DatabaseTimeoutError);
       expect(error.databaseCode).toBe("java.util.concurrent.TimeoutException");
@@ -160,9 +163,10 @@ describe("createGremlinExplorer", () => {
         createFeatureFlags(),
       );
 
-      const error = await explorer
-        .rawQuery({ query: "g.V().limit(10)" })
-        .catch(e => e);
+      const error = await rejectionOf(
+        explorer.rawQuery({ query: "g.V().limit(10)" }),
+        FetchTimeoutError,
+      );
 
       expect(error).toBeInstanceOf(FetchTimeoutError);
       expect(error.timeoutMs).toBe(1);
@@ -345,7 +349,7 @@ describe("createGremlinExplorer", () => {
         )
         .map(([, init]) => init?.body)
         .filter(body => typeof body === "string")
-        .map(body => JSON.parse(body));
+        .map((body): unknown => JSON.parse(body));
       expect(bodies.length).toBeGreaterThanOrEqual(4);
       for (const body of bodies) {
         expect(body).toMatchObject({ language: "gremlin-lang" });

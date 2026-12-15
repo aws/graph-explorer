@@ -1,3 +1,5 @@
+import type { NeptuneServiceType } from "@shared/types";
+
 import type { NormalizedConnection } from "@/connections";
 import type { FeatureFlags } from "@/core";
 
@@ -24,16 +26,21 @@ function _openCypherFetch(
   featureFlags: FeatureFlags,
   options?: ExplorerRequestOptions,
 ) {
-  return async (queryTemplate: string) => {
+  return async <TResult>(queryTemplate: string) => {
     logger.debug(queryTemplate);
-    return fetchDatabaseRequest(connection, featureFlags, "openCypher", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    return fetchDatabaseRequest<TResult>(
+      connection,
+      featureFlags,
+      "openCypher",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ query: queryTemplate }),
+        ...options,
       },
-      body: JSON.stringify({ query: queryTemplate }),
-      ...options,
-    });
+    );
   };
 }
 
@@ -116,35 +123,58 @@ export function createOpenCypherExplorer(
   } satisfies Explorer;
 }
 
+/** Response of Neptune Database's `pg/statistics/summary` endpoint. */
+type NeptuneDbSummaryResponse = { payload: { graphSummary: GraphSummary } };
+
+/** Response of Neptune Analytics' `summary` endpoint. */
+type NeptuneAnalyticsSummaryResponse = { graphSummary: GraphSummary };
+
 async function fetchSummary(
-  serviceType: string,
+  serviceType: NeptuneServiceType,
   connection: NormalizedConnection,
   featureFlags: FeatureFlags,
   options?: RequestInit,
 ) {
   try {
-    const endpoint =
-      serviceType === DEFAULT_SERVICE_TYPE
-        ? "pg/statistics/summary?mode=basic"
-        : "summary?mode=basic";
-    const response = await fetchDatabaseRequest(
+    if (serviceType === DEFAULT_SERVICE_TYPE) {
+      return await fetchNeptuneDbSummary(connection, featureFlags, options);
+    }
+    return await fetchNeptuneAnalyticsSummary(
       connection,
       featureFlags,
-      endpoint,
-      {
-        method: "GET",
-        ...options,
-      },
-    );
-
-    return (
-      (response.payload
-        ? (response.payload.graphSummary as GraphSummary)
-        : (response.graphSummary as GraphSummary)) || undefined
+      options,
     );
   } catch (e) {
     if (env.DEV) {
       logger.error("[Summary API]", e);
     }
   }
+}
+
+async function fetchNeptuneDbSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneDbSummaryResponse>(
+    connection,
+    featureFlags,
+    "pg/statistics/summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.payload.graphSummary;
+}
+
+async function fetchNeptuneAnalyticsSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneAnalyticsSummaryResponse>(
+    connection,
+    featureFlags,
+    "summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.graphSummary;
 }

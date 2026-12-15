@@ -3,7 +3,7 @@ import * as fileSaver from "file-saver";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { ConfigurationContextProps } from "@/core";
+import type { SavedConnection } from "@/connections";
 
 import { stubDocumentUrl } from "@/utils/testing";
 import { createRandomSavedConnection } from "@/utils/testing/randomData";
@@ -16,18 +16,10 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 const saveAsMock = vi.mocked(fileSaver.saveAs);
 const toastErrorMock = vi.mocked(toast.error);
 
-function makeConfig(
-  connection: ConfigurationContextProps["connection"],
-): ConfigurationContextProps {
-  return {
-    ...createRandomSavedConnection(),
-    connection,
-    schema: { vertices: [], edges: [] },
-    totalVertices: 0,
-    vertexTypes: [],
-    totalEdges: 0,
-    edgeTypes: [],
-  };
+function makeConnection(
+  connection: SavedConnection["connection"],
+): SavedConnection {
+  return { ...createRandomSavedConnection(), connection };
 }
 
 describe("exportConnectionWithFeedback", () => {
@@ -37,7 +29,11 @@ describe("exportConnectionWithFeedback", () => {
 
   it("exports a connection that has a url and reports success", () => {
     const exported = exportConnectionWithFeedback(
-      makeConfig({ graphDbUrl: "https://example.com", queryEngine: "gremlin" }),
+      makeConnection({
+        graphDbUrl: "https://example.com",
+        queryEngine: "gremlin",
+      }),
+      undefined,
     );
 
     expect(exported).toBe(true);
@@ -47,7 +43,8 @@ describe("exportConnectionWithFeedback", () => {
 
   it("reports failure and does not export when the url is only whitespace", () => {
     const exported = exportConnectionWithFeedback(
-      makeConfig({ graphDbUrl: "  \r\n  ", queryEngine: "gremlin" }),
+      makeConnection({ graphDbUrl: "  \r\n  ", queryEngine: "gremlin" }),
+      undefined,
     );
 
     expect(exported).toBe(false);
@@ -59,7 +56,11 @@ describe("exportConnectionWithFeedback", () => {
     stubDocumentUrl("http://localhost/renamed/");
 
     const exported = exportConnectionWithFeedback(
-      makeConfig({ graphDbUrl: "https://example.com", queryEngine: "gremlin" }),
+      makeConnection({
+        graphDbUrl: "https://example.com",
+        queryEngine: "gremlin",
+      }),
+      undefined,
     );
 
     expect(exported).toBe(false);
@@ -70,7 +71,10 @@ describe("exportConnectionWithFeedback", () => {
   });
 
   it("reports failure and does not export when there is no connection", () => {
-    const exported = exportConnectionWithFeedback(makeConfig(undefined));
+    const exported = exportConnectionWithFeedback(
+      makeConnection(undefined),
+      undefined,
+    );
 
     expect(exported).toBe(false);
     expect(saveAsMock).not.toHaveBeenCalled();

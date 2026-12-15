@@ -33,6 +33,11 @@ class IconRegistry {
     return () => this.#listeners.delete(listener);
   };
 
+  /** Whether the icon failed to resolve, which is final. */
+  isUnresolvable(id: IconSourceId): boolean {
+    return this.#unresolvable.has(id);
+  }
+
   /** Lucide resolutions still running. Tests only. */
   get pendingCount(): number {
     return this.#inFlight.size;
@@ -104,6 +109,8 @@ class IconRegistry {
     if (svg === null) {
       logger.warn("Failed to resolve lucide icon", name);
       this.#unresolvable.add(id);
+      // The snapshot is unchanged, but whoever waits on this icon must learn it settled.
+      this.#notify();
       return;
     }
     // Lucide markup always carries a viewBox.

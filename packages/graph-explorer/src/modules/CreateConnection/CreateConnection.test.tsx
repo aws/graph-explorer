@@ -14,18 +14,17 @@ import {
 } from "@/connections";
 import {
   allGraphSessionsAtom,
-  type ConfigurationContextProps,
   savedConnectionsAtom,
   getAppStore,
   schemaAtom,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
-import { mergeConfiguration } from "@/core/StateProvider/typeConfigs";
 import {
   createRandomEdgeId,
   createRandomSavedConnection,
   createRandomSchema,
   createRandomVertexId,
+  preloadSavedConnections,
   TestProvider,
 } from "@/utils/testing";
 
@@ -135,18 +134,7 @@ describe("CreateConnection", () => {
       };
       const store = renderCreateConnection(
         <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(
-              null,
-              existingConnection,
-              new Map(),
-              new Map(),
-            ),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
+          existingConnection={existingConnection}
           onClose={vi.fn()}
         />,
       );
@@ -390,16 +378,7 @@ describe("CreateConnection", () => {
         }),
       };
       const store = renderCreateConnection(
-        <CreateConnection
-          existingConfig={{
-            ...mergeConfiguration(null, connection, new Map(), new Map()),
-            totalVertices: 0,
-            vertexTypes: [],
-            totalEdges: 0,
-            edgeTypes: [],
-          }}
-          onClose={vi.fn()}
-        />,
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
       );
       const schema = createRandomSchema();
       const session = {
@@ -447,6 +426,44 @@ describe("CreateConnection", () => {
     });
   });
 
+  describe("saving a connection stored without a query language", () => {
+    function renderStoredConnection() {
+      const connection: SavedConnection = {
+        ...createRandomSavedConnection(),
+        connection: { graphDbUrl: "https://database.example.com:8182/" },
+      };
+      const store = renderCreateConnection(
+        <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
+      );
+      const schema = createRandomSchema();
+      const session = {
+        vertices: new Set([createRandomVertexId()]),
+        edges: new Set([createRandomEdgeId()]),
+        layout: "F_COSE" as const,
+      };
+      store.set(savedConnectionsAtom, new Map([[connection.id, connection]]));
+      store.set(schemaAtom, new Map([[connection.id, schema]]));
+      store.set(allGraphSessionsAtom, new Map([[connection.id, session]]));
+      return { store, connection, schema, session };
+    }
+
+    test("keeps the schema and graph session when saved unchanged", async () => {
+      const user = userEvent.setup();
+      const { store, connection, schema, session } = renderStoredConnection();
+
+      expect(screen.getByRole("textbox", { name: "Database URL" })).toHaveValue(
+        "https://database.example.com:8182",
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Update Connection" }),
+      );
+
+      expect(store.get(schemaAtom).get(connection.id)).toBe(schema);
+      expect(store.get(allGraphSessionsAtom).get(connection.id)).toBe(session);
+    });
+  });
+
   test("labels the override field Neighbor Expansion Limit", async () => {
     const user = userEvent.setup();
     renderCreateConnection(<CreateConnection onClose={vi.fn()} />);
@@ -472,7 +489,7 @@ describe("CreateConnection", () => {
     expect(
       screen.getByRole("checkbox", { name: "Set a fetch timeout" }),
     ).toHaveAccessibleDescription(
-      "Cancels a request that runs longer than the timeout. Useful for large datasets that are slow to fetch.",
+      "Cancels a request that runs longer than the timeout, up to 24 hours. Useful for large datasets that are slow to fetch.",
     );
     expect(
       screen.getByRole("checkbox", {
@@ -520,9 +537,7 @@ describe("CreateConnection", () => {
       <TestProvider client={createQueryClient()} store={store}>
         <TooltipProvider>
           <CreateConnection
-            existingConfig={
-              { id: connectionId, connection } as ConfigurationContextProps
-            }
+            existingConnection={{ id: connectionId, connection }}
             onClose={vi.fn()}
           />
         </TooltipProvider>
@@ -660,6 +675,103 @@ describe("CreateConnection", () => {
     ).toBeInTheDocument();
   });
 
+  test("refuses to save a fetch timeout above 24 hours", async () => {
+    const user = userEvent.setup();
+    const store = renderCreateConnection(
+      <CreateConnection onClose={vi.fn()} />,
+    );
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Database URL" }),
+      "https://g.example.com",
+    );
+    await openAdvancedOptions(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: /Set a fetch timeout/ }),
+    );
+    const fetchTimeout = screen.getByRole("spinbutton", {
+      name: "Fetch Timeout (ms)",
+    });
+    await user.clear(fetchTimeout);
+    await user.type(fetchTimeout, "86400001");
+    await user.click(screen.getByRole("button", { name: "Add Connection" }));
+
+    expect(store.get(savedConnectionsAtom)).toHaveLength(0);
+    expect(
+      screen.getByText("Enter 86400000 (24 hours) or less"),
+    ).toBeInTheDocument();
+  });
+
+  test("caps the fetch timeout field's spin buttons at 24 hours", async () => {
+    const user = userEvent.setup();
+    renderCreateConnection(<CreateConnection onClose={vi.fn()} />);
+
+    await openAdvancedOptions(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: /Set a fetch timeout/ }),
+    );
+
+    expect(
+      screen.getByRole("spinbutton", { name: "Fetch Timeout (ms)" }),
+    ).toHaveAttribute("max", "86400000");
+  });
+
+  /**
+   * BACKWARD COMPATIBILITY: A FETCH TIMEOUT ABOVE 24 HOURS
+   *
+   * An earlier version saved any whole-number fetch timeout, so a stored
+   * connection can hold one above the 24-hour cap. Editing it must show the
+   * stored value and refuse to save it, never clamp or drop it.
+   *
+   * DO NOT delete or weaken this test without confirming no stored connection
+   * still holds a fetch timeout above 24 hours.
+   */
+  describe("backward compatibility: a connection saved with a fetch timeout above 24 hours", () => {
+    test("shows the stored value and refuses to save an edit", async () => {
+      const user = userEvent.setup();
+      const legacy: SavedConnection = {
+        id: createNewConnectionId(),
+        displayLabel: "Legacy 25h",
+        connection: {
+          graphDbUrl: "https://db.example.com",
+          queryEngine: "gremlin",
+          fetchTimeoutMs: 90_000_000,
+        },
+      };
+      const { store } = await preloadSavedConnections(legacy);
+      const connection = store.get(savedConnectionsAtom).get(legacy.id);
+      if (!connection) {
+        throw new Error("The stored connection did not load");
+      }
+      render(
+        <TestProvider client={createQueryClient()} store={store}>
+          <TooltipProvider>
+            <CreateConnection
+              existingConnection={connection}
+              onClose={vi.fn()}
+            />
+          </TooltipProvider>
+        </TestProvider>,
+      );
+
+      expect(
+        screen.getByRole("spinbutton", { name: "Fetch Timeout (ms)" }),
+      ).toHaveValue(90_000_000);
+
+      await user.type(screen.getByRole("textbox", { name: "Name" }), " edited");
+      await user.click(
+        screen.getByRole("button", { name: "Update Connection" }),
+      );
+
+      expect(
+        screen.getByText("Enter 86400000 (24 hours) or less"),
+      ).toBeInTheDocument();
+      expect(store.get(savedConnectionsAtom).get(legacy.id)).toStrictEqual(
+        connection,
+      );
+    });
+  });
+
   test("refuses to save a neighbor expansion limit of 0", async () => {
     const user = userEvent.setup();
     const store = renderCreateConnection(
@@ -721,16 +833,7 @@ describe("CreateConnection", () => {
     };
 
     renderCreateConnection(
-      <CreateConnection
-        existingConfig={{
-          ...mergeConfiguration(null, connection, new Map(), new Map()),
-          totalVertices: 0,
-          vertexTypes: [],
-          totalEdges: 0,
-          edgeTypes: [],
-        }}
-        onClose={vi.fn()}
-      />,
+      <CreateConnection existingConnection={connection} onClose={vi.fn()} />,
     );
 
     expect(screen.getByLabelText("Name")).toHaveValue(connection.id);

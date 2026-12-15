@@ -28,11 +28,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { useActiveSavedConnection } from "@/connections";
 import {
   activeConnectionIdAtom,
   type PrefixTypeConfig,
   schemaAtom,
-  useConfiguration,
 } from "@/core";
 import { usePrefixes } from "@/core/StateProvider/schema";
 
@@ -198,7 +198,7 @@ function EditPrefixModal({
   opened: boolean;
   onClose: () => void;
 }) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   const [hasError, setError] = useState(false);
   const [form, setForm] = useState<PrefixForm>({
@@ -213,7 +213,7 @@ function EditPrefixModal({
     }));
   };
 
-  const connectionId = config?.id;
+  const connectionId = savedConnection?.id;
   const onSave = useAtomCallback(
     useCallback(
       (_get, set, prefix: string, uri: string) => {

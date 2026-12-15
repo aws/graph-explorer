@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef, CSSProperties } from "react";
 
 import { PencilIcon } from "lucide-react";
+import { useId } from "react";
 import { HexColorInput, HexColorPicker } from "react-colorful";
 
 import {
@@ -13,18 +14,29 @@ import {
 import { cn } from "@/utils";
 
 export function ColorPopover({
+  id,
   color,
   onColorChange,
+  "aria-describedby": ariaDescribedBy,
 }: {
+  id: string;
   color: string;
   onColorChange: (color: string) => void;
+  "aria-describedby"?: string;
 }) {
+  const colorTextId = useId();
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline">
+        <Button
+          id={id}
+          variant="outline"
+          aria-describedby={[colorTextId, ariaDescribedBy]
+            .filter(Boolean)
+            .join(" ")}
+        >
           <ColorSwatch color={color} />
-          {color}
+          <span id={colorTextId}>{color}</span>
           <div className="flex-1" />
           <PencilIcon />
         </Button>

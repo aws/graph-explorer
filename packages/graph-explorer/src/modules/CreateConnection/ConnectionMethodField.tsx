@@ -5,6 +5,7 @@ import {
   CheckboxField,
   Field,
   FieldContent,
+  FieldControl,
   FieldDescription,
   FieldLabel,
   FieldLegend,
@@ -102,12 +103,14 @@ function MethodCard({
         </FieldContent>
         {/* Named by the title alone; the card's whole text would otherwise
             become the radio's name. */}
-        <RadioGroupItem
-          id={id}
-          value={value}
-          aria-labelledby={titleId}
-          aria-describedby={descriptionId}
-        />
+        <FieldControl>
+          <RadioGroupItem
+            id={id}
+            value={value}
+            aria-labelledby={titleId}
+            aria-describedby={descriptionId}
+          />
+        </FieldControl>
       </Field>
     </FieldLabel>
   );

@@ -3,11 +3,16 @@ import { AlertTriangleIcon, FolderOpenIcon, InfoIcon } from "lucide-react";
 import { startTransition, useActionState } from "react";
 import { toast } from "sonner";
 
-import type { ImportIssue, StylingParseResult } from "@/core/styling";
+import type {
+  DroppedField,
+  GeneralImportIssue,
+  StylingParseResult,
+} from "@/core/styling";
 
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -31,6 +36,7 @@ import {
 
 import type { StyleImportItem, StyleImportPlan } from "./styleImportPlan";
 
+import { DroppedFieldsWarning } from "./DroppedFieldsWarning";
 import { ImportIssuesList } from "./ImportIssuesList";
 import { StyleImportModal } from "./StyleImportModal";
 import { buildStyleImportPlan } from "./styleImportPlan";
@@ -40,14 +46,20 @@ import { useApplyStyleImport } from "./useApplyStyleImport";
  * What the load flow is showing. `closed` is the resting state. A valid file
  * with actionable styles opens `picking` (the selective modal); a valid file
  * whose styles all already match resolves to `empty`. Parse failures split by
- * cause: `invalid` carries per-field issues, `failed` carries a single
- * envelope-level message.
+ * cause: `invalid` carries structural issues, `failed` a single envelope-level
+ * message. A valid file can still carry `droppedFields`, the values the parser
+ * left out.
  */
 type LoadState =
   | { kind: "closed" }
-  | { kind: "picking"; fileName: string; plan: StyleImportPlan }
-  | { kind: "empty"; allMatched: boolean }
-  | { kind: "invalid"; issues: ImportIssue[] }
+  | {
+      kind: "picking";
+      fileName: string;
+      plan: StyleImportPlan;
+      droppedFields: DroppedField[];
+    }
+  | { kind: "empty"; allMatched: boolean; droppedFields: DroppedField[] }
+  | { kind: "invalid"; issues: GeneralImportIssue[] }
   | { kind: "failed"; error: DisplayError };
 
 type LoadAction =
@@ -86,6 +98,20 @@ export function LoadStylesButton() {
     fileName: string,
     parsed: StylingParseResult,
   ): LoadState {
+    if (parsed.droppedFields.length > 0) {
+      // A rejected value can be a megabyte data URI, so the log leaves it out.
+      logger.warn(
+        "Style import left out invalid values",
+        parsed.droppedFields.map(
+          ({ entityType, typeName, field, message }) => ({
+            entityType,
+            typeName,
+            field,
+            message,
+          }),
+        ),
+      );
+    }
     const plan = buildStyleImportPlan(parsed, userVertexStyles, userEdgeStyles);
     if (plan.items.length === 0) {
       // No cards to show for two different reasons: the file carried no styles
@@ -94,10 +120,19 @@ export function LoadStylesButton() {
       logger.log(
         `Style import: nothing to apply (${plan.skippedCount} already match)`,
       );
-      return { kind: "empty", allMatched: plan.skippedCount > 0 };
+      return {
+        kind: "empty",
+        allMatched: plan.skippedCount > 0,
+        droppedFields: parsed.droppedFields,
+      };
     }
     logger.log(`Style import: ${plan.items.length} styles to review`);
-    return { kind: "picking", fileName, plan };
+    return {
+      kind: "picking",
+      fileName,
+      plan,
+      droppedFields: parsed.droppedFields,
+    };
   }
 
   const [state, dispatchAction, isPending] = useActionState(runLoad, {
@@ -144,6 +179,7 @@ export function LoadStylesButton() {
           <StyleImportModal
             fileName={state.fileName}
             plan={state.plan}
+            droppedFields={state.droppedFields}
             onLoad={load}
             onClose={() => dispatch({ type: "dismiss" })}
           />
@@ -159,7 +195,10 @@ export function LoadStylesButton() {
         onOpenChange={open => !open && dispatch({ type: "dismiss" })}
       >
         {state.kind === "empty" ? (
-          <LoadEmptyContent allMatched={state.allMatched} />
+          <LoadEmptyContent
+            allMatched={state.allMatched}
+            droppedFields={state.droppedFields}
+          />
         ) : null}
         {state.kind === "invalid" ? (
           <LoadInvalidContent issues={state.issues} />
@@ -198,7 +237,7 @@ function LoadFailedContent({ error }: { error: DisplayError }) {
   );
 }
 
-function LoadInvalidContent({ issues }: { issues: ImportIssue[] }) {
+function LoadInvalidContent({ issues }: { issues: GeneralImportIssue[] }) {
   return (
     <AlertDialogContent>
       <AlertDialogHeader>
@@ -207,8 +246,8 @@ function LoadInvalidContent({ issues }: { issues: ImportIssue[] }) {
         </AlertDialogMedia>
         <AlertDialogTitle>Load Failed</AlertDialogTitle>
         <AlertDialogDescription>
-          The file was not loaded because it contains invalid values. Fix the
-          values below and try again.
+          This file isn&apos;t a styling file Graph Explorer can read. Choose a
+          styling file saved from Graph Explorer and try again.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <ImportIssuesList issues={issues} />
@@ -219,22 +258,56 @@ function LoadInvalidContent({ issues }: { issues: ImportIssue[] }) {
   );
 }
 
-function LoadEmptyContent({ allMatched }: { allMatched: boolean }) {
+/** The No Styles dialog's title and description for why nothing is left to load. */
+function loadEmptyText(allMatched: boolean, hasDroppedFields: boolean) {
+  if (hasDroppedFields) {
+    return {
+      title: "No Styles to Load",
+      description: allMatched
+        ? "Graph Explorer left out the values below, and every other style in the file already matches your current styles."
+        : "Graph Explorer left out the values below, and nothing else in the file is left to load.",
+    };
+  }
+  if (allMatched) {
+    return {
+      title: "No Styles to Load",
+      description:
+        "The file was read successfully, but every style in it already matches your current styles.",
+    };
+  }
+  return {
+    title: "No Styles Found",
+    description:
+      "The file was read successfully but contained no styles to load.",
+  };
+}
+
+function LoadEmptyContent({
+  allMatched,
+  droppedFields,
+}: {
+  allMatched: boolean;
+  droppedFields: DroppedField[];
+}) {
+  const hasDroppedFields = droppedFields.length > 0;
+  const { title, description } = loadEmptyText(allMatched, hasDroppedFields);
   return (
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogMedia className="bg-primary-subtle text-primary-foreground">
           <InfoIcon />
         </AlertDialogMedia>
-        <AlertDialogTitle>
-          {allMatched ? "No Styles to Load" : "No Styles Found"}
-        </AlertDialogTitle>
-        <AlertDialogDescription>
-          {allMatched
-            ? "The file was read successfully, but every style in it already matches your current styles."
-            : "The file was read successfully but contained no styles to load."}
-        </AlertDialogDescription>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
+      {hasDroppedFields ? (
+        <AlertDialogBody>
+          <DroppedFieldsWarning
+            droppedFields={droppedFields}
+            context="nothingToLoad"
+          />
+        </AlertDialogBody>
+      ) : null}
       <AlertDialogFooter>
         <AlertDialogAction>Close</AlertDialogAction>
       </AlertDialogFooter>

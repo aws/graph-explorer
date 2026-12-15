@@ -1,5 +1,6 @@
 import {
   type ConnectionConfig,
+  isAwsRegionName,
   type NeptuneServiceType,
   neptuneServiceTypeOptions,
   type QueryEngine,
@@ -51,9 +52,6 @@ function describeLinkProblems(
     .join("; ");
 }
 
-/** Matches `us-east-1`, `us-gov-west-1`, `ap-southeast-2`, `cn-north-1`, etc. */
-const AWS_REGION_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d+$/;
-
 /**
  * Every message is phrased to follow the parameter's own name, so a failure
  * reads back to the user as the requirement it broke: "graphDbUrl must be a
@@ -90,7 +88,7 @@ const ConnectionLinkParamsSchema = z
     // requests signed for a region that doesn't exist.
     awsRegion: z
       .string()
-      .refine(value => value === "" || AWS_REGION_PATTERN.test(value), {
+      .refine(value => value === "" || isAwsRegionName(value), {
         error: 'must be an AWS region like "us-east-1"',
       })
       .default(""),

@@ -1,5 +1,7 @@
 import { type AddressInfo, isIPv6, type ListenOptions } from "net";
 
+import { isLoopbackAddress } from "./blocked-addresses.ts";
+
 interface LifecycleLogger {
   info: (msg: string, ...args: unknown[]) => void;
   error: (msg: string, ...args: unknown[]) => void;
@@ -54,17 +56,13 @@ export function startListening(
       ? `[${bound.address}]:${bound.port}`
       : `${bound.address}:${bound.port}`;
     logger.info(`Proxy server listening on ${boundAt}`);
-    if (isLoopback(bound.address)) {
+    if (isLoopbackAddress(bound.address)) {
       logger.info(
         "Only this machine can connect. Set PROXY_SERVER_LISTEN_ADDRESS to listen on other network interfaces.",
       );
     }
     onListening();
   });
-}
-
-function isLoopback(address: string) {
-  return address === "::1" || address.startsWith("127.");
 }
 
 function describeServerError(

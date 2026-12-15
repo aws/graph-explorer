@@ -9,6 +9,8 @@ import {
   type VertexId,
 } from "@/core";
 
+import { nextZoomLevel, type ZoomDirection } from "./helpers/nextZoomLevel";
+
 const ANIMATION_DURATION = 150;
 const ANIMATION_EASING = "ease-in-out-cubic";
 
@@ -202,30 +204,24 @@ export function useGraphGlobalActions() {
     saveAs(data, `graph-${new Date().getTime()}.png`);
   };
 
-  const onZoomIn = () => {
+  const zoomAboutViewportCenter = (direction: ZoomDirection) => {
     const cy = graphRef?.current?.cytoscape;
     if (!cy) {
       return;
     }
 
     cy.animate({
-      zoom: cy.zoom() + 0.5,
+      zoom: {
+        level: nextZoomLevel(cy.zoom(), direction, cy.minZoom(), cy.maxZoom()),
+        renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+      },
       duration: ANIMATION_DURATION,
       easing: ANIMATION_EASING,
     });
   };
 
-  const onZoomOut = () => {
-    const cy = graphRef?.current?.cytoscape;
-    if (!cy) {
-      return;
-    }
-    cy.animate({
-      zoom: cy.zoom() - 0.5,
-      duration: ANIMATION_DURATION,
-      easing: ANIMATION_EASING,
-    });
-  };
+  const onZoomIn = () => zoomAboutViewportCenter("in");
+  const onZoomOut = () => zoomAboutViewportCenter("out");
 
   return {
     onFitSelectionToCanvas,

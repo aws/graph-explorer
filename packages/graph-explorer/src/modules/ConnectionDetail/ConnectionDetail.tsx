@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { RESET } from "jotai/utils";
+import { RESET, useAtomCallback } from "jotai/utils";
 import {
   ClockIcon,
   DatabaseIcon,
@@ -8,9 +8,9 @@ import {
   HammerIcon,
   LinkIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
-import type { SavedConnection } from "@/connections";
+import type { ConnectionId, SavedConnection } from "@/connections";
 
 import {
   Button,
@@ -43,10 +43,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
-import { useDeleteActiveConnection } from "@/connections";
+import { normalizeUrl, useDeleteActiveConnection } from "@/connections";
 import {
   activeSchemaSelector,
-  type ConfigurationContextProps,
+  schemaAtom,
   showDebugActionsAtom,
   useHasActiveSchema,
   useMaybeActiveSchema,
@@ -74,22 +74,27 @@ import {
 } from "./InfoBar";
 
 export type ConnectionDetailProps = {
-  config: ConfigurationContextProps;
+  connection: SavedConnection;
 };
 
-function ConnectionDetail({ config }: ConnectionDetailProps) {
+function ConnectionDetail({ connection }: ConnectionDetailProps) {
   const t = useTranslations();
   const [edit, setEdit] = useState(false);
 
   const { isFetching } = useSchemaSync();
 
-  const onConnectionExport = () => exportConnectionWithFeedback(config);
+  const readSchema = useAtomCallback(
+    useCallback((get, _set, id: ConnectionId) => get(schemaAtom).get(id), []),
+  );
+  const onConnectionExport = () =>
+    exportConnectionWithFeedback(connection, readSchema(connection.id));
 
   const deleteActiveConnection = useDeleteActiveConnection();
 
-  const dbUrl = config.connection?.graphDbUrl || LABELS.MISSING_VALUE;
+  const dbUrl =
+    normalizeUrl(connection.connection?.graphDbUrl) || LABELS.MISSING_VALUE;
 
-  const connectionName = config.displayLabel || config.id;
+  const connectionName = connection.displayLabel || connection.id;
 
   return (
     <Panel>
@@ -168,7 +173,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
         <NotInProduction featureFlag={showDebugActionsAtom}>
           <DebugActions />
         </NotInProduction>
-        <MainContentLayout config={config} />
+        <MainContentLayout connection={connection} />
         <Dialog open={edit} onOpenChange={setEdit}>
           <DialogContent>
             <DialogHeader>
@@ -179,7 +184,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
             </DialogHeader>
             <CreateConnection
               onClose={() => setEdit(false)}
-              existingConfig={config}
+              existingConnection={connection}
             />
           </DialogContent>
         </Dialog>
@@ -194,7 +199,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
  */
 
 /** Shows the vertex list, loading, or error state. */
-function MainContentLayout(_props: { config: SavedConnection }) {
+function MainContentLayout(_props: { connection: SavedConnection }) {
   const { isFetching, schemaDiscoveryQuery, refreshSchema } = useSchemaSync();
   const hasSchema = useHasActiveSchema();
   const cancel = useCancelSchemaSync();

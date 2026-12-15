@@ -1,3 +1,4 @@
+import { MAX_FETCH_TIMEOUT_MS } from "@shared/constants";
 import {
   type ConnectionConfig,
   type NeptuneServiceType,
@@ -9,7 +10,7 @@ import { z } from "zod";
 
 import { isDirectConnection, type SavedConnection } from "@/connections";
 import {
-  positiveWholeNumberError,
+  positiveWholeNumberSchema,
   storedPositiveWholeNumberSchema,
 } from "@/core";
 import { formatDate, isAbsoluteHttpUrl } from "@/utils";
@@ -160,6 +161,7 @@ export function validateConnectionForm(
   const fetchTimeoutError = validateOverride(
     values.fetchTimeoutEnabled,
     values.fetchTimeoutMs,
+    fetchTimeoutMsSchema,
   );
   if (fetchTimeoutError) {
     errors.fetchTimeoutMs = fetchTimeoutError;
@@ -167,6 +169,7 @@ export function validateConnectionForm(
   const nodeExpansionLimitError = validateOverride(
     values.nodeExpansionLimitEnabled,
     values.nodeExpansionLimit,
+    positiveWholeNumberSchema,
   );
   if (nodeExpansionLimitError) {
     errors.nodeExpansionLimit = nodeExpansionLimitError;
@@ -205,11 +208,19 @@ export function hasAdvancedOverrides(form: ConnectionFormValues): boolean {
   return form.fetchTimeoutEnabled || form.nodeExpansionLimitEnabled;
 }
 
+const fetchTimeoutMsSchema = positiveWholeNumberSchema.max(
+  MAX_FETCH_TIMEOUT_MS,
+  { error: `Enter ${MAX_FETCH_TIMEOUT_MS} (24 hours) or less` },
+);
+
 function validateOverride(
   enabled: boolean,
   value: number | undefined,
+  schema: z.ZodNumber,
 ): string | undefined {
-  return enabled ? positiveWholeNumberError(value) : undefined;
+  return enabled
+    ? schema.safeParse(value).error?.issues[0]?.message
+    : undefined;
 }
 
 /**

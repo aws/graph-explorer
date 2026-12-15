@@ -1,91 +1,20 @@
-import { atom } from "jotai";
-
-import type { SavedConnection } from "@/connections";
-
-import {
-  activeSavedConnectionSelector,
-  normalizeConnection,
-} from "@/connections";
-import { RESERVED_TYPES_PROPERTY } from "@/utils/constants";
+import { atom, useAtomValue } from "jotai";
+import { atomFamily } from "jotai-family";
 
 import type { EdgeType, VertexType } from "../entities";
 import type {
   AttributeConfig,
   EdgeTypeConfig,
-  MergedConfiguration,
   VertexTypeConfig,
 } from "./typeConfigTypes";
 
-import {
-  appDefaultEdgeStyle,
-  appDefaultVertexStyle,
-  type EdgeStyleStorage,
-  type VertexStyleStorage,
-} from "./graphStyles";
-import { activeSchemaSelector, type SchemaStorageModel } from "./schema";
-import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
+import { appDefaultEdgeStyle, appDefaultVertexStyle } from "./graphStyles";
+import { activeSchemaAtom } from "./schema";
 
-export const mergedConfigurationSelector = atom(get => {
-  const currentConnection = get(activeSavedConnectionSelector);
-  if (!currentConnection) {
-    return null;
-  }
-
-  const currentSchema = get(activeSchemaSelector);
-  const vertexStyles = get(userVertexStylesAtom);
-  const edgeStyles = get(userEdgeStylesAtom);
-
-  return mergeConfiguration(
-    currentSchema,
-    currentConnection,
-    vertexStyles,
-    edgeStyles,
-  );
-});
-
-export function mergeConfiguration(
-  currentSchema: SchemaStorageModel | null | undefined,
-  currentConnection: SavedConnection,
-  vertexStyles: ReadonlyMap<VertexType, VertexStyleStorage>,
-  edgeStyles: ReadonlyMap<EdgeType, EdgeStyleStorage>,
-): MergedConfiguration {
-  const mergedVertices = (currentSchema?.vertices ?? [])
-    .map(schemaVertex =>
-      mergeVertex(schemaVertex, vertexStyles.get(schemaVertex.type)),
-    )
-    .toSorted((a, b) => a.type.localeCompare(b.type));
-
-  const mergedEdges = (currentSchema?.edges ?? []).map(schemaEdge =>
-    mergeEdge(schemaEdge, edgeStyles.get(schemaEdge.type)),
-  );
-
-  return {
-    id: currentConnection.id,
-    displayLabel: currentConnection.displayLabel,
-    connection: normalizeConnection(
-      currentConnection.connection || { graphDbUrl: "" },
-    ),
-    schema: {
-      vertices: mergedVertices,
-      edges: mergedEdges,
-      lastUpdate: currentSchema?.lastUpdate,
-      prefixes:
-        currentConnection.connection?.queryEngine === "sparql"
-          ? currentSchema?.prefixes
-          : undefined,
-      lastSyncFail: currentSchema?.lastSyncFail,
-      totalVertices: currentSchema?.totalVertices ?? 0,
-      totalEdges: currentSchema?.totalEdges ?? 0,
-      edgeConnections: currentSchema?.edgeConnections,
-    },
-  };
-}
-
-const mergeVertex = (
+/** The schema's vertex type over the app defaults, without the display labels old versions cached. */
+function applyVertexTypeDefaults(
   schemaVertex: VertexTypeConfig,
-  style?: VertexStyleStorage,
-): VertexTypeConfig => {
-  // Ignore the displayLabel from the schema
+): VertexTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaVertex);
 
   return {
@@ -93,56 +22,51 @@ const mergeVertex = (
     ...getDefaultVertexTypeConfig(schemaVertex.type),
     // Automatic schema override
     ...patchedSchema,
-    // User style override
-    ...style,
   };
-};
+}
 
-const mergeEdge = (
-  schemaEdge: EdgeTypeConfig,
-  style?: EdgeStyleStorage,
-): EdgeTypeConfig => {
-  // Ignore the displayLabel from the schema
+/** The schema's edge type over the app defaults, without the display labels old versions cached. */
+function applyEdgeTypeDefaults(schemaEdge: EdgeTypeConfig): EdgeTypeConfig {
   const patchedSchema = patchToRemoveDisplayLabel(schemaEdge);
 
-  const config: EdgeTypeConfig = {
+  return {
     // Defaults
     ...getDefaultEdgeTypeConfig(schemaEdge.type),
     // Automatic schema override
     ...patchedSchema,
-    // User style override
-    ...style,
   };
+}
 
-  if (config.displayNameAttribute === "type") {
-    // Patch displayNameAttribute to be "types" when it was "type" ensuring
-    // backwards compatibility if the user had customized the
-    // displayNameAttribute to be the edge type prior to this release.
-    config.displayNameAttribute = RESERVED_TYPES_PROPERTY;
-  }
+const schemaVertexTypesByTypeAtom = atom(
+  get => new Map(get(activeSchemaAtom).vertices.map(vt => [vt.type, vt])),
+);
 
-  return config;
-};
+const schemaEdgeTypesByTypeAtom = atom(
+  get => new Map(get(activeSchemaAtom).edges.map(et => [et.type, et])),
+);
 
-export const allVertexTypeConfigsSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return new Map(configuration?.schema.vertices.map(vt => [vt.type, vt]));
-});
+export const vertexTypeConfigSelector = atomFamily((vertexType: VertexType) =>
+  atom(get => {
+    const schemaVertex = get(schemaVertexTypesByTypeAtom).get(vertexType);
+    return schemaVertex
+      ? applyVertexTypeDefaults(schemaVertex)
+      : getDefaultVertexTypeConfig(vertexType);
+  }),
+);
 
-export const allEdgeTypeConfigsSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return new Map(configuration?.schema.edges.map(et => [et.type, et]));
-});
+/** Gets the matching vertex type config or a generated default value. */
+export function useVertexTypeConfig(vertexType: VertexType) {
+  return useAtomValue(vertexTypeConfigSelector(vertexType));
+}
 
-export const vertexTypesSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return configuration?.schema.vertices.map(vt => vt.type) || [];
-});
-
-export const edgeTypesSelector = atom(get => {
-  const configuration = get(mergedConfigurationSelector);
-  return configuration?.schema.edges.map(vt => vt.type) || [];
-});
+export const edgeTypeConfigSelector = atomFamily((edgeType: EdgeType) =>
+  atom(get => {
+    const schemaEdge = get(schemaEdgeTypesByTypeAtom).get(edgeType);
+    return schemaEdge
+      ? applyEdgeTypeDefaults(schemaEdge)
+      : getDefaultEdgeTypeConfig(edgeType);
+  }),
+);
 
 export const defaultVertexTypeConfig = {
   attributes: [],

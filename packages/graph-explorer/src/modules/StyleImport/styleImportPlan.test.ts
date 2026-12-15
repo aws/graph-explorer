@@ -13,6 +13,7 @@ import {
   resolveEdgeStyle,
   resolveVertexStyle,
 } from "@/core/StateProvider/graphStyles";
+import { parseStylingPayload } from "@/core/styling";
 
 import { buildStyleImportPlan } from "./styleImportPlan";
 
@@ -20,7 +21,7 @@ function parseResult(
   vertexStyles: Map<VertexType, VertexStyleStorage> = new Map(),
   edgeStyles: Map<EdgeType, EdgeStyleStorage> = new Map(),
 ): StylingParseResult {
-  return { vertexStyles, edgeStyles };
+  return { vertexStyles, edgeStyles, droppedFields: [] };
 }
 
 describe("buildStyleImportPlan", () => {
@@ -140,6 +141,129 @@ describe("buildStyleImportPlan", () => {
         incoming,
         incomingStyle: resolveEdgeStyle(edgeType, incoming),
         currentStyle: resolveEdgeStyle(edgeType),
+      },
+    ]);
+  });
+
+  test("normalizes incoming styles so previews never see unusable colors or retired shapes", () => {
+    const vertexType = createVertexType("Airport");
+    const edgeType = createEdgeType("route");
+
+    const plan = buildStyleImportPlan(
+      parseResult(
+        new Map([
+          [vertexType, { type: vertexType, color: "", shape: "round-hexagon" }],
+        ]),
+        new Map([
+          [
+            edgeType,
+            {
+              type: edgeType,
+              labelColor: "",
+              labelBorderColor: "  ",
+              lineColor: "#def",
+            },
+          ],
+        ]),
+      ),
+      new Map(),
+      new Map(),
+    );
+
+    expect(plan.items).toStrictEqual([
+      expect.objectContaining({
+        kind: "vertex",
+        incoming: { type: vertexType, shape: "hexagon" },
+      }),
+      expect.objectContaining({
+        kind: "edge",
+        incoming: { type: edgeType, lineColor: "#def" },
+        incomingStyle: resolveEdgeStyle(edgeType, {
+          type: edgeType,
+          lineColor: "#def",
+        }),
+      }),
+    ]);
+  });
+
+  test("clamps an incoming border width above the maximum", () => {
+    const type = createVertexType("Airport");
+
+    const plan = buildStyleImportPlan(
+      parseResult(new Map([[type, { type, borderWidth: 10 }]])),
+      new Map(),
+      new Map(),
+    );
+
+    expect(plan.items).toStrictEqual([
+      expect.objectContaining({
+        kind: "vertex",
+        incoming: { type, borderWidth: 6 },
+      }),
+    ]);
+  });
+
+  test("clamps incoming numbers outside their style dialog ranges", () => {
+    const type = createVertexType("Airport");
+    const edgeType = createEdgeType("route");
+
+    const plan = buildStyleImportPlan(
+      parseResult(
+        new Map([[type, { type, backgroundOpacity: 5 }]]),
+        new Map([[edgeType, { type: edgeType, lineThickness: 0 }]]),
+      ),
+      new Map(),
+      new Map(),
+    );
+
+    expect(plan.items).toStrictEqual([
+      expect.objectContaining({
+        kind: "vertex",
+        incoming: { type, backgroundOpacity: 1 },
+      }),
+      expect.objectContaining({
+        kind: "edge",
+        incoming: { type: edgeType, lineThickness: 0.5 },
+      }),
+    ]);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — IMPORTED FILES
+ *
+ * Older versions exported any number for `backgroundOpacity`, `borderWidth`,
+ * `labelBackgroundOpacity`, `labelBorderWidth` and `lineThickness`. Such a
+ * file must still import, with each number clamped into its style dialog
+ * range, rather than be rejected or reach the dialog as an invalid value.
+ *
+ * DO NOT delete these tests without confirming no exported styling file can
+ * carry a style number outside its range.
+ */
+describe("backward compatibility: style file numbers outside their ranges", () => {
+  test("imports a file with out-of-range numbers, clamped into their ranges", () => {
+    const vertexType = createVertexType("Person");
+    const edgeType = createEdgeType("knows");
+    const parsed = parseStylingPayload({
+      vertices: { Person: { backgroundOpacity: 5, borderWidth: -1 } },
+      edges: {
+        knows: {
+          labelBackgroundOpacity: -1,
+          labelBorderWidth: 10,
+          lineThickness: 0,
+        },
+      },
+    });
+
+    const plan = buildStyleImportPlan(parsed, new Map(), new Map());
+
+    expect(plan.items.map(item => item.incoming)).toStrictEqual([
+      { type: vertexType, backgroundOpacity: 1, borderWidth: 0 },
+      {
+        type: edgeType,
+        labelBackgroundOpacity: 0,
+        labelBorderWidth: 6,
+        lineThickness: 0.5,
       },
     ]);
   });

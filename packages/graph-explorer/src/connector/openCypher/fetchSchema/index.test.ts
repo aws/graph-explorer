@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 
 import type { SchemaResponse } from "@/connector/useGEFetchTypes";
 
@@ -16,7 +17,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponse)
       .mockResolvedValueOnce(batchedEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -128,7 +129,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponseEmpty)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -157,7 +158,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponseEmpty)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -186,7 +187,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponseEmpty)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -207,7 +208,7 @@ describe("OpenCypher > fetchSchema", () => {
         results: [],
       })
       .mockResolvedValueOnce(containsEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -225,7 +226,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponse)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponseEmpty)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -254,7 +255,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponse)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponseEmpty)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -283,7 +284,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponse)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponseEmpty)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -312,7 +313,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allVertexLabelsResponse)
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponseEmpty)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -348,7 +349,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allEdgesResponse)
       .mockResolvedValueOnce(routeEdgePropertiesResponseEmpty)
       .mockResolvedValueOnce(containsEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -368,7 +369,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(allEdgesResponse)
       .mockResolvedValueOnce(routeEdgePropertiesResponseEmpty)
       .mockResolvedValueOnce(containsEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -396,7 +397,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponseMalformed)
       .mockResolvedValueOnce(routeEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -417,13 +418,15 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesResponse)
       .mockResolvedValueOnce(batchedEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
     await fetchSchema(openCypherFetchFn, new ClientLoggerConnector());
 
-    expect(normalize(openCypherFetchFn.mock.calls[3][0])).toBe(
+    expect(
+      normalize(z.string().parse(openCypherFetchFn.mock.calls[3][0])),
+    ).toBe(
       normalize(`
         MATCH () -[e:\`route\`]-> () RETURN e AS object LIMIT 1
         UNION ALL
@@ -439,13 +442,15 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce(airportPropertiesResponse)
       .mockResolvedValueOnce(allEdgesLabelsInArrayResponse)
       .mockResolvedValueOnce(batchedEdgePropertiesResponse)
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
     await fetchSchema(openCypherFetchFn, new ClientLoggerConnector());
 
-    expect(normalize(openCypherFetchFn.mock.calls[3][0])).toBe(
+    expect(
+      normalize(z.string().parse(openCypherFetchFn.mock.calls[3][0])),
+    ).toBe(
       normalize(`
         MATCH () -[e:\`route\`]-> () RETURN e AS object LIMIT 1
         UNION ALL
@@ -476,7 +481,7 @@ describe("OpenCypher > fetchSchema", () => {
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValueOnce({ results: [] })
       .mockResolvedValueOnce({ results: [] })
-      .mockImplementation(query => {
+      .mockImplementation((query: string) => {
         throw new Error(query);
       });
 
@@ -486,7 +491,9 @@ describe("OpenCypher > fetchSchema", () => {
     // label-count queries = 8 requests total (not 250 + 250 + 2).
     expect(openCypherFetchFn).toHaveBeenCalledTimes(8);
 
-    const firstVertexBatch = openCypherFetchFn.mock.calls[1][0] as string;
+    const firstVertexBatch = z
+      .string()
+      .parse(openCypherFetchFn.mock.calls[1][0]);
     expect(firstVertexBatch.match(/LIMIT 1/g)).toHaveLength(100);
     expect(firstVertexBatch).toContain("UNION ALL");
   });
