@@ -70,6 +70,7 @@ export interface GraphProps<
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
+  /** Per-layout Cytoscape option overrides. Layouts run in a worker, so values must be serializable data; a function option throws a `LayoutError`. */
   additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
