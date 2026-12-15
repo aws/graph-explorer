@@ -29,11 +29,25 @@ class FakeScope {
   }
 }
 
-const command = {
+const command: LayoutWorkerCommand = {
   type: "run",
   runId: 1,
-  request: { layoutName: "DAGRE_TB" },
-} as unknown as LayoutWorkerCommand;
+  request: {
+    layoutName: "DAGRE_TB",
+    overrides: {},
+    streamProgress: false,
+    viewport: { width: 800, height: 600 },
+    center: null,
+    nodeIds: ["a"],
+    positions: new Float64Array([0, 0]),
+    dimensions: new Float64Array([10, 10]),
+    locked: new Uint8Array([0]),
+    parents: new Int32Array([-1]),
+    compoundStyle: new Float64Array([0, 0]),
+    edgeIds: [],
+    edgeEnds: new Int32Array([]),
+  },
+};
 
 describe("guardWorkerScope", () => {
   test("hands each command to the handler and hides it from later listeners", () => {
@@ -49,6 +63,23 @@ describe("guardWorkerScope", () => {
       commands: onCommand.mock.calls,
       laterCalls: laterListener.mock.calls.length,
     }).toStrictEqual({ commands: [[command]], laterCalls: 0 });
+  });
+
+  test("drops a message that isn't a command", () => {
+    const scope = new FakeScope();
+    const onCommand = vi.fn();
+    guardWorkerScope(scope, onCommand);
+
+    scope.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          ...command,
+          request: { ...command.request, positions: [0, 0] },
+        },
+      }),
+    );
+
+    expect(onCommand.mock.calls).toStrictEqual([]);
   });
 
   test("silences the scope's own postMessage", () => {
@@ -107,7 +138,7 @@ describe("guardWorkerScope", () => {
       klayPosts: klayPost.mock.calls,
     }).toStrictEqual({
       registrations: ["message", "message"],
-      commands: [[klayInput]],
+      commands: [],
       klayPosts: [],
     });
   });

@@ -1,23 +1,38 @@
-import type { LayoutRequest } from "./layoutRequest";
+import { z } from "zod";
+
+import { layoutRequestSchema } from "./layoutRequest";
 
 /** A message the main thread sends the layout worker. */
-export type LayoutWorkerCommand = {
-  type: "run";
-  runId: number;
-  request: LayoutRequest;
-};
+export const layoutWorkerCommandSchema = z.object({
+  type: z.literal("run"),
+  runId: z.number(),
+  request: layoutRequestSchema,
+});
+
+export type LayoutWorkerCommand = z.infer<typeof layoutWorkerCommandSchema>;
 
 /** A message the layout worker sends the main thread. */
-export type LayoutWorkerEvent =
-  | { type: "progress"; runId: number; positions: Float64Array<ArrayBuffer> }
-  | { type: "done"; runId: number; positions: Float64Array<ArrayBuffer> }
-  | {
-      type: "error";
-      runId: number;
-      /**
-       * `stackOverflow` when the layout ran out of stack, which the main
-       * thread's deeper stack can survive, or `failed` for anything else.
-       */
-      kind: "stackOverflow" | "failed";
-      message: string;
-    };
+export const layoutWorkerEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("progress"),
+    runId: z.number(),
+    positions: z.instanceof(Float64Array),
+  }),
+  z.object({
+    type: z.literal("done"),
+    runId: z.number(),
+    positions: z.instanceof(Float64Array),
+  }),
+  z.object({
+    type: z.literal("error"),
+    runId: z.number(),
+    /**
+     * `stackOverflow` when the layout ran out of stack, which the main
+     * thread's deeper stack can survive, or `failed` for anything else.
+     */
+    kind: z.enum(["stackOverflow", "failed"]),
+    message: z.string(),
+  }),
+]);
+
+export type LayoutWorkerEvent = z.infer<typeof layoutWorkerEventSchema>;

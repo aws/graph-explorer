@@ -68,6 +68,47 @@ describe("createWorkerTransport", () => {
     expect(handlers.onEvent.mock.calls).toStrictEqual([[event]]);
   });
 
+  test("forwards a result's positions", () => {
+    const handlers = createHandlers();
+    createWorkerTransport(handlers);
+    const positions = new Float64Array([1, 2]);
+
+    lastWorker().dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "done", runId: 3, positions },
+      }),
+    );
+
+    expect(handlers.onEvent.mock.calls).toStrictEqual([
+      [{ type: "done", runId: 3, positions }],
+    ]);
+  });
+
+  test("reports a message that isn't a layout event", () => {
+    const handlers = createHandlers();
+    createWorkerTransport(handlers);
+
+    lastWorker().dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "done", runId: 3, positions: [1, 2] },
+      }),
+    );
+
+    expect({
+      events: handlers.onEvent.mock.calls,
+      failures: handlers.onFailure.mock.calls,
+    }).toStrictEqual({
+      events: [],
+      failures: [
+        [
+          new LayoutError(
+            "The layout worker sent a message that could not be read.",
+          ),
+        ],
+      ],
+    });
+  });
+
   test("reports a worker error", () => {
     const handlers = createHandlers();
     createWorkerTransport(handlers);

@@ -1,8 +1,8 @@
 import type cytoscape from "cytoscape";
 
-import type { LayoutName } from "@/core/graphLayout";
+import { z } from "zod";
 
-import type { LayoutViewport } from "./seedViewportSize";
+import type { LayoutName } from "@/core/graphLayout";
 
 import { availableLayoutsConfig } from "../helpers/layoutConfig";
 import { LayoutError } from "./LayoutError";
@@ -14,41 +14,53 @@ export type LayoutOverrides = Partial<cytoscape.LayoutOptions>;
 export type LayoutsConfig = { [layoutName: string]: LayoutOverrides };
 
 /** A point in model coordinates. */
-export type LayoutPoint = { x: number; y: number };
+const layoutPointSchema = z.object({ x: z.number(), y: z.number() });
 
-/** Everything a worker needs to compute a layout, in transferable form. */
-export type LayoutRequest = {
+export type LayoutPoint = z.infer<typeof layoutPointSchema>;
+
+/**
+ * Everything a worker needs to compute a layout, in transferable form. The
+ * schema checks each typed array by class, not element by element.
+ */
+export const layoutRequestSchema = z.object({
   /** The layout to run. */
-  layoutName: LayoutName;
+  layoutName: z.custom<LayoutName>(
+    name =>
+      typeof name === "string" && Object.hasOwn(availableLayoutsConfig, name),
+  ),
   /** Options layered over the layout's defaults. */
-  overrides: LayoutOverrides;
+  overrides: z.custom<LayoutOverrides>(
+    value => typeof value === "object" && value !== null,
+  ),
   /** Whether the worker posts positions while it runs. */
-  streamProgress: boolean;
+  streamProgress: z.boolean(),
   /** The size of the area the layout fills. */
-  viewport: LayoutViewport;
+  viewport: z.object({ width: z.number(), height: z.number() }),
   /**
    * Center of the label-inclusive bounding box of every element, which F_COSE
    * recenters on. Null for any other layout, or when a node is held in place,
    * since then F_COSE doesn't recenter.
    */
-  center: LayoutPoint | null;
+  center: layoutPointSchema.nullable(),
   /** Node ids, in the order of every per-node array. */
-  nodeIds: string[];
+  nodeIds: z.array(z.string()),
   /** x and y per node, in `nodeIds` order. */
-  positions: Float64Array<ArrayBuffer>;
+  positions: z.instanceof(Float64Array),
   /** Layout width and height per node. */
-  dimensions: Float64Array<ArrayBuffer>;
+  dimensions: z.instanceof(Float64Array),
   /** 1 for a node the layout must not move. */
-  locked: Uint8Array<ArrayBuffer>;
+  locked: z.instanceof(Uint8Array),
   /** Index of each node's parent, or -1. */
-  parents: Int32Array<ArrayBuffer>;
+  parents: z.instanceof(Int32Array),
   /** Padding and border width per node, which size a parent around its children. */
-  compoundStyle: Float64Array<ArrayBuffer>;
+  compoundStyle: z.instanceof(Float64Array),
   /** Edge ids, in `edgeEnds` order. */
-  edgeIds: string[];
+  edgeIds: z.array(z.string()),
   /** Source and target node index per edge. */
-  edgeEnds: Int32Array<ArrayBuffer>;
-};
+  edgeEnds: z.instanceof(Int32Array),
+});
+
+export type LayoutRequest = z.infer<typeof layoutRequestSchema>;
 
 /** A layout request and the index of each node in it, by id. */
 export type LayoutSnapshot = {

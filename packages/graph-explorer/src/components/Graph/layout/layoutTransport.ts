@@ -1,6 +1,7 @@
 import type { LayoutWorkerCommand, LayoutWorkerEvent } from "./layoutProtocol";
 
 import { LayoutError } from "./LayoutError";
+import { layoutWorkerEventSchema } from "./layoutProtocol";
 
 /** A channel to one layout worker. */
 export type LayoutTransport = {
@@ -27,12 +28,14 @@ export function createWorkerTransport(
     type: "module",
     name: "layout",
   });
-  worker.addEventListener(
-    "message",
-    (event: MessageEvent<LayoutWorkerEvent>) => {
-      handlers.onEvent(event.data);
-    },
-  );
+  worker.addEventListener("message", (event: MessageEvent) => {
+    const parsed = layoutWorkerEventSchema.safeParse(event.data);
+    if (parsed.success) {
+      handlers.onEvent(parsed.data);
+    } else {
+      handlers.onFailure(unreadableMessage());
+    }
+  });
   worker.addEventListener("error", event => {
     event.preventDefault();
     handlers.onFailure(
@@ -44,11 +47,7 @@ export function createWorkerTransport(
     );
   });
   worker.addEventListener("messageerror", () => {
-    handlers.onFailure(
-      new LayoutError(
-        "The layout worker sent a message that could not be read.",
-      ),
-    );
+    handlers.onFailure(unreadableMessage());
   });
   return {
     post(command, transfer) {
@@ -58,4 +57,10 @@ export function createWorkerTransport(
       worker.terminate();
     },
   };
+}
+
+function unreadableMessage(): LayoutError {
+  return new LayoutError(
+    "The layout worker sent a message that could not be read.",
+  );
 }
