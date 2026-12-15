@@ -114,7 +114,7 @@ export function RerunLayoutButton() {
     if (showStop) {
       onCancelLayout();
     } else if (!inStopGrace()) {
-      void onRunLayout();
+      onRunLayout();
     }
   }
 

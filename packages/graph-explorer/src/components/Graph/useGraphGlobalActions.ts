@@ -148,8 +148,8 @@ export function useGraphGlobalActions() {
     });
   };
 
-  const onRunLayout = async () => {
-    await graphRef.current?.runLayout();
+  const onRunLayout = () => {
+    void graphRef.current?.runLayout();
   };
 
   const onCancelLayout = () => {
