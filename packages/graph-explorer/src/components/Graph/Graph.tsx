@@ -23,7 +23,6 @@ import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
-import type { LayoutError } from "./layout/LayoutError";
 import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
@@ -73,14 +72,11 @@ export interface GraphProps<
   layout?: LayoutName;
   additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
-  /** Called when any layout the graph runs fails, including `GraphRef.runLayout`. Defaults to a toast. */
-  onLayoutError?: (error: LayoutError) => void;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
   expandBehavior?: ExpandBehavior;
   //callbacks
   // TODO: Update callbacks type
   onGraphClick?: (...args: any) => any;
-  onLayoutRunningChanged?: (...args: any) => any;
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
@@ -172,9 +168,7 @@ export const Graph = ({
   additionalLayoutsConfig = DEFAULT_LAYOUT_CONFIG,
   blastRadiusConfig,
   connectionsFilterConfig,
-  onLayoutRunningChanged,
   onLayoutUpdated,
-  onLayoutError,
   minZoom = 0.01,
   maxZoom = 5,
   boxSelectionEnabled = true,
@@ -229,9 +223,7 @@ export const Graph = ({
   });
 
   const mounted = !!cy;
-  const runner = useLayoutRunner(cy, running => {
-    onLayoutRunningChanged?.(running);
-  });
+  const runner = useLayoutRunner(cy);
 
   useManageConfigChanges(
     {
@@ -325,7 +317,6 @@ export const Graph = ({
     additionalLayoutsConfig,
     useAnimation,
     onLayoutUpdated,
-    onLayoutError,
     graphStructureVersion,
     expandBehavior,
   });
@@ -337,7 +328,6 @@ export const Graph = ({
     layout,
     additionalLayoutsConfig,
     useAnimation,
-    onLayoutError,
   });
   useImperativeHandle(graphRef, () => ({ cytoscape: cy, ...layoutHandle }), [
     cy,

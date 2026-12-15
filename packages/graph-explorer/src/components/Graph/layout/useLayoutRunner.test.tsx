@@ -81,10 +81,9 @@ function createGraph() {
 }
 
 function renderRunner(cy: cytoscape.Core) {
-  const onRunningChange = vi.fn();
   const hook = renderHook(
     ({ cy }) => ({
-      runner: useLayoutRunner(cy, onRunningChange),
+      runner: useLayoutRunner(cy),
       layoutPhase: useGraphLayoutPhase(),
     }),
     { wrapper: GraphProvider, initialProps: { cy } },
@@ -96,7 +95,7 @@ function renderRunner(cy: cytoscape.Core) {
     }
     return runner;
   }
-  return { ...hook, runner, onRunningChange };
+  return { ...hook, runner };
 }
 
 function onlyWorker(): FakeWorker {
@@ -105,8 +104,8 @@ function onlyWorker(): FakeWorker {
 }
 
 describe("useLayoutRunner", () => {
-  test("reports its phase to the graph provider and running to the callback", async () => {
-    const { result, runner, onRunningChange } = renderRunner(createGraph());
+  test("reports its phase to the graph provider", async () => {
+    const { result, runner } = renderRunner(createGraph());
 
     let run: Promise<void> = Promise.resolve();
     act(() => {
@@ -121,11 +120,9 @@ describe("useLayoutRunner", () => {
     expect({
       whileRunning,
       afterRun: result.current.layoutPhase,
-      callbacks: onRunningChange.mock.calls,
     }).toStrictEqual({
       whileRunning: "computing",
       afterRun: "idle",
-      callbacks: [[true], [false]],
     });
   });
 
