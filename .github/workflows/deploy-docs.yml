@@ -1,17 +1,17 @@
 name: Deploy the docs site to GitHub Pages
 
-# The site describes the latest release, so every deploy builds the release
-# branch of the latest GitHub release, such as 3.4.x for v3.4.0, and never
-# main. Only a workflow_dispatch run on the default branch builds and
-# deploys, since the github-pages environment accepts only that branch. A
-# push to a release branch or a published release dispatches that run, so a
-# push to an older release branch rebuilds the latest one instead of
-# replacing it. To redeploy by hand:
+# The site describes the highest published release, so every deploy builds
+# that release's branch, such as 3.4.x for v3.4.0, and never main. Until the
+# branch exists, it builds the release tag. Only a workflow_dispatch run on
+# the default branch builds and deploys, since the github-pages environment
+# accepts only that branch. A push to a release branch or a published
+# release dispatches that run, so a push to an older release branch rebuilds
+# the current site instead of replacing it. To redeploy by hand:
 #
 #   gh workflow run deploy-docs.yml
 #
-# A push to a release branch triggers this only when the branch has this
-# file. See "Publish the documentation site" in docs/development.md.
+# A push or a release triggers this only when its commit has this version
+# of the file. See "Publish the documentation site" in docs/development.md.
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
       - published
   push:
     branches:
-      - "[0-9]+.[0-9]+.x"
+      - "[0-9]*.[0-9]*.x"
     paths:
       - "packages/docs/**"
       - "pnpm-lock.yaml"
@@ -56,28 +56,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Find the release branch of the latest release
+      - name: Find the release branch of the highest release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' \
+            | sort -V | tail -n 1)
           if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
-            echo "::error::The latest release tag '$tag' is not vX.Y.Z."
+            echo "::error::No published release has a vX.Y.Z tag."
             exit 1
           fi
-          branch="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.x"
-          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --silent; then
-            echo "::error::The latest release is $tag, but its branch $branch does not exist. Push $branch from $tag, then run this workflow again."
-            exit 1
+          ref="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.x"
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$ref" --silent; then
+            echo "::warning::$tag has no $ref branch yet, so this deploys the docs from the $tag tag. Push $ref from $tag so docs fixes can reach the site."
+            ref="refs/tags/$tag"
           fi
-          echo "Deploying the docs from $branch, the branch of $tag." >> "$GITHUB_STEP_SUMMARY"
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "Deploying the docs from $ref, for $tag." >> "$GITHUB_STEP_SUMMARY"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout the release branch
+      - name: Check out the release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.release.outputs.branch }}
+          ref: ${{ steps.release.outputs.ref }}
 
       - name: Set up Vite+ and install dependencies
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0

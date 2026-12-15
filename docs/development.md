@@ -194,24 +194,24 @@ pnpm docs:dev
 
 ### Publish the documentation site
 
-The site describes the latest release, not `main`. `.github/workflows/deploy-docs.yml` builds it from the release branch of the latest GitHub release, such as `3.4.x` for `v3.4.0`. A merge to `main` doesn't change the site.
+The site describes the highest published release, not `main`. `.github/workflows/deploy-docs.yml` builds it from that release's branch, such as `3.4.x` for `v3.4.0`. A merge to `main` doesn't change the site.
 
 The workflow deploys when one of these happens:
 
-- A push to the latest release branch changes `packages/docs`, the lockfile, `pnpm-workspace.yaml`, the root `package.json`, or the workflow.
+- A push to a release branch changes `packages/docs`, the lockfile, `pnpm-workspace.yaml`, the root `package.json`, or the workflow.
 - A release is published.
 - Someone runs `gh workflow run deploy-docs.yml`.
 
-Each of these builds the latest release branch. A push to an older release branch rebuilds the latest one and leaves the site as it was. A push triggers the workflow only when the branch has the workflow file.
+Each of these builds the branch of the highest release, so a push to an older release branch or a patch release for an older version leaves the site as it was. A push or a release triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
 
 Docs for a new feature merge to `main` with the feature and go live with the release that ships it. To fix the docs for behavior that has already shipped, such as a wrong step or a typo:
 
 1. Merge the fix to `main`.
-2. Cherry-pick the commit onto the latest release branch, such as `3.4.x`, and open a pull request against that branch.
+2. Cherry-pick the commit onto the branch of the highest release, such as `3.4.x`, and open a pull request against that branch.
 
 The site updates when the second pull request merges.
 
-When you publish a release, push its `X.Y.x` branch from the release tag. If the release is published before the branch exists, the deploy fails and names the missing branch. Push the branch, then run `gh workflow run deploy-docs.yml`.
+When you publish a release, push its `X.Y.x` branch from the release tag. Until the branch exists, the deploy builds the release tag and warns that docs fixes can't reach the site yet.
 
 ## Managing dependencies
 
