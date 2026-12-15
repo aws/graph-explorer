@@ -4,6 +4,7 @@ import type cytoscape from "cytoscape";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
+import { logger } from "@/utils";
 import { isCancellationError } from "@/utils/isCancellationError";
 import { renderHookWithState } from "@/utils/testing";
 import {
@@ -22,17 +23,22 @@ import { useGraphLayoutHandle } from "./useGraphLayoutHandle";
 
 const graphs: cytoscape.Core[] = [];
 
+const FAILED_TOAST_TITLE = "Layout failed";
+const FAILED_TOAST_OPTIONS = {
+  id: "layout-failed",
+  description:
+    "Graph Explorer couldn't arrange the graph with this layout. Try a different layout.",
+};
+
 afterEach(() => {
   graphs.splice(0).forEach(cy => cy.destroy());
 });
 
 function setup({
-  onLayoutError,
   additionalLayoutsConfig = {},
   useAnimation = true,
   onPhaseChange = () => {},
 }: {
-  onLayoutError?: (error: LayoutError) => void;
   additionalLayoutsConfig?: { [layoutName: string]: LayoutOverrides };
   useAnimation?: boolean;
   onPhaseChange?: (phase: LayoutPhase) => void;
@@ -47,7 +53,6 @@ function setup({
       layout: "DAGRE_TB",
       additionalLayoutsConfig,
       useAnimation,
-      onLayoutError,
     }),
   );
   return { cy, runner, handle: result.current, transports };
@@ -149,26 +154,7 @@ describe("useGraphLayoutHandle", () => {
     expect(shortlyAfter).toStrictEqual(target);
   });
 
-  test("sends a failed run to onLayoutError and resolves", async () => {
-    const onLayoutError = vi.fn();
-    const { handle, transports } = setup({ onLayoutError });
-
-    const run = handle.runLayout();
-    failRun(transports);
-    const result = await run;
-
-    expect({
-      result,
-      reported: onLayoutError.mock.calls,
-      toasts: vi.mocked(toast.error).mock.calls,
-    }).toStrictEqual({
-      result: undefined,
-      reported: [[new LayoutError("boom")]],
-      toasts: [],
-    });
-  });
-
-  test("shows a toast for a failed run when no error handler is given", async () => {
+  test("logs a failed run, shows a toast, and resolves", async () => {
     const { handle, transports } = setup();
 
     const run = handle.runLayout();
@@ -177,25 +163,17 @@ describe("useGraphLayoutHandle", () => {
 
     expect({
       result,
+      logged: vi.mocked(logger.error).mock.calls,
       toasts: vi.mocked(toast.error).mock.calls,
     }).toStrictEqual({
       result: undefined,
-      toasts: [
-        [
-          "Layout failed",
-          {
-            id: "layout-failed",
-            description:
-              "Graph Explorer couldn't arrange the graph with this layout. Try a different layout.",
-          },
-        ],
-      ],
+      logged: [["Layout failed", new LayoutError("boom")]],
+      toasts: [[FAILED_TOAST_TITLE, FAILED_TOAST_OPTIONS]],
     });
   });
 
   test("resolves a stopped run and reports nothing", async () => {
-    const onLayoutError = vi.fn();
-    const { handle } = setup({ onLayoutError });
+    const { handle } = setup();
 
     const run = handle.runLayout();
     handle.cancelLayout();
@@ -203,16 +181,14 @@ describe("useGraphLayoutHandle", () => {
 
     expect({
       result,
-      reported: onLayoutError.mock.calls,
+      logged: vi.mocked(logger.error).mock.calls,
       toasts: vi.mocked(toast.error).mock.calls,
-    }).toStrictEqual({ result: undefined, reported: [], toasts: [] });
+    }).toStrictEqual({ result: undefined, logged: [], toasts: [] });
   });
 
   test("stops the active run after a newer run is rejected", async () => {
     const phases: LayoutPhase[] = [];
-    const onLayoutError = vi.fn();
     const { runner, handle, transports } = setup({
-      onLayoutError,
       additionalLayoutsConfig: {
         DAGRE_TB: { transform: (_node, position) => position },
       },
@@ -233,18 +209,21 @@ describe("useGraphLayoutHandle", () => {
     ]);
 
     expect({
-      rejected: onLayoutError.mock.calls,
+      logged: vi.mocked(logger.error).mock.calls,
+      toasts: vi.mocked(toast.error).mock.calls,
       stopped: isCancellationError(outcome),
       terminated: transports[0].terminated,
       phases,
     }).toStrictEqual({
-      rejected: [
+      logged: [
         [
+          "Layout failed",
           new LayoutError(
             "The transform option for the DAGRE_TB layout is a function. Layouts run in a worker, so additionalLayoutsConfig can hold only data.",
           ),
         ],
       ],
+      toasts: [[FAILED_TOAST_TITLE, FAILED_TOAST_OPTIONS]],
       stopped: true,
       terminated: true,
       phases: ["computing", "idle"],

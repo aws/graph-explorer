@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import type { LayoutName } from "@/core/graphLayout";
 
+import { logger } from "@/utils";
 import { renderHookWithState } from "@/utils/testing";
 import {
   createFakeLayoutTransport,
@@ -28,11 +29,9 @@ afterEach(() => {
 });
 
 function setup({
-  onLayoutError,
   useAnimation = false,
   initialLayout = "DAGRE_TB",
 }: {
-  onLayoutError?: (error: LayoutError) => void;
   useAnimation?: boolean;
   initialLayout?: LayoutName;
 } = {}) {
@@ -55,7 +54,6 @@ function setup({
       additionalLayoutsConfig: {},
       useAnimation,
       onLayoutUpdated,
-      onLayoutError,
       graphStructureVersion: version,
     }),
   );
@@ -252,10 +250,7 @@ describe("useUpdateLayout", () => {
   });
 
   test("reports an update only after the result applies", async () => {
-    const onLayoutError = vi.fn();
-    const { cy, transports, onLayoutUpdated, changeGraph } = setup({
-      onLayoutError,
-    });
+    const { cy, transports, onLayoutUpdated, changeGraph } = setup();
 
     changeGraph();
     await settle();
@@ -269,54 +264,49 @@ describe("useUpdateLayout", () => {
     expect({
       callsBeforeResult,
       calls: onLayoutUpdated.mock.calls,
-      errors: onLayoutError.mock.calls,
+      toasts: vi.mocked(toast.error).mock.calls,
     }).toStrictEqual({
       callsBeforeResult: 0,
       calls: [[cy, "DAGRE_TB"]],
-      errors: [],
+      toasts: [],
     });
   });
 
-  test("sends failures to onLayoutError", async () => {
-    const onLayoutError = vi.fn();
-    const { transports } = setup({ onLayoutError });
-
-    respond(transports, { type: "error", kind: "failed", message: "boom" });
-    await settle();
-
-    expect(onLayoutError.mock.calls).toStrictEqual([[new LayoutError("boom")]]);
-  });
-
-  test("shows a toast when no error handler is given", async () => {
+  test("logs a failed layout and shows a toast", async () => {
     const { transports } = setup();
 
     respond(transports, { type: "error", kind: "failed", message: "boom" });
     await settle();
 
-    expect(vi.mocked(toast.error).mock.calls).toStrictEqual([
-      [
-        "Layout failed",
-        {
-          id: "layout-failed",
-          description:
-            "Graph Explorer couldn't arrange the graph with this layout. Try a different layout.",
-        },
+    expect({
+      logged: vi.mocked(logger.error).mock.calls,
+      toasts: vi.mocked(toast.error).mock.calls,
+    }).toStrictEqual({
+      logged: [["Layout failed", new LayoutError("boom")]],
+      toasts: [
+        [
+          "Layout failed",
+          {
+            id: "layout-failed",
+            description:
+              "Graph Explorer couldn't arrange the graph with this layout. Try a different layout.",
+          },
+        ],
       ],
-    ]);
+    });
   });
 
   test("doesn't report a stopped run", async () => {
-    const onLayoutError = vi.fn();
-    const { runner, onLayoutUpdated } = setup({ onLayoutError });
+    const { runner, onLayoutUpdated } = setup();
 
     runner.cancel();
     await settle();
 
     expect({
       updates: onLayoutUpdated.mock.calls,
-      errors: onLayoutError.mock.calls,
+      logged: vi.mocked(logger.error).mock.calls,
       toasts: vi.mocked(toast.error).mock.calls,
-    }).toStrictEqual({ updates: [], errors: [], toasts: [] });
+    }).toStrictEqual({ updates: [], logged: [], toasts: [] });
   });
 
   test("holds only placed nodes after a stopped run", async () => {

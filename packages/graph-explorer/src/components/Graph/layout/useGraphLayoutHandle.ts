@@ -1,6 +1,5 @@
 import type { LayoutName } from "@/core/graphLayout";
 
-import type { LayoutError } from "./LayoutError";
 import type { LayoutsConfig } from "./layoutRequest";
 import type { LayoutRunner } from "./LayoutRunner";
 
@@ -16,21 +15,19 @@ export type GraphLayoutHandle = {
 
 /**
  * Gives a graph's `GraphRef` its layout members. `runLayout` resolves once
- * the run ends, stopped or not, and sends a failed run to `onLayoutError`, or
- * to a toast without one; `cancelLayout` stops the current run.
+ * the run ends, stopped or not, and shows a toast for a failed run;
+ * `cancelLayout` stops the current run.
  */
 export function useGraphLayoutHandle({
   runner,
   layout,
   additionalLayoutsConfig,
   useAnimation,
-  onLayoutError,
 }: {
   runner: LayoutRunner | undefined;
   layout: LayoutName;
   additionalLayoutsConfig: LayoutsConfig;
   useAnimation: boolean;
-  onLayoutError?: (error: LayoutError) => void;
 }): GraphLayoutHandle {
   return {
     async runLayout() {
@@ -45,7 +42,7 @@ export function useGraphLayoutHandle({
           fixedNodeIds: NO_FIXED_NODES,
         });
       } catch (error) {
-        reportLayoutRejection(error, onLayoutError ?? notifyLayoutError);
+        reportLayoutRejection(error, notifyLayoutError);
       }
     },
     cancelLayout() {

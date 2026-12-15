@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import type { LayoutName } from "@/core/graphLayout";
 
 import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
-import type { LayoutError } from "../layout/LayoutError";
 import type { LayoutsConfig } from "../layout/layoutRequest";
 import type { LayoutRunner } from "../layout/LayoutRunner";
 
@@ -25,7 +24,6 @@ interface UseUpdateLayout {
   additionalLayoutsConfig: LayoutsConfig;
   useAnimation: boolean;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => void;
-  onLayoutError?: (error: LayoutError) => void;
   graphStructureVersion: number;
   expandBehavior?: ExpandBehavior;
 }
@@ -45,7 +43,6 @@ function useUpdateLayout({
   layout,
   additionalLayoutsConfig,
   onLayoutUpdated,
-  onLayoutError,
   useAnimation,
   graphStructureVersion,
   expandBehavior,
@@ -57,9 +54,6 @@ function useUpdateLayout({
 
   const onLayoutUpdatedEvent = useEffectEvent(
     (cy: CytoscapeType, layout: string) => onLayoutUpdated?.(cy, layout),
-  );
-  const onLayoutErrorEvent = useEffectEvent((error: LayoutError) =>
-    (onLayoutError ?? notifyLayoutError)(error),
   );
   /** What an expand added, for a Graph with expand behavior. */
   const readExpand = useEffectEvent(
@@ -158,7 +152,7 @@ function useUpdateLayout({
           }
           onLayoutUpdatedEvent(cy, layout);
         },
-        (error: unknown) => reportLayoutRejection(error, onLayoutErrorEvent),
+        (error: unknown) => reportLayoutRejection(error, notifyLayoutError),
       );
 
     rememberShownNodes(cy);
