@@ -192,6 +192,27 @@ pnpm docs:dev
 
 `pnpm docs:build` builds the site into `packages/docs/dist` and checks that every internal link and anchor resolves and that every alert renders. CI runs it on every pull request.
 
+### Publish the documentation site
+
+The site describes the latest release, not `main`. `.github/workflows/deploy-docs.yml` builds it from the release branch of the latest GitHub release, such as `3.4.x` for `v3.4.0`. A merge to `main` doesn't change the site.
+
+The workflow deploys when one of these happens:
+
+- A push to the latest release branch changes `packages/docs`, the lockfile, `pnpm-workspace.yaml`, the root `package.json`, or the workflow.
+- A release is published.
+- Someone runs `gh workflow run deploy-docs.yml`.
+
+Each of these builds the latest release branch. A push to an older release branch rebuilds the latest one and leaves the site as it was. A push triggers the workflow only when the branch has the workflow file.
+
+Docs for a new feature merge to `main` with the feature and go live with the release that ships it. To fix the docs for behavior that has already shipped, such as a wrong step or a typo:
+
+1. Merge the fix to `main`.
+2. Cherry-pick the commit onto the latest release branch, such as `3.4.x`, and open a pull request against that branch.
+
+The site updates when the second pull request merges.
+
+When you publish a release, push its `X.Y.x` branch from the release tag. If the release is published before the branch exists, the deploy fails and names the missing branch. Push the branch, then run `gh workflow run deploy-docs.yml`.
+
 ## Managing dependencies
 
 If you need to add, remove, or update a dependency you can easily do so from the root folder in the CLI:
