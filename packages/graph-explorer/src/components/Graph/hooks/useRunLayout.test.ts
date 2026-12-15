@@ -360,13 +360,16 @@ describe("useUpdateLayout expand", () => {
     highlight = true,
     expandBehavior = true,
     useAnimation = false,
+    reducedMotion = true,
   }: {
     highlight?: boolean;
     expandBehavior?: boolean;
     useAnimation?: boolean;
+    reducedMotion?: boolean;
   } = {}) {
     vi.spyOn(window, "matchMedia").mockImplementation(
-      query => ({ matches: true, media: query }) as unknown as MediaQueryList,
+      query =>
+        ({ matches: reducedMotion, media: query }) as unknown as MediaQueryList,
     );
     const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
     graphs.push(cy);
@@ -417,6 +420,7 @@ describe("useUpdateLayout expand", () => {
     }
     return {
       cy,
+      runner,
       transports,
       behavior,
       changeGraph,
@@ -584,6 +588,44 @@ describe("useUpdateLayout expand", () => {
       );
     });
     expect(landsOnScreen).toBe(true);
+  });
+
+  describe("an expand stopped as its camera glides", () => {
+    /** Starts an expand whose camera glides far, and waits until it moves. */
+    async function glidingExpand() {
+      const setup = setupExpand({ useAnimation: true, reducedMotion: false });
+      const { cy, changeGraph, finishRun, respondRun } = setup;
+      await finishRun();
+      await vi.waitFor(() => expect(cy.animated()).toBe(false));
+      cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+      expand(cy);
+      changeGraph();
+      respondRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+      await vi.waitFor(() =>
+        expect(cy.pan()).not.toStrictEqual({ x: 0, y: 0 }),
+      );
+      return setup;
+    }
+
+    test("keeps the camera where it is once the layout is stopped", async () => {
+      const { cy, runner } = await glidingExpand();
+
+      runner.cancel();
+      const stoppedAt = camera(cy);
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      expect(camera(cy)).toStrictEqual(stoppedAt);
+    });
+
+    test("keeps the camera where it is once a newer layout replaces it", async () => {
+      const { cy, changeLayout } = await glidingExpand();
+
+      changeLayout("CONCENTRIC");
+      const replacedAt = camera(cy);
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      expect(camera(cy)).toStrictEqual(replacedAt);
+    });
   });
 
   test("keeps the camera still when what an expand adds is on screen", async () => {

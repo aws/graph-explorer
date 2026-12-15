@@ -34,31 +34,37 @@ export function canvasView(cy: CytoscapeType): CanvasView {
 
 /**
  * Moves the camera the least that shows the `ids` nodes at their final positions, gliding alongside the layout's
- * tween so the nodes and the camera arrive together. A node with no final position stays put.
+ * tween so the nodes and the camera arrive together. A node with no final position stays put. Returns the glide, if
+ * the camera glides.
  */
 export function revealNodes(
   cy: CytoscapeType,
   ids: string[],
   finalPosition: FinalPosition,
-) {
+): cytoscape.AnimationManipulation | undefined {
   if (!ids.length || cy.destroyed()) {
-    return;
+    return undefined;
   }
   const target = revealViewport(
     canvasView(cy),
     finalBox(cy, ids, finalPosition),
   );
   if (!target) {
-    return;
+    return undefined;
   }
   if (prefersReducedMotion()) {
     cy.viewport(target);
-  } else {
-    cy.animate(
-      { zoom: target.zoom, pan: target.pan },
-      { duration: GLIDE_MS, easing: GLIDE_EASING },
-    );
+    return undefined;
   }
+  const glide: cytoscape.AnimateOptions = {
+    zoom: target.zoom,
+    pan: target.pan,
+    duration: GLIDE_MS,
+    easing: GLIDE_EASING,
+    // Waits for a camera move already under way, as `cy.animate` does.
+    queue: cy.animated(),
+  };
+  return cy.animation(glide).play();
 }
 
 /** The label-inclusive box around the `ids` nodes once each sits at its final position. */

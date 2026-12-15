@@ -29,9 +29,12 @@ export type FinalPosition = (id: string) => cytoscape.Position | null;
 export type LayoutRunOptions = LayoutRequestOptions & {
   /**
    * Called as the run's result starts to apply, before any tween, with where
-   * each node will land.
+   * each node will land. Returns the camera animation it starts, if any, which
+   * stops when the run is stopped or replaced.
    */
-  onPlace?: (finalPosition: FinalPosition) => void;
+  onPlace?: (
+    finalPosition: FinalPosition,
+  ) => cytoscape.AnimationManipulation | undefined;
 };
 
 /**
@@ -70,6 +73,8 @@ type ActiveRun = {
   /** Stops the run's main-thread compute, once the run falls back to it. */
   mainThread: AbortController | null;
   preset: cytoscape.Layouts | null;
+  /** The camera animation `onPlace` started with the run's tween. */
+  camera: cytoscape.AnimationManipulation | null;
   latestProgress: Float64Array | null;
   frame: number | null;
   releaseInteraction: (() => void) | null;
@@ -144,6 +149,7 @@ export class LayoutRunner {
         phase: "computing",
         mainThread: null,
         preset: null,
+        camera: null,
         latestProgress: null,
         frame: null,
         releaseInteraction: null,
@@ -385,7 +391,7 @@ export class LayoutRunner {
       padding,
     });
     run.preset = preset;
-    run.runOptions.onPlace?.(positionOf);
+    run.camera = run.runOptions.onPlace?.(positionOf) ?? null;
     preset.one("layoutstop", () => {
       if (this.#active === run) {
         this.#finish(run);
@@ -424,6 +430,7 @@ export class LayoutRunner {
       run.mainThread?.abort(reason);
     } else if (!this.#cy.destroyed()) {
       run.preset?.stop();
+      run.camera?.stop();
     }
     run.reject(reason);
   }
