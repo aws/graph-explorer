@@ -558,7 +558,11 @@ describe("useUpdateLayout expand", () => {
 
     expand(cy);
     changeGraph();
-    await finishRun({ f1: { x: 300, y: 900 }, f2: { x: 400, y: 900 } });
+    await finishRun({
+      f1: { x: 300, y: 900 },
+      f2: { x: 400, y: 900 },
+      "1001": { x: 2500, y: 900 },
+    });
 
     expect({
       onScreen: onScreen(cy, ["1000", "1001", "f1", "f2"]),
