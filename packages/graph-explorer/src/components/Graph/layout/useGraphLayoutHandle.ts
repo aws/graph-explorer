@@ -10,13 +10,13 @@ const NO_FIXED_NODES: ReadonlySet<string> = new Set<string>();
 /** The layout members of a graph's `GraphRef`. */
 export type GraphLayoutHandle = {
   runLayout(): Promise<void>;
-  cancelLayout(): void;
+  cancelLayout(runId: number): void;
 };
 
 /**
  * Gives a graph's `GraphRef` its layout members. `runLayout` resolves once
  * the run ends, stopped or not, and shows a toast for a failed run;
- * `cancelLayout` stops the current run.
+ * `cancelLayout` stops the run `runId` if it's still the current run.
  */
 export function useGraphLayoutHandle({
   runner,
@@ -45,8 +45,8 @@ export function useGraphLayoutHandle({
         reportLayoutRejection(error, notifyLayoutError);
       }
     },
-    cancelLayout() {
-      runner?.cancel();
+    cancelLayout(runId) {
+      runner?.cancel(runId);
     },
   };
 }

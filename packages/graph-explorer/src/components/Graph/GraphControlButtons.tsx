@@ -14,9 +14,9 @@ import { Button } from "@/components";
 import { useClearGraph } from "@/hooks";
 import { cn } from "@/utils";
 
-import type { LayoutPhase } from "./layout/LayoutRunner";
+import type { LayoutPhase, LayoutStatus } from "./layout/LayoutRunner";
 
-import { useGraphLayoutPhase } from "./GraphContext";
+import { useGraphLayoutStatus } from "./GraphContext";
 import { useGraphGlobalActions } from "./useGraphGlobalActions";
 
 const iconLayer = cn(
@@ -43,27 +43,23 @@ const STOP_LAYOUT_DELAY_MS = 400;
 const STOP_LAYOUT_GRACE_MS = 300;
 
 /**
- * Whether a run has computed for `delayMs`, held until the run ends so the
- * button doesn't flip back during the apply animation.
+ * The run that has computed for `delayMs`, or null. It holds until the run
+ * ends, so the button doesn't flip back during the apply animation, and a
+ * newer run that replaces it waits its own `delayMs`. Run ids are unique on
+ * the page, so a run that ended never matches a later one.
  */
-function useStopLayoutShown(phase: LayoutPhase, delayMs: number) {
-  const [shown, setShown] = useState(false);
-  const computing = phase === "computing";
-  const running = phase !== "idle";
+function useStopLayoutRun(status: LayoutStatus, delayMs: number) {
+  const [shownRunId, setShownRunId] = useState<number | null>(null);
+  const runId = status.phase === "idle" ? null : status.runId;
+  const computingRunId = status.phase === "computing" ? status.runId : null;
   useEffect(() => {
-    if (!computing) {
+    if (computingRunId === null) {
       return;
     }
-    const timer = setTimeout(() => setShown(true), delayMs);
+    const timer = setTimeout(() => setShownRunId(computingRunId), delayMs);
     return () => clearTimeout(timer);
-  }, [computing, delayMs]);
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    return () => setShown(false);
-  }, [running]);
-  return running && shown;
+  }, [computingRunId, delayMs]);
+  return runId !== null && runId === shownRunId ? runId : null;
 }
 
 /**
@@ -102,17 +98,18 @@ function useStopLayoutGrace(
  */
 export function RerunLayoutButton() {
   const { onRunLayout, onCancelLayout } = useGraphGlobalActions();
-  const layoutPhase = useGraphLayoutPhase();
-  const showStop = useStopLayoutShown(layoutPhase, STOP_LAYOUT_DELAY_MS);
+  const layoutStatus = useGraphLayoutStatus();
+  const stopRunId = useStopLayoutRun(layoutStatus, STOP_LAYOUT_DELAY_MS);
+  const showStop = stopRunId !== null;
   const inStopGrace = useStopLayoutGrace(
     showStop,
-    layoutPhase,
+    layoutStatus.phase,
     STOP_LAYOUT_GRACE_MS,
   );
 
   function handleClick() {
-    if (showStop) {
-      onCancelLayout();
+    if (stopRunId !== null) {
+      onCancelLayout(stopRunId);
     } else if (!inStopGrace()) {
       onRunLayout();
     }

@@ -12,7 +12,11 @@ import {
   lastCommand,
 } from "@/utils/testing/layoutTesting";
 
-import type { LayoutRunOptions } from "./LayoutRunner";
+import type {
+  LayoutPhase,
+  LayoutRunOptions,
+  LayoutStatus,
+} from "./LayoutRunner";
 import type { CreateLayoutTransport } from "./layoutTransport";
 
 import { computeLayout } from "./computeLayout";
@@ -32,9 +36,12 @@ function setup({ compound = false }: { compound?: boolean } = {}) {
   const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound });
   graphs.push(cy);
   const { createTransport, transports } = createFakeLayoutTransport();
-  const onPhaseChange = vi.fn();
-  const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
-  return { cy, runner, transports, onPhaseChange };
+  const onPhaseChange = vi.fn<(phase: LayoutPhase) => void>();
+  const onStatusChange = vi.fn<(status: LayoutStatus) => void>(status =>
+    onPhaseChange(status.phase),
+  );
+  const runner = new LayoutRunner({ cy, createTransport, onStatusChange });
+  return { cy, runner, transports, onPhaseChange, onStatusChange };
 }
 
 function runOptions(
@@ -271,7 +278,7 @@ describe("LayoutRunner", () => {
   });
 
   test("supersedes a running layout", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, onStatusChange } = setup();
     const target = targetPositions(cy);
     const before = nodePositions(cy);
 
@@ -287,6 +294,7 @@ describe("LayoutRunner", () => {
       positions: new Float64Array(target.length),
     });
     const positionsAfterStaleResult = nodePositions(cy);
+    const secondRunId = lastCommand(transports[1]).runId;
     finish(transports[1], target);
     await second;
 
@@ -296,14 +304,19 @@ describe("LayoutRunner", () => {
       transports: transports.length,
       positionsAfterStaleResult,
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      statuses: onStatusChange.mock.calls,
     }).toStrictEqual({
       superseded: true,
       firstTerminated: true,
       transports: 2,
       positionsAfterStaleResult: before,
       positions: toPoints(target),
-      phases: [["computing"], ["applying"], ["idle"]],
+      statuses: [
+        [{ phase: "computing", runId: firstCommand.runId }],
+        [{ phase: "computing", runId: secondRunId }],
+        [{ phase: "applying", runId: secondRunId }],
+        [{ phase: "idle" }],
+      ],
     });
   });
 
@@ -796,8 +809,12 @@ describe("LayoutRunner", () => {
     const createTransport = vi.fn<CreateLayoutTransport>(() => {
       throw cause;
     });
-    const onPhaseChange = vi.fn();
-    const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
+    const onPhaseChange = vi.fn<(phase: LayoutPhase) => void>();
+    const runner = new LayoutRunner({
+      cy,
+      createTransport,
+      onStatusChange: status => onPhaseChange(status.phase),
+    });
     const expectedFirst = await mainThreadLayout(cy, runOptions());
 
     await runner.run(runOptions());
@@ -951,6 +968,21 @@ describe("LayoutRunner", () => {
       positions: before,
       phases: [["computing"], ["idle"]],
     });
+  });
+
+  test("ignores a stop for a run a newer one replaced", async () => {
+    const { cy, runner, transports } = setup();
+    const target = targetPositions(cy);
+
+    const first = runner.run(runOptions());
+    const firstRunId = lastCommand(only(transports)).runId;
+    const second = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+    await first.catch(() => {});
+    runner.cancel(firstRunId);
+    finish(transports[1], target);
+    await second;
+
+    expect(nodePositions(cy)).toStrictEqual(toPoints(target));
   });
 
   test("stops a run during the apply animation", async () => {

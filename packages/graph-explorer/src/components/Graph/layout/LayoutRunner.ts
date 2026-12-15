@@ -43,6 +43,16 @@ export type LayoutRunOptions = LayoutRequestOptions & {
  */
 export type LayoutPhase = "idle" | "computing" | "applying";
 
+/** A graph's layout phase, and the run in it while one runs. */
+export type LayoutStatus =
+  | { phase: "idle" }
+  | { phase: Exclude<LayoutPhase, "idle">; runId: number };
+
+const IDLE: LayoutStatus = { phase: "idle" };
+
+/** Shared by every runner, so a run id names one run on the page. */
+let nextRunId = 1;
+
 /** The layout the last applied run used, and the nodes it placed. */
 type PlacedLayout = {
   layoutName: LayoutName;
@@ -53,7 +63,7 @@ type PlacedLayout = {
 type LayoutRunnerOptions = {
   cy: CytoscapeType;
   createTransport: CreateLayoutTransport;
-  onPhaseChange: (phase: LayoutPhase) => void;
+  onStatusChange: (status: LayoutStatus) => void;
 };
 
 type ActiveRun = {
@@ -89,7 +99,7 @@ type ActiveRun = {
 export class LayoutRunner {
   readonly #cy: CytoscapeType;
   readonly #createTransport: CreateLayoutTransport;
-  readonly #onPhaseChange: (phase: LayoutPhase) => void;
+  readonly #onStatusChange: (status: LayoutStatus) => void;
   #transport: LayoutTransport | null = null;
   /** Set once the worker fails, so later runs skip it. */
   #workerFailed = false;
@@ -97,15 +107,14 @@ export class LayoutRunner {
    * Layouts that ran out of the worker's stack, so later runs of them skip it.
    */
   readonly #overflowedLayouts = new Set<LayoutName>();
-  #phase: LayoutPhase = "idle";
-  #nextRunId = 1;
+  #status: LayoutStatus = IDLE;
   #active: ActiveRun | null = null;
   #placed: PlacedLayout | null = null;
 
-  constructor({ cy, createTransport, onPhaseChange }: LayoutRunnerOptions) {
+  constructor({ cy, createTransport, onStatusChange }: LayoutRunnerOptions) {
     this.#cy = cy;
     this.#createTransport = createTransport;
-    this.#onPhaseChange = onPhaseChange;
+    this.#onStatusChange = onStatusChange;
     cy.on("drag", "node", this.#onDrag);
   }
 
@@ -135,7 +144,7 @@ export class LayoutRunner {
       this.#workerFailed || this.#overflowedLayouts.has(options.layoutName)
         ? null
         : (this.#transport ?? this.#spawn());
-    const runId = this.#nextRunId++;
+    const runId = nextRunId++;
 
     return new Promise<void>((resolve, reject) => {
       const run: ActiveRun = {
@@ -157,7 +166,7 @@ export class LayoutRunner {
         reject,
       };
       this.#active = run;
-      this.#setPhase("computing");
+      this.#setStatus({ phase: "computing", runId });
       if (transport) {
         transport.post(
           { type: "run", runId, request },
@@ -169,16 +178,22 @@ export class LayoutRunner {
     });
   }
 
-  /** Stops the current run, leaving its nodes where they are. */
-  cancel(): void {
+  /**
+   * Stops the current run, leaving its nodes where they are. Given a `runId`,
+   * stops it only if it's that run.
+   */
+  cancel(runId?: number): void {
+    if (runId !== undefined && this.#active?.runId !== runId) {
+      return;
+    }
     this.#stop(new DOMException("The layout was stopped.", "AbortError"));
-    this.#setPhase("idle");
+    this.#setStatus(IDLE);
   }
 
   /** Stops the current run and the worker, for a graph that's going away. */
   dispose(): void {
     this.#stop(new DOMException("The graph closed.", "AbortError"));
-    this.#setPhase("idle");
+    this.#setStatus(IDLE);
     this.#discardTransport();
     if (!this.#cy.destroyed()) {
       this.#cy.off("drag", "node", this.#onDrag);
@@ -364,7 +379,7 @@ export class LayoutRunner {
   #apply(run: ActiveRun, positions: Float64Array): void {
     this.#endProgress(run);
     run.phase = "applying";
-    this.#setPhase("applying");
+    this.#setStatus({ phase: "applying", runId: run.runId });
     this.#leavePlacedLayout(run);
     // A node the user holds now would fight the tween, so it stays put.
     this.#cy.nodes(":grabbed").forEach(node => {
@@ -442,7 +457,7 @@ export class LayoutRunner {
       nodeIds: new Set(run.indexById.keys()),
     };
     this.#endProgress(run);
-    this.#setPhase("idle");
+    this.#setStatus(IDLE);
     run.resolve();
   }
 
@@ -452,7 +467,7 @@ export class LayoutRunner {
     if (run.phase === "computing") {
       this.#discardTransport();
     }
-    this.#setPhase("idle");
+    this.#setStatus(IDLE);
     run.reject(error);
   }
 
@@ -461,10 +476,17 @@ export class LayoutRunner {
     this.#transport = null;
   }
 
-  #setPhase(phase: LayoutPhase): void {
-    if (this.#phase !== phase) {
-      this.#phase = phase;
-      this.#onPhaseChange(phase);
+  #setStatus(status: LayoutStatus): void {
+    if (
+      this.#status.phase !== status.phase ||
+      runIdOf(this.#status) !== runIdOf(status)
+    ) {
+      this.#status = status;
+      this.#onStatusChange(status);
     }
   }
+}
+
+function runIdOf(status: LayoutStatus): number | null {
+  return status.phase === "idle" ? null : status.runId;
 }

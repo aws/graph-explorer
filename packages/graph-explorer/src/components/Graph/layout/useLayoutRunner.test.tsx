@@ -17,7 +17,7 @@ import { createLayoutTestCytoscape } from "@/utils/testing/layoutTesting";
 import type { LayoutWorkerCommand } from "./layoutProtocol";
 import type { LayoutRunOptions } from "./LayoutRunner";
 
-import { GraphProvider, useGraphLayoutPhase } from "../GraphContext";
+import { GraphProvider, useGraphLayoutStatus } from "../GraphContext";
 import { useLayoutRunner } from "./useLayoutRunner";
 
 class FakeWorker extends EventTarget {
@@ -84,7 +84,7 @@ function renderRunner(cy: cytoscape.Core) {
   const hook = renderHook(
     ({ cy }) => ({
       runner: useLayoutRunner(cy),
-      layoutPhase: useGraphLayoutPhase(),
+      layoutPhase: useGraphLayoutStatus().phase,
     }),
     { wrapper: GraphProvider, initialProps: { cy } },
   );

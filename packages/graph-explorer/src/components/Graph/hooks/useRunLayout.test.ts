@@ -41,7 +41,7 @@ function setup({
   const runner = new LayoutRunner({
     cy,
     createTransport,
-    onPhaseChange: () => {},
+    onStatusChange: () => {},
   });
   const onLayoutUpdated = vi.fn();
   let version = 1;
@@ -377,7 +377,7 @@ describe("useUpdateLayout expand", () => {
     const runner = new LayoutRunner({
       cy,
       createTransport,
-      onPhaseChange: () => {},
+      onStatusChange: () => {},
     });
     const behavior: ExpandBehavior = { knownNodeIds: new Set(), highlight };
     let version = 1;

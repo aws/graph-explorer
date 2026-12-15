@@ -15,7 +15,7 @@ import {
 } from "@/utils/testing/layoutTesting";
 
 import type { LayoutOverrides } from "./layoutRequest";
-import type { LayoutPhase } from "./LayoutRunner";
+import type { LayoutPhase, LayoutStatus } from "./LayoutRunner";
 
 import { LayoutError } from "./LayoutError";
 import { LayoutRunner } from "./LayoutRunner";
@@ -37,16 +37,16 @@ afterEach(() => {
 function setup({
   additionalLayoutsConfig = {},
   useAnimation = true,
-  onPhaseChange = () => {},
+  onStatusChange = () => {},
 }: {
   additionalLayoutsConfig?: { [layoutName: string]: LayoutOverrides };
   useAnimation?: boolean;
-  onPhaseChange?: (phase: LayoutPhase) => void;
+  onStatusChange?: (status: LayoutStatus) => void;
 } = {}) {
   const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
   graphs.push(cy);
   const { createTransport, transports } = createFakeLayoutTransport();
-  const runner = new LayoutRunner({ cy, createTransport, onPhaseChange });
+  const runner = new LayoutRunner({ cy, createTransport, onStatusChange });
   const { result } = renderHookWithState(() =>
     useGraphLayoutHandle({
       runner,
@@ -173,10 +173,10 @@ describe("useGraphLayoutHandle", () => {
   });
 
   test("resolves a stopped run and reports nothing", async () => {
-    const { handle } = setup();
+    const { handle, transports } = setup();
 
     const run = handle.runLayout();
-    handle.cancelLayout();
+    handle.cancelLayout(lastCommand(transports[0]).runId);
     const result = await run;
 
     expect({
@@ -192,7 +192,7 @@ describe("useGraphLayoutHandle", () => {
       additionalLayoutsConfig: {
         DAGRE_TB: { transform: (_node, position) => position },
       },
-      onPhaseChange: phase => phases.push(phase),
+      onStatusChange: status => phases.push(status.phase),
     });
 
     const active = runner.run({
@@ -202,7 +202,7 @@ describe("useGraphLayoutHandle", () => {
       fixedNodeIds: new Set<string>(),
     });
     await handle.runLayout();
-    handle.cancelLayout();
+    handle.cancelLayout(lastCommand(transports[0]).runId);
     const outcome = await Promise.race([
       active.catch((error: unknown) => error),
       new Promise(resolve => setTimeout(() => resolve("still running"), 0)),

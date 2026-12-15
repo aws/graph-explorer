@@ -24,41 +24,46 @@ import type { LayoutPhase } from "./layout/LayoutRunner";
 
 import {
   GraphProvider,
-  useGraphLayoutPhase,
+  useGraphLayoutStatus,
   useGraphRef,
-  useSetGraphLayoutPhase,
+  useSetGraphLayoutStatus,
 } from "./GraphContext";
 import { RerunLayoutButton } from "./GraphControlButtons";
 import { useGraphGlobalActions } from "./useGraphGlobalActions";
 
 function FakeGraph({
   phase,
+  runId,
   runLayout,
   cancelLayout,
 }: {
   phase: LayoutPhase;
+  runId: number;
   runLayout: GraphRef["runLayout"];
   cancelLayout: GraphRef["cancelLayout"];
 }) {
   const graphRef = useGraphRef();
-  const setLayoutPhase = useSetGraphLayoutPhase();
+  const setLayoutStatus = useSetGraphLayoutStatus();
   useImperativeHandle(graphRef, () => ({ runLayout, cancelLayout }), [
     runLayout,
     cancelLayout,
   ]);
   useEffect(() => {
-    setLayoutPhase(phase);
-  }, [phase, setLayoutPhase]);
+    setLayoutStatus(phase === "idle" ? { phase } : { phase, runId });
+  }, [phase, runId, setLayoutStatus]);
   return null;
 }
 
 function GraphWithButton({
   phase,
+  runId = 1,
   runLayout = vi.fn(() => Promise.resolve()),
   cancelLayout = vi.fn(),
   children,
 }: {
   phase: LayoutPhase;
+  /** The run the phase belongs to, while one runs. */
+  runId?: number;
   runLayout?: GraphRef["runLayout"];
   cancelLayout?: GraphRef["cancelLayout"];
   children?: React.ReactNode;
@@ -67,6 +72,7 @@ function GraphWithButton({
     <GraphProvider>
       <FakeGraph
         phase={phase}
+        runId={runId}
         runLayout={runLayout}
         cancelLayout={cancelLayout}
       />
@@ -81,7 +87,7 @@ function GraphWithButton({
  * commit's passive effects run.
  */
 function ClickWhenRunEnds() {
-  const layoutPhase = useGraphLayoutPhase();
+  const layoutPhase = useGraphLayoutStatus().phase;
   const wasRunning = useRef(false);
   useLayoutEffect(() => {
     if (wasRunning.current && layoutPhase === "idle") {
@@ -278,7 +284,7 @@ describe("RerunLayoutButton", () => {
       const { rerender } = renderButton({ phase: "computing" });
       advance(500);
       rerenderButton(rerender, { phase: "idle" });
-      rerenderButton(rerender, { phase: "computing" });
+      rerenderButton(rerender, { phase: "computing", runId: 2 });
       const atStart = buttonLabel();
       advance(400);
 
@@ -292,7 +298,7 @@ describe("RerunLayoutButton", () => {
       const { rerender } = renderButton({ phase: "computing" });
       advance(300);
       rerenderButton(rerender, { phase: "idle" });
-      rerenderButton(rerender, { phase: "computing" });
+      rerenderButton(rerender, { phase: "computing", runId: 2 });
       advance(300);
       const atThreeHundred = buttonLabel();
       advance(100);
@@ -301,6 +307,45 @@ describe("RerunLayoutButton", () => {
         atThreeHundred: "Re-run Layout",
         atFourHundred: "Stop Layout",
       });
+    });
+
+    test("starts the wait again when a newer run replaces a computing run", () => {
+      const { rerender } = renderButton({ phase: "computing" });
+      advance(350);
+      rerenderButton(rerender, { phase: "computing", runId: 2 });
+      advance(50);
+      const atFourHundred = buttonLabel();
+      advance(350);
+
+      expect({
+        atFourHundred,
+        atNewRunsFourHundred: buttonLabel(),
+      }).toStrictEqual({
+        atFourHundred: "Re-run Layout",
+        atNewRunsFourHundred: "Stop Layout",
+      });
+    });
+
+    test("turns back to Re-run Layout when a newer run replaces the run it stops", () => {
+      const { rerender } = renderButton({ phase: "computing" });
+      advance(400);
+      const whileFirstRuns = buttonLabel();
+      rerenderButton(rerender, { phase: "computing", runId: 2 });
+
+      expect({ whileFirstRuns, atReplacement: buttonLabel() }).toStrictEqual({
+        whileFirstRuns: "Stop Layout",
+        atReplacement: "Re-run Layout",
+      });
+    });
+
+    test("stops the run it shows Stop Layout for", () => {
+      const cancelLayout = vi.fn();
+      renderButton({ phase: "computing", runId: 7, cancelLayout });
+      advance(400);
+
+      fireEvent.click(screen.getByRole("button"));
+
+      expect(cancelLayout.mock.calls).toStrictEqual([[7]]);
     });
 
     test("re-runs the layout when clicked", () => {
@@ -336,7 +381,7 @@ describe("RerunLayoutButton", () => {
         runLayout,
         cancelLayout,
         startRun: () =>
-          rerenderButton(rerender, { ...props, phase: "computing" }),
+          rerenderButton(rerender, { ...props, phase: "computing", runId: 2 }),
       };
     }
 

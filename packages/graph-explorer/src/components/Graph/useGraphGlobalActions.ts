@@ -152,8 +152,8 @@ export function useGraphGlobalActions() {
     void graphRef.current?.runLayout();
   };
 
-  const onCancelLayout = () => {
-    graphRef.current?.cancelLayout();
+  const onCancelLayout = (runId: number) => {
+    graphRef.current?.cancelLayout(runId);
   };
 
   const onCenterEntireGraph = () => {
