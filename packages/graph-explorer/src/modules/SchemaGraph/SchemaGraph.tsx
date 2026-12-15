@@ -19,7 +19,10 @@ import { SchemaGraphToolbar } from "./SchemaGraphToolbar";
 import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
 import { schemaViewLayoutOptions } from "./schemaViewLayoutOptions";
 import { SchemaExplorerSidebar } from "./Sidebar/SchemaExplorerSidebar";
-import { useSchemaViewSidebar } from "./Sidebar/schemaViewLayout";
+import {
+  useSchemaViewMinimap,
+  useSchemaViewSidebar,
+} from "./Sidebar/schemaViewLayout";
 import { useSchemaGraphData } from "./useSchemaGraphData";
 import { useSchemaGraphStyles } from "./useSchemaGraphStyles";
 
@@ -55,6 +58,7 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
     null,
   );
   const { autoOpenDetails } = useSchemaViewSidebar();
+  const [showMinimap] = useSchemaViewMinimap();
 
   const handleSelectionChange = (selected: SelectedElements) => {
     setGraphSelection(selected);
@@ -105,6 +109,7 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 subscribeStyles={subscribeStyles}
                 layout={layout}
                 {...schemaViewLayoutOptions(layout, nodes.length)}
+                showMinimap={showMinimap}
                 className="size-full"
                 onContextMenu={preventContextMenu}
               />

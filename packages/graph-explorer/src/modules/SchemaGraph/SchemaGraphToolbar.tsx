@@ -11,6 +11,7 @@ import {
 import {
   DownloadScreenshotButton,
   GraphOptionsButton,
+  MinimapToggleButton,
   RerunLayoutButton,
   SelectLayout,
   ZoomInButton,
@@ -21,9 +22,12 @@ import { useSchemaSync } from "@/hooks/useSchemaSync";
 import { ASCII, logger } from "@/utils";
 
 import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
+import { useSchemaViewMinimap } from "./Sidebar/schemaViewLayout";
 
 /** Toolbar for schema graph with layout controls and schema refresh */
 export function SchemaGraphToolbar() {
+  const [showMinimap, setShowMinimap] = useSchemaViewMinimap();
+
   return (
     <PanelHeader>
       <PanelTitle>Schema Graph</PanelTitle>
@@ -34,6 +38,10 @@ export function SchemaGraphToolbar() {
         />
         <RerunLayoutButton />
         <ZoomToFitButton />
+        <MinimapToggleButton
+          pressed={showMinimap}
+          onPressedChange={setShowMinimap}
+        />
         <GraphOptionsButton />
 
         <div className="flex-1" />

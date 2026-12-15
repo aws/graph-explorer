@@ -3,6 +3,7 @@ import {
   FullscreenIcon,
   GitCompareArrowsIcon,
   ImageDownIcon,
+  MapIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from "lucide-react";
@@ -38,6 +39,28 @@ export function ZoomToFitButton() {
       onClick={onFitAllToCanvas}
     >
       <FullscreenIcon />
+    </Button>
+  );
+}
+
+/** Shows or hides the minimap. The pressed state says whether it shows. */
+export function MinimapToggleButton({
+  pressed,
+  onPressedChange,
+}: {
+  pressed: boolean;
+  onPressedChange: (pressed: boolean) => void;
+}) {
+  return (
+    <Button
+      tooltip="Minimap"
+      variant="ghost"
+      size="icon"
+      aria-pressed={pressed}
+      className="aria-pressed:bg-primary-subtle aria-pressed:hover:bg-primary-subtle-hover"
+      onClick={() => onPressedChange(!pressed)}
+    >
+      <MapIcon />
     </Button>
   );
 }
