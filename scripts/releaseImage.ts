@@ -375,12 +375,32 @@ async function main([command, ...args]: string[]): Promise<void> {
   );
 }
 
-/** Checks that every tag points to one image, and returns its digest. */
+// For a short while after a push, ECR Public can still return a moved tag's
+// old image, or nothing for a new tag, so the check reads again for up to two
+// minutes before it fails.
+const settleRetryDelaysMs = Array<number>(12).fill(10_000);
+
+/**
+ * Checks that every tag points to one image, and returns its digest. Reads
+ * the registry again while the tags disagree or one is missing.
+ */
 export async function verifyOneImage(
   image: string,
   tags: readonly string[],
 ): Promise<string> {
-  const digest = checkOneDigest(await fetchDigests(image, tags));
+  let digests = await fetchDigests(image, tags);
+  for (const delayMs of settleRetryDelaysMs) {
+    const found = new Set(digests.values());
+    if (found.size === 1 && !found.has(null)) {
+      break;
+    }
+    process.stderr.write(
+      `The tags don't point to one image yet. Reading them again in ${delayMs / 1000} seconds.\n`,
+    );
+    await new Promise(resolve => setTimeout(resolve, delayMs));
+    digests = await fetchDigests(image, tags);
+  }
+  const digest = checkOneDigest(digests);
   process.stdout.write(`${tags.join(", ")} all point to ${digest}\n`);
   return digest;
 }
