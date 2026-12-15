@@ -75,7 +75,7 @@ export function createLayout(
       // there are locked nodes
       const nodesToRunLayout = cyReference.nodes("[!__isGroupNode]:locked");
       _layout.fixedNodeConstraint = nodesToRunLayout.map(node => ({
-        nodeId: node.data().id,
+        nodeId: node.id(),
         position: node.position(),
       }));
     }

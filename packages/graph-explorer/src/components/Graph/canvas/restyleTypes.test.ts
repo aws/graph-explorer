@@ -21,15 +21,19 @@ function createStyledGraph(
     {
       selector: "node[type]",
       style: {
-        "background-color": (node: cytoscape.NodeSingular) =>
-          nodeColors[node.data("type")],
+        "background-color": (node: cytoscape.NodeSingular) => {
+          const type: string = node.data("type");
+          return nodeColors[type];
+        },
       },
     },
     {
       selector: "edge[type]",
       style: {
-        "line-color": (edge: cytoscape.EdgeSingular) =>
-          edgeColors[edge.data("type")],
+        "line-color": (edge: cytoscape.EdgeSingular) => {
+          const type: string = edge.data("type");
+          return edgeColors[type];
+        },
       },
     },
   ]);

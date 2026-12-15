@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { z } from "zod";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
@@ -56,6 +57,14 @@ import { createConnectionId } from "./types";
  */
 
 vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
+
+/** A connection file's JSON, typing its schema's type lists and passing every other field through. */
+const RawSchemaTypesSchema = z.looseObject({
+  schema: z.looseObject({
+    vertices: z.array(z.unknown()),
+    edges: z.array(z.unknown()),
+  }),
+});
 
 describe("golden Exported Connection Files import on the current build", () => {
   test("legacy url + proxyConnection shape with legacy pass-through keys", () => {
@@ -125,7 +134,7 @@ describe("golden Exported Connection Files import on the current build", () => {
   });
 
   test("v3.3.2 file with each type's merged style fields", () => {
-    const file = JSON.parse(v332MergedStyles);
+    const file = RawSchemaTypesSchema.parse(JSON.parse(v332MergedStyles));
     const parsed = parseConnectionFile(file);
 
     // The merged style fields survive parsing untouched.

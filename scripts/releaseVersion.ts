@@ -6,9 +6,13 @@
  */
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 
 const plainVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const keySeparator = /\s*:/y;
+
+/** The part of a package.json this script reads. */
+const PackageVersionSchema = z.object({ version: z.string() });
 
 /** The root package.json and each `packages/*` package.json, relative to `rootDir`, sorted. */
 export function findPackageFiles(rootDir: string): string[] {
@@ -34,7 +38,7 @@ export function setReleaseVersion(rootDir: string, version: string): string[] {
   const files = findPackageFiles(rootDir);
   const updates = files.map(path => {
     const text = readFileSync(join(rootDir, path), "utf8");
-    if (typeof JSON.parse(text).version !== "string") {
+    if (!PackageVersionSchema.safeParse(JSON.parse(text)).success) {
       throw new Error(`${path} has no top-level version`);
     }
     const range = findTopLevelVersion(text);

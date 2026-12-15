@@ -61,12 +61,14 @@ describe("saveFile", () => {
     const createWritable = vi
       .fn()
       .mockResolvedValue({ write: vi.fn(), close: vi.fn() });
-    const showSaveFilePicker = vi.fn().mockResolvedValue({ createWritable });
+    const showSaveFilePicker = vi.fn((_options?: SaveFilePickerOptions) =>
+      Promise.resolve({ createWritable }),
+    );
     vi.stubGlobal("showSaveFilePicker", showSaveFilePicker);
 
     await saveFile(toJsonFileData({}), "example.json");
 
-    expect(showSaveFilePicker.mock.calls[0][0].types[0].description).toBe(
+    expect(showSaveFilePicker.mock.calls[0][0]?.types?.[0]?.description).toBe(
       "JSON",
     );
   });

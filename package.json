@@ -33,7 +33,8 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "fast-check": "^4.11.0",
     "typescript": "^7.0.2",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "zod": "^4.6.7"
   },
   "packageManager": "pnpm@12.8.1"
 }

@@ -30,7 +30,7 @@ import { apiUrl } from "./utils/apiUrl";
  * @param response The fetch response that should be decoded
  * @returns The decoded response or undefined if it fails to decode
  */
-async function decodeErrorSafely(response: Response): Promise<any> {
+async function decodeErrorSafely(response: Response): Promise<unknown> {
   const contentType = response.headers.get("Content-Type");
   const contentTypeHasValue = contentType !== null && contentType.length > 0;
   // Assume missing content type is JSON
@@ -48,10 +48,13 @@ async function decodeErrorSafely(response: Response): Promise<any> {
   if (isJson) {
     try {
       // Try parsing the response as JSON
-      const data = JSON.parse(rawText);
+      const data: unknown = JSON.parse(rawText);
 
       // Flatten the error if it contains an error object
-      return data?.error ?? data;
+      if (typeof data === "object" && data !== null && "error" in data) {
+        return data.error ?? data;
+      }
+      return data;
     } catch (error) {
       console.error("Failed to decode the error response as JSON", {
         error,

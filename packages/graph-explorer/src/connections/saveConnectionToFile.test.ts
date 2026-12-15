@@ -35,6 +35,22 @@ function makeConfig(
   };
 }
 
+/** The exported file's JSON, typing the fields these tests read and passing every other field through. */
+const ExportedFileJsonSchema = z.looseObject({
+  connection: z.looseObject({}),
+  schema: z.looseObject({
+    vertices: z.array(z.looseObject({ type: z.string() })),
+    edges: z.array(z.looseObject({ type: z.string() })),
+  }),
+});
+
+/** Exports the connection and returns the JSON of the file it saved. */
+async function exportedFileJson(connectionWithSchema: ConnectionWithSchema) {
+  return ExportedFileJsonSchema.parse(
+    JSON.parse(await exportConnectionFileText(connectionWithSchema)),
+  );
+}
+
 describe("saveConnectionToFile", () => {
   beforeEach(() => {
     stubDocumentUrl();
@@ -69,7 +85,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.connection.queryEngine).toBe("gremlin");
     expect(parsed.connection.graphDbUrl).toBe("https://example.com");
@@ -83,7 +99,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.connection.queryEngine).toBe("sparql");
   });
@@ -118,7 +134,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.vertices).toHaveLength(2);
     expect(parsed.schema.edges).toHaveLength(1);
@@ -143,7 +159,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.lastUpdate).toBe("2024-01-01T12:30:00.000Z");
   });
@@ -170,7 +186,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.prefixes).toStrictEqual([
       {
@@ -187,7 +203,7 @@ describe("saveConnectionToFile", () => {
   it("should handle empty schema", async () => {
     const connection = makeConfig();
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.vertices).toEqual([]);
     expect(parsed.schema.edges).toEqual([]);
@@ -198,7 +214,7 @@ describe("saveConnectionToFile", () => {
   it("should handle missing connection", async () => {
     const connection = makeConfig({ connection: undefined });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.connection.queryEngine).toBe("gremlin");
 
@@ -220,7 +236,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.connection.graphDbUrl).toBe(
       "https://neptune.example.com:8182",
@@ -286,7 +302,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     // The round trip must preserve values, not merely produce a parseable file.
     const result = parseConnectionFile(parsed);
@@ -315,7 +331,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parseConnectionFile(parsed)?.connection).toStrictEqual({
       url: "https://neptune.example.com:8182",
@@ -351,7 +367,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.edgeConnections).toStrictEqual([
       {
@@ -382,7 +398,7 @@ describe("saveConnectionToFile", () => {
       },
     });
 
-    const parsed = JSON.parse(await exportConnectionFileText(connection));
+    const parsed = await exportedFileJson(connection);
 
     expect(parsed.schema.edgeConnections).toBeUndefined();
   });
@@ -406,15 +422,13 @@ describe("backward compatibility: legacy url/proxyConnection written to exported
   });
 
   it("should export the proxy server URL for a proxy connection", async () => {
-    const parsed = JSON.parse(
-      await exportConnectionFileText(
-        makeConfig({
-          connection: {
-            graphDbUrl: "https://neptune.example.com:8182",
-            queryEngine: "gremlin",
-          },
-        }),
-      ),
+    const parsed = await exportedFileJson(
+      makeConfig({
+        connection: {
+          graphDbUrl: "https://neptune.example.com:8182",
+          queryEngine: "gremlin",
+        },
+      }),
     );
 
     expect(parsed.connection).toStrictEqual({
@@ -428,15 +442,13 @@ describe("backward compatibility: legacy url/proxyConnection written to exported
   it("should export the proxy server URL behind a reverse proxy prefix", async () => {
     stubDocumentUrl("https://nb.sagemaker.aws/proxy/9250/explorer/");
 
-    const parsed = JSON.parse(
-      await exportConnectionFileText(
-        makeConfig({
-          connection: {
-            graphDbUrl: "https://neptune.example.com:8182",
-            proxyConnection: true,
-          },
-        }),
-      ),
+    const parsed = await exportedFileJson(
+      makeConfig({
+        connection: {
+          graphDbUrl: "https://neptune.example.com:8182",
+          proxyConnection: true,
+        },
+      }),
     );
 
     expect(parsed.connection.url).toBe("https://nb.sagemaker.aws/proxy/9250");
@@ -444,15 +456,13 @@ describe("backward compatibility: legacy url/proxyConnection written to exported
   });
 
   it("should export the database URL as url for a direct connection", async () => {
-    const parsed = JSON.parse(
-      await exportConnectionFileText(
-        makeConfig({
-          connection: {
-            graphDbUrl: "https://neptune.example.com:8182/",
-            proxyConnection: false,
-          },
-        }),
-      ),
+    const parsed = await exportedFileJson(
+      makeConfig({
+        connection: {
+          graphDbUrl: "https://neptune.example.com:8182/",
+          proxyConnection: false,
+        },
+      }),
     );
 
     expect(parsed.connection.url).toBe("https://neptune.example.com:8182");
@@ -466,10 +476,8 @@ describe("backward compatibility: legacy url/proxyConnection written to exported
       proxyConnection: false,
     },
   ])("should import back to the same connection for %o", async connection => {
-    const parsed = JSON.parse(
-      await exportConnectionFileText(
-        makeConfig({ connection: { ...connection, queryEngine: "gremlin" } }),
-      ),
+    const parsed = await exportedFileJson(
+      makeConfig({ connection: { ...connection, queryEngine: "gremlin" } }),
     );
 
     const file = parseConnectionFile(parsed);

@@ -385,15 +385,19 @@ describe("DefaultConnectionDataSchema", () => {
   });
 
   test("should handle invalid service type", () => {
-    const data: any = createRandomDefaultConnectionData();
-    data.GRAPH_EXP_SERVICE_TYPE = createRandomName("serviceType");
+    const data = {
+      ...createRandomDefaultConnectionData(),
+      GRAPH_EXP_SERVICE_TYPE: createRandomName("serviceType"),
+    };
     const actual = DefaultConnectionDataSchema.parse(data);
     expect(actual).toEqual({ ...data, GRAPH_EXP_SERVICE_TYPE: "neptune-db" });
   });
 
   test("should handle invalid URLs", () => {
-    const data: any = createRandomDefaultConnectionData();
-    data.GRAPH_EXP_CONNECTION_URL = createRandomName("connectionURL");
+    const data = {
+      ...createRandomDefaultConnectionData(),
+      GRAPH_EXP_CONNECTION_URL: createRandomName("connectionURL"),
+    };
     const actual = DefaultConnectionDataSchema.parse(data);
     expect(actual).toEqual({
       ...data,

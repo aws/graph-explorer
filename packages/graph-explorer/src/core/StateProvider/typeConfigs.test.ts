@@ -32,8 +32,8 @@ describe("patchToRemoveDisplayLabel", () => {
   it("should remove displayLabel", () => {
     const config = createRandomVertexTypeConfig();
     config.displayLabel = createRandomName("displayLabel");
-    config.attributes.forEach(
-      a => ((a as any).displayLabel = createRandomName("displayLabel")),
+    config.attributes.forEach(a =>
+      Object.assign(a, { displayLabel: createRandomName("displayLabel") }),
     );
     const result = patchToRemoveDisplayLabel(config);
 
@@ -46,8 +46,8 @@ describe("patchToRemoveDisplayLabel", () => {
   it("should not mutate the original config", () => {
     const config = createRandomVertexTypeConfig();
     config.displayLabel = createRandomName("displayLabel");
-    config.attributes.forEach(
-      a => ((a as any).displayLabel = createRandomName("displayLabel")),
+    config.attributes.forEach(a =>
+      Object.assign(a, { displayLabel: createRandomName("displayLabel") }),
     );
     const originalDisplayLabel = config.displayLabel;
     const originalAttrDisplayLabels = config.attributes.map(a =>
@@ -58,7 +58,9 @@ describe("patchToRemoveDisplayLabel", () => {
 
     expect(config.displayLabel).toBe(originalDisplayLabel);
     config.attributes.forEach((a, i) => {
-      expect((a as any).displayLabel).toBe(originalAttrDisplayLabels[i]);
+      expect("displayLabel" in a ? a.displayLabel : undefined).toBe(
+        originalAttrDisplayLabels[i],
+      );
     });
   });
 });

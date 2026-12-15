@@ -138,6 +138,22 @@ function fetchOptionsFor(endpointPath: string): SentFetchOptions {
   return SentFetchOptionsSchema.parse(matches[0][1]);
 }
 
+/** The parts of a forwarded Gremlin request body these tests read. */
+const SentGremlinBodySchema = z.object({
+  gremlin: z.string(),
+  queryId: z.string().optional(),
+});
+
+/** The body the error handler sends, keeping every field it sets. */
+const ErrorResponseBodySchema = z.object({
+  error: z.looseObject({ status: z.number(), message: z.string() }),
+});
+
+/** Returns the `error` object of an error response's JSON body. */
+function errorOf(response: { body: unknown }) {
+  return ErrorResponseBodySchema.parse(response.body).error;
+}
+
 describe("createApp", () => {
   beforeEach(() => {
     mockFetch.mockReset();
@@ -432,7 +448,7 @@ describe("createApp", () => {
         .set("Host", "other.example.test");
 
       expect(response.status).toBe(403);
-      expect(response.body.error.message).toContain(
+      expect(errorOf(response).message).toContain(
         "This server answers only requests addressed to localhost, a .localhost name, or an IP address. Open Graph Explorer at localhost, or set HOST to the hostname you use, without a port, and restart the server.",
       );
     });
@@ -574,7 +590,7 @@ describe("createApp", () => {
         .post("/logger")
         .send({ message: "msg" });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("level");
+      expect(errorOf(response).message).toContain("level");
     });
 
     it("returns 400 when the message is missing", async () => {
@@ -583,7 +599,7 @@ describe("createApp", () => {
         .post("/logger")
         .send({ level: "info" });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("message");
+      expect(errorOf(response).message).toContain("message");
     });
 
     it("returns 400 when the message is empty", async () => {
@@ -592,7 +608,7 @@ describe("createApp", () => {
         .post("/logger")
         .send({ level: "info", message: "" });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("message");
+      expect(errorOf(response).message).toContain("message");
     });
 
     it("returns 400 for an unknown log level", async () => {
@@ -601,7 +617,7 @@ describe("createApp", () => {
         .post("/logger")
         .send({ level: "verbose", message: "msg" });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("level");
+      expect(errorOf(response).message).toContain("level");
     });
 
     it.each([
@@ -623,7 +639,7 @@ describe("createApp", () => {
           .send({ level, message: "msg" });
 
         expect(response.status).toBe(400);
-        expect(response.body.error.message).toContain("level");
+        expect(errorOf(response).message).toContain("level");
         for (const spy of levelSpies) {
           expect(spy).not.toHaveBeenCalledWith(
             expect.objectContaining({ source: "client" }),
@@ -642,7 +658,7 @@ describe("createApp", () => {
           message: "x".repeat(10_001),
         });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("message");
+      expect(errorOf(response).message).toContain("message");
     });
 
     it("returns 400 when the message is not a string", async () => {
@@ -651,7 +667,7 @@ describe("createApp", () => {
         .post("/logger")
         .send({ level: "info", message: 123 });
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain("message");
+      expect(errorOf(response).message).toContain("message");
     });
 
     it("accepts a message of exactly 10,000 characters", async () => {
@@ -680,7 +696,7 @@ describe("createApp", () => {
           .send(body);
 
         expect(response.status).toBe(415);
-        expect(response.body.error).toStrictEqual({
+        expect(errorOf(response)).toStrictEqual({
           status: 415,
           message: "Content-Type must be application/json.",
         });
@@ -1004,7 +1020,7 @@ describe("createApp", () => {
         const response = body ? await req.send(body) : await req;
 
         expect(response.status).toBe(400);
-        expect(response.body.error.message).toContain(
+        expect(errorOf(response).message).toContain(
           "Must not include a username or password",
         );
         expect(mockFetch).not.toHaveBeenCalledWith(
@@ -1024,7 +1040,7 @@ describe("createApp", () => {
         .send({ gremlin: "test" });
 
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toContain(
+      expect(errorOf(response).message).toContain(
         "Must not include a username or password",
       );
       expect(mockFetch).not.toHaveBeenCalledWith(
@@ -1170,7 +1186,9 @@ describe("createApp", () => {
         .send({ gremlin: query });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body ?? "");
+      const body = SentGremlinBodySchema.parse(
+        JSON.parse(fetchOptions.body ?? ""),
+      );
       expect(body.gremlin).toBe(query);
     });
 
@@ -1235,6 +1253,59 @@ describe("createApp", () => {
       );
     });
 
+    it.each([
+      { name: "a number", body: { gremlin: 123 } },
+      { name: "an array", body: { gremlin: ["g.V()"] } },
+      { name: "an object", body: { gremlin: { query: "g.V()" } } },
+      { name: "an empty string", body: { gremlin: "" } },
+    ])("returns 400 when the gremlin field is $name", async ({ body }) => {
+      const host = "gremlin-not-string.example.com";
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }))
+        .send(body);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+
+    it("returns 400 when the request has no body", async () => {
+      const host = "gremlin-no-body.example.com";
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders({ "graph-db-connection-url": `https://${host}:8182` }));
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        expect.stringContaining(host),
+        expect.anything(),
+      );
+    });
+
+    it("reports a missing query before an unsupported language", async () => {
+      const app = createTestApp();
+      const response = await request(app)
+        .post("/gremlin")
+        .set(dbHeaders())
+        .send({ language: "groovy" });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toStrictEqual({
+        error: "[Proxy] Gremlin: query not provided",
+      });
+    });
+
     it("includes queryId in the JSON body when provided", async () => {
       mockFetchOnce();
 
@@ -1245,7 +1316,9 @@ describe("createApp", () => {
         .send({ gremlin: "g.V()" });
 
       const fetchOptions = fetchOptionsFor("gremlin");
-      const body = JSON.parse(fetchOptions.body ?? "");
+      const body = SentGremlinBodySchema.parse(
+        JSON.parse(fetchOptions.body ?? ""),
+      );
       expect(body.queryId).toBe("q-456");
     });
 
@@ -1450,7 +1523,7 @@ describe("createApp", () => {
           const response = body ? await req.send(body) : await req;
 
           expect(response.status).toBe(400);
-          expect(response.body.error.message).toContain(
+          expect(errorOf(response).message).toContain(
             "IAM authentication needs an https:// Database URL",
           );
           expect(mockFetch).not.toHaveBeenCalledWith(
@@ -1930,7 +2003,7 @@ describe("createApp", () => {
         const response = body ? await req.send(body) : await req;
 
         expect(response.status).toBe(403);
-        expect(response.body.error.message).toContain(
+        expect(errorOf(response).message).toContain(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS",
         );
         expect(mockFetch).not.toHaveBeenCalledWith(
@@ -1956,7 +2029,7 @@ describe("createApp", () => {
         const response = body ? await req.send(body) : await req;
 
         expect(response.status).toBe(403);
-        expect(response.body.error.message).toContain(
+        expect(errorOf(response).message).toContain(
           "PROXY_SERVER_ALLOWED_DB_ORIGINS",
         );
         expect(mockFetch).not.toHaveBeenCalledWith(
@@ -1980,7 +2053,7 @@ describe("createApp", () => {
         const response = body ? await req.send(body) : await req;
 
         expect(response.status).toBe(403);
-        expect(response.body.error.message).toContain(
+        expect(errorOf(response).message).toContain(
           "not a permitted database host",
         );
         expect(mockFetch).not.toHaveBeenCalledWith(
@@ -2053,7 +2126,7 @@ describe("createApp", () => {
         const response = body ? await req.send(body) : await req;
 
         expect(response.status).toBe(403);
-        expect(response.body.error.message).toBe(expectedMessage);
+        expect(errorOf(response).message).toBe(expectedMessage);
         fetchOptionsFor(route.slice(1));
       },
     );
@@ -2068,7 +2141,7 @@ describe("createApp", () => {
         .send({ query: "SELECT 1" });
 
       expect(response.status).toBe(403);
-      expect(response.body.error.message).toBe(expectedMessage);
+      expect(errorOf(response).message).toBe(expectedMessage);
     });
 
     it("uses the same 403 sentence for any blocked lookup error", async () => {
@@ -2088,7 +2161,7 @@ describe("createApp", () => {
         .send({ query: "SELECT 1" });
 
       expect(response.status).toBe(403);
-      expect(response.body.error.message).toBe(expectedMessage);
+      expect(errorOf(response).message).toBe(expectedMessage);
     });
 
     it("logs the resolved address and leaves it out of the response", async () => {
@@ -2102,7 +2175,7 @@ describe("createApp", () => {
         .send({ query: "SELECT 1" });
 
       expect(warn).toHaveBeenCalledWith(lookupFailure);
-      expect(response.body.error.message).not.toContain("169.254.169.254");
+      expect(errorOf(response).message).not.toContain("169.254.169.254");
     });
 
     it.each(forwardingRoutes)(
