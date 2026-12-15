@@ -105,4 +105,34 @@ describe("layout worker", () => {
     ]);
     cy.destroy();
   });
+
+  test("reports layouts that can't load as unavailable", async () => {
+    vi.doMock("./computeLayout", () => {
+      throw new Error("The layout chunk failed to load.");
+    });
+    const scope = new FakeWorkerScope();
+    vi.stubGlobal("self", scope);
+    await import("./layout.worker");
+    const cy = cytoscape({ headless: true, styleEnabled: true });
+    const { request } = createLayoutRequest(cy, {
+      layoutName: "DAGRE_TB",
+      overrides: {},
+      animate: false,
+      fixedNodeIds: new Set(),
+    });
+    const command: LayoutWorkerCommand = { type: "run", runId: 7, request };
+
+    scope.dispatchEvent(new MessageEvent("message", { data: command }));
+    await vi.waitFor(() => expect(scope.posted).toHaveLength(1));
+
+    expect(scope.posted).toStrictEqual([
+      {
+        type: "error",
+        runId: 7,
+        kind: "unavailable",
+        message: expect.any(String),
+      },
+    ]);
+    cy.destroy();
+  });
 });

@@ -28,9 +28,10 @@ export const layoutWorkerEventSchema = z.discriminatedUnion("type", [
     runId: z.number(),
     /**
      * `stackOverflow` when the layout ran out of stack, which the main
-     * thread's deeper stack can survive, or `failed` for anything else.
+     * thread's deeper stack can survive, `unavailable` when the worker
+     * couldn't load the layouts, or `failed` for anything else.
      */
-    kind: z.enum(["stackOverflow", "failed"]),
+    kind: z.enum(["stackOverflow", "unavailable", "failed"]),
     message: z.string(),
   }),
 ]);

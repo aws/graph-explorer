@@ -211,19 +211,29 @@ export class LayoutRunner {
         this.#apply(run, event.positions);
         return;
       case "error":
-        if (event.kind === "stackOverflow") {
-          void this.#computeOnMainThread(run);
-        } else {
-          this.#fail(run, new LayoutError(event.message));
+        switch (event.kind) {
+          case "stackOverflow":
+            void this.#computeOnMainThread(run);
+            return;
+          case "unavailable":
+            this.#handleFailure(
+              new LayoutError(
+                `The layout worker could not load its layouts: ${event.message}`,
+              ),
+            );
+            return;
+          case "failed":
+            this.#fail(run, new LayoutError(event.message));
+            return;
         }
-        return;
     }
   }
 
   /**
    * Computes a run on the main thread, as layouts ran before the worker. Safari
    * gives workers a far shallower stack, so a deep layout can overflow only
-   * there, and a worker that won't load fails every run.
+   * there, and a worker that won't load, or can't load its layouts, fails every
+   * run.
    */
   async #computeOnMainThread(run: ActiveRun): Promise<void> {
     const mainThread = new AbortController();

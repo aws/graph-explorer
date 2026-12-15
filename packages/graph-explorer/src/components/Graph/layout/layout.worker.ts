@@ -9,9 +9,18 @@ const post = guardWorkerScope(self, command => void runCommand(command));
 const computeModule = import("./computeLayout");
 
 async function runCommand({ runId, request }: LayoutWorkerCommand) {
+  const layouts = await computeModule.catch((error: unknown) => {
+    post(
+      { type: "error", runId, kind: "unavailable", message: messageOf(error) },
+      [],
+    );
+    return null;
+  });
+  if (!layouts) {
+    return;
+  }
   try {
-    const { computeLayout } = await computeModule;
-    const positions = await computeLayout(request, progress =>
+    const positions = await layouts.computeLayout(request, progress =>
       post({ type: "progress", runId, positions: progress }, [progress.buffer]),
     );
     post({ type: "done", runId, positions }, [positions.buffer]);
@@ -21,11 +30,15 @@ async function runCommand({ runId, request }: LayoutWorkerCommand) {
         type: "error",
         runId,
         kind: isStackOverflow(error) ? "stackOverflow" : "failed",
-        message: error instanceof Error ? error.message : String(error),
+        message: messageOf(error),
       },
       [],
     );
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**

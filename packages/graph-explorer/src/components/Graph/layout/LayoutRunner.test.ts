@@ -687,6 +687,59 @@ describe("LayoutRunner", () => {
     }).toStrictEqual({ positions: expected, transports: 1 });
   });
 
+  test("computes this run and later ones on the main thread when the worker can't load its layouts", async () => {
+    const { cy, runner, transports, onPhaseChange } = setup();
+    const expectedFirst = await mainThreadLayout(cy, runOptions());
+
+    const first = runner.run(runOptions());
+    const transport = only(transports);
+    transport.handlers.onEvent({
+      type: "error",
+      runId: lastCommand(transport).runId,
+      kind: "unavailable",
+      message: "The layout chunk failed to load.",
+    });
+    await first;
+    const positionsAfterFirst = nodePositions(cy);
+    const expectedSecond = await mainThreadLayout(
+      cy,
+      runOptions({ layoutName: "DAGRE_LR" }),
+    );
+    await runner.run(runOptions({ layoutName: "DAGRE_LR" }));
+
+    expect({
+      positionsAfterFirst,
+      positionsAfterSecond: nodePositions(cy),
+      transports: transports.length,
+      commands: transport.commands.length,
+      terminated: transport.terminated,
+      warnings: vi.mocked(logger.warn).mock.calls,
+      phases: onPhaseChange.mock.calls,
+    }).toStrictEqual({
+      positionsAfterFirst: expectedFirst,
+      positionsAfterSecond: expectedSecond,
+      transports: 1,
+      commands: 1,
+      terminated: true,
+      warnings: [
+        [
+          "The layout worker failed, so layouts run on the main thread.",
+          new LayoutError(
+            "The layout worker could not load its layouts: The layout chunk failed to load.",
+          ),
+        ],
+      ],
+      phases: [
+        ["computing"],
+        ["applying"],
+        ["idle"],
+        ["computing"],
+        ["applying"],
+        ["idle"],
+      ],
+    });
+  });
+
   test("ignores a worker failure while the main-thread fallback loads", async () => {
     const { cy, runner, transports } = setup();
     const fallback = holdFallbackLoad();
