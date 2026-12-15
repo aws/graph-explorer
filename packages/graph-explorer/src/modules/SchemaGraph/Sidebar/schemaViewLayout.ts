@@ -64,3 +64,16 @@ export function useSchemaViewSidebar() {
     autoOpenDetails,
   };
 }
+
+/** Whether the Schema View shows its minimap. */
+export function useSchemaViewMinimap() {
+  const [layout, setLayout] = useAtom(schemaViewLayoutAtom);
+
+  const showMinimap = layout.showMinimap ?? true;
+
+  function setShowMinimap(show: boolean) {
+    setLayout(prev => ({ ...prev, showMinimap: show }));
+  }
+
+  return [showMinimap, setShowMinimap] as const;
+}

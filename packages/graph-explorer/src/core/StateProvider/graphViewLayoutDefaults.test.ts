@@ -117,6 +117,67 @@ describe("backward compatibility: graphViewLayout layoutAlgorithm", () => {
   });
 });
 
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Versions before the minimap stored no `showMinimap`, and the minimap shows
+ * when the key is absent. Those versions parse the layout with a non-strict
+ * object schema, which drops keys it does not know instead of rejecting the
+ * layout, so an older version still reads a layout this version wrote, minus
+ * `showMinimap`.
+ *
+ * DO NOT delete or weaken these tests without confirming that all persisted
+ * data has been transformed or that the old values are no longer in the wild.
+ */
+describe("backward compatibility: graphViewLayout showMinimap", () => {
+  const storedWithout: GraphViewLayout = {
+    activeSidebarItem: "search",
+    sidebar: { width: 420 },
+    activeToggles: new Set(["graph-viewer"]),
+    highlightOnExpand: false,
+    layoutAlgorithm: "DAGRE_LR",
+  };
+  const storedWith: GraphViewLayout = { ...storedWithout, showMinimap: false };
+
+  it("reads a layout without showMinimap unchanged", () => {
+    expect(graphViewLayoutCodec.parseStored(storedWithout)).toStrictEqual(
+      storedWithout,
+    );
+    expect(
+      graphViewLayoutCodec.deserialize(
+        graphViewLayoutCodec.serialize(storedWithout),
+      ),
+    ).toStrictEqual(storedWithout);
+  });
+
+  it("reads a layout with showMinimap", () => {
+    expect(graphViewLayoutCodec.parseStored(storedWith)).toStrictEqual(
+      storedWith,
+    );
+    expect(
+      graphViewLayoutCodec.deserialize(
+        graphViewLayoutCodec.serialize(storedWith),
+      ),
+    ).toStrictEqual(storedWith);
+  });
+
+  it("drops a key it does not know, as an older version drops showMinimap", () => {
+    const fromNewerVersion = { ...storedWithout, keyFromNewerVersion: true };
+
+    expect(graphViewLayoutCodec.parseStored(fromNewerVersion)).toStrictEqual(
+      storedWithout,
+    );
+    expect(
+      graphViewLayoutCodec.deserialize(
+        JSON.stringify({
+          ...fromNewerVersion,
+          activeToggles: ["graph-viewer"],
+        }),
+      ),
+    ).toStrictEqual(storedWithout);
+  });
+});
+
 describe("graphViewLayoutCodec", () => {
   test("round-trips a layout through serialize/deserialize, preserving the toggles Set", () => {
     const layout: GraphViewLayout = {

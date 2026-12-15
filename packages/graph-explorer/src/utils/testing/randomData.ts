@@ -839,6 +839,7 @@ export function createRandomGraphViewLayout(): GraphViewLayout {
     }),
     detailsAutoOpenOnSelection: randomlyUndefined(createRandomBoolean()),
     highlightOnExpand: randomlyUndefined(createRandomBoolean()),
+    showMinimap: randomlyUndefined(createRandomBoolean()),
     layoutAlgorithm: pickRandomElement(layoutNames),
   };
 }
@@ -858,6 +859,7 @@ export function createRandomSchemaViewLayout(): SchemaViewLayout {
       }),
     },
     detailsAutoOpenOnSelection: randomlyUndefined(createRandomBoolean()),
+    showMinimap: randomlyUndefined(createRandomBoolean()),
     layoutAlgorithm: pickRandomElement(layoutNames),
   };
 }

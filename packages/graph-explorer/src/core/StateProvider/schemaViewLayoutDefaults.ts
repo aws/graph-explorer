@@ -31,6 +31,7 @@ const schemaViewLayoutSchema = z.object({
     .nullable(),
   sidebar: z.object({ width: z.number() }),
   detailsAutoOpenOnSelection: z.boolean().optional(),
+  showMinimap: z.boolean().optional(),
   layoutAlgorithm: storedLayoutNameSchema,
 });
 export type SchemaViewLayout = z.infer<typeof schemaViewLayoutSchema>;
@@ -40,6 +41,7 @@ export const defaultSchemaViewLayout: SchemaViewLayout = {
   activeSidebarItem: "details",
   sidebar: { width: DEFAULT_SIDEBAR_WIDTH },
   detailsAutoOpenOnSelection: true,
+  showMinimap: true,
   layoutAlgorithm: DEFAULT_LAYOUT_NAME,
 };
 
