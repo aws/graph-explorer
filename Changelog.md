@@ -1,5 +1,352 @@
 # Graph Explorer Change Log
 
+## Release 3.4.0
+
+Release 3.4.0 makes neighbor expansion easier to follow. After an expand, a fading ring marks each node it added and each node that gained an edge, and the view pans only as far as it needs instead of zooming out to fit the whole graph.
+
+Graphs also draw faster. The Schema View opens on schemas with thousands of types instead of freezing the tab, panning and zooming large graphs is smoother, and an expand restyles only the elements that changed.
+
+Style changes are faster and more reliable. Saving a style on a large graph restyles only the types that changed, edits apply when you click **Save Style**, and a styling file with a value Graph Explorer can't read loads everything else.
+
+For deployments, settings and certificates now behave predictably. Every setting comes from one precedence order, startup stops with an error that names a wrong setting, and the certificate Graph Explorer generates is reused across containers.
+
+Before you upgrade, read the [Upgrade to v3.4](https://aws.github.io/graph-explorer/guides/upgrade-to-3-4/) guide to see some of the minor breaking changes and how they might affect you.
+
+### Graph View
+
+Expanding a node should show you what arrived without losing your place.
+
+- **Highlight on expand.** After an expand, a ring fades out behind each node it added and each node that gained an edge. To turn it off, open the new **Graph options** button and switch off **Highlight on expand**.
+- **The view stays where it is.** After you add nodes, the view pans only as far as it needs to show them, instead of zooming to fit the whole graph. **Zoom to Fit** still shows everything.
+- **Zoom about the center.** The zoom buttons keep the graph under the canvas center in place, and step 1.5x per click.
+- **Your layout is remembered.** Graph View keeps its layout per browser tab, and a graph file you save carries it, so loading the file brings it back (thanks @mjuarros!).
+- **Smoother on large graphs.** Panning and zooming large graphs is smoother, and an expand restyles only the elements that changed.
+
+### Large Schemas
+
+Release 3.3.0 made edge discovery finish on large graphs, and this release does the same for the Schema View.
+
+- **Schema View opens on thousands of types.** A schema with 10,000 vertex types and 10,000 edge types used to freeze the tab. Above 1,000 vertex types, the fCoSE layout now uses a faster draft pass, so 10,000 vertex types lay out in seconds instead of crashing the tab.
+- **Style edits stay fast.** Saving a style on a large schema or graph restyles only the types that changed.
+
+### Styling
+
+- **Edits apply on Save.** Style dialog edits show in the preview and apply when you click **Save Style**. **Cancel** discards them, and closing the dialog with unsaved edits asks **Discard Unsaved Changes?** first. **Clear Customization** is now **Reset to Default**.
+- **Styling files load what they can.** A styling file with a value Graph Explorer can't read loads everything else, and one warning lists each value left out.
+- **Numbers stay in range.** A saved or loaded style number outside the style dialog's range draws at the nearest allowed value, so **Save Style** works on it.
+- **Types missing from the schema keep their style.** Nodes and edges whose type isn't in the schema draw with your saved style and the default icon, as the details panel shows them (thanks @P-r-e-m-i-u-m and @hdp01!).
+
+### Predictable Settings
+
+The server now reads every setting itself, in one order, the same way in the Docker image and from source.
+
+- **One precedence order.** Each setting comes from the first of these that sets it: the environment, `.env.local`, `config.json`, then `.env`. A `PROXY_SERVER_HTTPS_CONNECTION` line in `.env` now takes effect, and `.env` and `.env.local` can supply the Default Connection. See [Precedence](https://aws.github.io/graph-explorer/references/configuration/#precedence).
+- **One folder for every file.** With `CONFIGURATION_FOLDER_PATH` set, Graph Explorer also reads `config.json` from that folder. It no longer writes there, so you can mount the folder read-only.
+- **Startup checks that name the problem.** `config.json` must be plain JSON with known keys, and a Default Connection URL must be a full `http://` or `https://` URL. When a setting is wrong, startup stops with one error that lists every problem and where each setting is set.
+- **A startup log you can read.** One `Startup settings` entry shows each setting's value and where it came from. Warnings name settings that override a different value or break the Default Connection. See [Startup log](https://aws.github.io/graph-explorer/references/configuration/#startup-log).
+- **The Default Connection uses its timeout and limit.** `GRAPH_EXP_FETCH_REQUEST_TIMEOUT` and `GRAPH_EXP_NODE_EXPANSION_LIMIT` now apply to it.
+- **One port setting.** `PROXY_SERVER_PORT` sets the port whether Graph Explorer serves HTTP or HTTPS. `PROXY_SERVER_HTTP_PORT` and `PROXY_SERVER_HTTPS_PORT` still work and log a deprecation warning.
+- **The image starts the server directly.** The server runs as the container's main process, so `docker stop` and ECS task stops shut it down cleanly instead of waiting out the grace period. See [The image's start command](https://aws.github.io/graph-explorer/references/configuration/#the-images-start-command).
+- **A smaller image.** The image ships only what the server runs.
+
+### Certificates That Last
+
+With HTTPS on and `HOST` set, you now trust the generated root CA once, not after every container replacement.
+
+- **Reused across containers.** Keep `cert-info` in a volume, and a restart or a new container reuses the certificate Graph Explorer generated there, including one that 3.3 generated for the same `HOST`. See [Keeping the certificate across container replacements](https://aws.github.io/graph-explorer/references/security/#keeping-the-certificate-across-container-replacements).
+- **Your own certificate, served as it is.** Graph Explorer serves your `server.key` and `server.crt` even with `HOST` set, and needs no other files beside them.
+- **One setting decides HTTPS and the certificate.** Whenever the server serves HTTPS, it sets up a certificate, however HTTPS was turned on. Runs from source set one up the same way.
+- **A root CA as long-lived as its certificate.** The generated root CA now lasts 365 days, the same as the server certificate.
+- **Errors that name the file.** `cert-info` contents Graph Explorer can't use stop startup with an error that names the files, instead of being replaced. See [Startup stops with a certificate error](https://aws.github.io/graph-explorer/guides/troubleshooting/#startup-stops-with-a-certificate-error).
+
+### Gremlin Server and JanusGraph
+
+- **Gremlin queries run on `gremlin-lang`.** Graph Explorer sends every Gremlin query to the `gremlin-lang` script engine, which TinkerPop recommends, so it now works with servers that offer only that engine. A query editor query that uses Groovy fails with "Malformed Query" and a hint to rewrite it as a Gremlin traversal. Neptune isn't affected. See [Gremlin queries that use Groovy](https://aws.github.io/graph-explorer/guides/troubleshooting/#gremlin-queries-that-use-groovy).
+
+### Proxy Server
+
+- **IAM needs HTTPS.** A connection with IAM authentication on and an `http://` Database URL fails before its request is sent, with an error that names the fix.
+- **Reserved addresses are refused.** The proxy server refuses a Database URL whose host is or resolves to a reserved cloud service address, or resolves only to IPv6 link-local addresses. The request gets a 403 that says why, and the server log names the address.
+- **Local by default from source.** `pnpm start` and `pnpm dev` listen on `127.0.0.1`, and over plain HTTP they answer only local hostnames, IP addresses, and `HOST`. The Docker image still listens on every interface inside the container.
+- **Real status codes.** A request the server rejects fails with its real status, 400, 413, or 415, instead of 500. A request over the 50 MB limit shows "Request Too Large".
+
+### Everyday Polish
+
+- **Settings save as you change them.** General settings no longer need a blur or Enter to save.
+- **100 rows per page.** Every table offers 100 rows per page.
+- **One focus ring.** Keyboard focus looks the same on every control, and the primary button now shows it.
+- **A tidier query editor.** The query editor's Submit button sits inside the text box instead of floating over your query.
+
+### Bug Fixes
+
+- Expand is disabled while the neighbor limit field is empty, instead of fetching every neighbor (thanks @vishwakt!).
+- After you switch connections, the Query tab and every request use the new connection's query language without a reload.
+- A failed Data Explorer query shows the error with a Retry button instead of "Something went wrong".
+- A date value that can't be parsed shows as its original text instead of breaking Graph View.
+- On SPARQL databases, expanding a node with blank node neighbors loads every neighbor count instead of failing.
+- Custom SVG icons with non-ASCII text no longer render garbled, and every icon in the Filters list is the same size.
+- The Node Label filter in Table View matches text literally, so characters such as `(` and `*` no longer throw an error.
+- Types whose label holds a double quote, `]`, or `\` show their custom styles.
+- When Graph Explorer can't read its saved data at startup, the error page says why and what to try, instead of showing a blank page.
+
+### Documentation
+
+- **A docs site.** The docs now live at [aws.github.io/graph-explorer](https://aws.github.io/graph-explorer/), with search, section cards, and page descriptions.
+- **An upgrade guide.** [Upgrade to v3.4](https://aws.github.io/graph-explorer/guides/upgrade-to-3-4/) lists what changes from 3.3 and which parts apply to your setup.
+- **Supported hosting.** The security reference has a new [Supported Hosting](https://aws.github.io/graph-explorer/references/security/#supported-hosting) section: serve HTTPS, from Graph Explorer's certificate or a reverse proxy that terminates TLS, and put access control in front.
+- **Scoped Neptune policies.** The ECS and EC2 guides add a step to attach a Neptune data access policy, with read-only and read-write samples.
+- **Easier to follow.** Pick a deployment guide from a table, find your error message on the troubleshooting page, and read shorter Configuration and Security references.
+
+### Known Issues
+
+- **Apple Silicon needs `--platform linux/amd64`.** The Docker image is built for `linux/amd64` only. On an Apple Silicon Mac, add `--platform linux/amd64` to `docker run` or `docker pull`, or set `platform: linux/amd64` on the Compose service, and Docker runs the image under emulation. Native arm64 images are tracked in [Docker image does not support Apple Silicon (#2577)](https://github.com/aws/graph-explorer/issues/2577). Once a release includes them, you can drop the flag.
+
+### All Changes
+
+- Prove can't-fail test verdicts with a mutation by @kmcginnes in https://github.com/aws/graph-explorer/pull/2404
+- Connections refactor, phase C (13/13): enforce the module interface by @mjuarros in https://github.com/aws/graph-explorer/pull/2383
+- Update dependencies to latest allowed versions by @kmcginnes in https://github.com/aws/graph-explorer/pull/2405
+- Force LF line endings for Docker shell scripts by @danielvanza in https://github.com/aws/graph-explorer/pull/2201
+- Force LF on all shell scripts and document the fix for existing clones by @kmcginnes in https://github.com/aws/graph-explorer/pull/2407
+- Bump the actions group with 4 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2406
+- Say the proxy server signs requests rather than authenticates users by @kmcginnes in https://github.com/aws/graph-explorer/pull/2410
+- Make info the LOG_LEVEL default by @kmcginnes in https://github.com/aws/graph-explorer/pull/2409
+- Migrate the toolchain to Vite+ by @kmcginnes in https://github.com/aws/graph-explorer/pull/2305
+- Lint the Vite config files by @kmcginnes in https://github.com/aws/graph-explorer/pull/2412
+- Run vp check inside pnpm checks by @kmcginnes in https://github.com/aws/graph-explorer/pull/2414
+- Use the Vite+ Zed settings by @kmcginnes in https://github.com/aws/graph-explorer/pull/2413
+- Decode SVG icon data urls in place instead of fetching them by @kmcginnes in https://github.com/aws/graph-explorer/pull/2411
+- Bump amazonlinux/amazonlinux from 2023.12.20261012.0 to 2023.12.20261013.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2416
+- Lint production code against the browser floor by @kmcginnes in https://github.com/aws/graph-explorer/pull/2399
+- Set up CI with Vite+ by @kmcginnes in https://github.com/aws/graph-explorer/pull/2417
+- Type check with vp check by @kmcginnes in https://github.com/aws/graph-explorer/pull/2419
+- Retire tsc now that vp check type checks by @kmcginnes in https://github.com/aws/graph-explorer/pull/2420
+- Correct drifted configuration, logging, and Gremlin Server docs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2393
+- Split the Docker build into build, deps, and runtime stages by @kmcginnes in https://github.com/aws/graph-explorer/pull/2422
+- Exec the server from the entrypoint so it receives stop signals by @kmcginnes in https://github.com/aws/graph-explorer/pull/2434
+- Build the Docker image with Vite+ by @kmcginnes in https://github.com/aws/graph-explorer/pull/2435
+- Fail the Docker test build when the Vite+ image and vite-plus versions differ by @kmcginnes in https://github.com/aws/graph-explorer/pull/2442
+- Copy only what the server reads into the Docker runtime image by @kmcginnes in https://github.com/aws/graph-explorer/pull/2443
+- Render VertexIcon through the icon registry and drop react-inlinesvg by @kmcginnes in https://github.com/aws/graph-explorer/pull/2423
+- Install only the proxy server's dependencies in the Docker image by @kmcginnes in https://github.com/aws/graph-explorer/pull/2446
+- Declare the Node version only in .node-version by @kmcginnes in https://github.com/aws/graph-explorer/pull/2447
+- Bump the actions group across 1 directory with 3 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2440
+- Bump amazonlinux/amazonlinux from 2023.12.20261013.0 to 2023.12.20261016.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2436
+- Drop Corepack from the docs and the hash from packageManager by @kmcginnes in https://github.com/aws/graph-explorer/pull/2448
+- Split the pnpm upgrade into steps by @kmcginnes in https://github.com/aws/graph-explorer/pull/2451
+- Add scoped sample Neptune policies for ECS and EC2 deployments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2449
+- Bump Node.js to 24.22.1 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2452
+- Add the Vite+ block to AGENTS.md and drop the Husky self-heal by @kmcginnes in https://github.com/aws/graph-explorer/pull/2453
+- Require HTTPS for IAM-signed requests by @kmcginnes in https://github.com/aws/graph-explorer/pull/2467
+- Pin the runtime base image by digest and drop the inert yum update by @kmcginnes in https://github.com/aws/graph-explorer/pull/2457
+- Drop the unused port 80 from the HTTPS examples by @kmcginnes in https://github.com/aws/graph-explorer/pull/2465
+- Update and reorganize the Table View docs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2455
+- Move the retained React conventions into react.md by @kmcginnes in https://github.com/aws/graph-explorer/pull/2456
+- Document the supported hosting model by @kmcginnes in https://github.com/aws/graph-explorer/pull/2471
+- Clarify that deployment guides are examples by @kmcginnes in https://github.com/aws/graph-explorer/pull/2464
+- Leave query logging off after loading a configuration file by @kmcginnes in https://github.com/aws/graph-explorer/pull/2466
+- Bump the actions group with 4 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2473
+- Bump amazonlinux/amazonlinux from 2023.12.20261016.0 to 2023.12.20261021.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2454
+- Keep localDb out of the storage atoms import graph by @kmcginnes in https://github.com/aws/graph-explorer/pull/2475
+- Update the runtime base image and body-parser by @kmcginnes in https://github.com/aws/graph-explorer/pull/2484
+- Upgrade Vite+ to 1.4.0 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2482
+- Match the persistence dialog text with a string by @kmcginnes in https://github.com/aws/graph-explorer/pull/2481
+- Remove the dead IndexedDB factory swap from test setup by @kmcginnes in https://github.com/aws/graph-explorer/pull/2474
+- Send client logs to /logger as a JSON body by @kmcginnes in https://github.com/aws/graph-explorer/pull/2468
+- Log debug messages at the console debug level by @kmcginnes in https://github.com/aws/graph-explorer/pull/2489
+- Escape DEL and C1 control characters in client logs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2488
+- Document the proxy server's response passthrough by @kmcginnes in https://github.com/aws/graph-explorer/pull/2492
+- Add a security model section to REVIEW.md by @kmcginnes in https://github.com/aws/graph-explorer/pull/2490
+- Keep rejected request bodies out of logs and responses by @kmcginnes in https://github.com/aws/graph-explorer/pull/2491
+- Rank the database policy over the origin allowlist and drop the signing warning by @kmcginnes in https://github.com/aws/graph-explorer/pull/2493
+- Move the browser floor to Baseline Widely available on 2026-10-27 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2480
+- Load persisted state before the first render instead of at import by @kmcginnes in https://github.com/aws/graph-explorer/pull/2478
+- Show the app error page when saved state cannot load by @kmcginnes in https://github.com/aws/graph-explorer/pull/2479
+- Stub client sizes in the virtualized layout test mock by @kmcginnes in https://github.com/aws/graph-explorer/pull/2477
+- Bump the minor-and-patch group across 1 directory with 22 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2487
+- Bump amazonlinux/amazonlinux from 2023.12.20261026.1 to 2023.12.20261028.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2497
+- Explain saved-data load failures on the boot error page by @kmcginnes in https://github.com/aws/graph-explorer/pull/2496
+- Escape control characters in logged request headers by @kmcginnes in https://github.com/aws/graph-explorer/pull/2499
+- Add PROXY_SERVER_PORT for the proxy server listener by @kmcginnes in https://github.com/aws/graph-explorer/pull/2500
+- Document that HOST has no default for certificates by @kmcginnes in https://github.com/aws/graph-explorer/pull/2502
+- Listen on 127.0.0.1 by default when run from source by @kmcginnes in https://github.com/aws/graph-explorer/pull/2486
+- Refine which reserved addresses the proxy server refuses as database hosts by @kmcginnes in https://github.com/aws/graph-explorer/pull/2506
+- Update @aws-sdk/credential-providers to 3.1161.0 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2512
+- Bump the minor-and-patch group with 9 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2509
+- Limit "by design" in the security model to deployer-assigned behavior by @kmcginnes in https://github.com/aws/graph-explorer/pull/2507
+- Listen only on localhost by default in the Vite dev server by @kmcginnes in https://github.com/aws/graph-explorer/pull/2508
+- Label proxy cancellation requests by @kmcginnes in https://github.com/aws/graph-explorer/pull/2221
+- Bump amazonlinux/amazonlinux from 2023.12.20261028.0 to 2023.12.20261102.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2511
+- Stop warning when the old port variable matches PROXY_SERVER_PORT by @kmcginnes in https://github.com/aws/graph-explorer/pull/2514
+- Widen what REVIEW.md grades as Important by @kmcginnes in https://github.com/aws/graph-explorer/pull/2525
+- Publish the Docker guide's container on localhost by default by @kmcginnes in https://github.com/aws/graph-explorer/pull/2527
+- Import date-fns by subpath to stop a slow cold import timing out by @kmcginnes in https://github.com/aws/graph-explorer/pull/2526
+- Add 3.3.1 to the changelog by @kmcginnes in https://github.com/aws/graph-explorer/pull/2535
+- Keep a merge from cancelling a release publish, and time out hung jobs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2537
+- Move the user pages from docs into packages/docs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2515
+- Update every link and path that points at the moved docs pages by @kmcginnes in https://github.com/aws/graph-explorer/pull/2516
+- Convert the docs pages to Starlight conventions and cap relative import depth by @kmcginnes in https://github.com/aws/graph-explorer/pull/2517
+- Add the Starlight docs site, link checker, CI step, and Pages deploy workflow by @kmcginnes in https://github.com/aws/graph-explorer/pull/2518
+- Present the docs site with section cards, badges, and page descriptions by @kmcginnes in https://github.com/aws/graph-explorer/pull/2519
+- Point the README and samples at the live docs site by @kmcginnes in https://github.com/aws/graph-explorer/pull/2520
+- Send language gremlin-lang with every Gremlin request by @kmcginnes in https://github.com/aws/graph-explorer/pull/2530
+- Update rimraf to 6.1.4 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2539
+- Fail Docker image scans on MEDIUM findings by @kmcginnes in https://github.com/aws/graph-explorer/pull/2538
+- Bump @hookform/resolvers from 5.9.1 to 7.0.2 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2510
+- Bump Node.js to 24.22.2 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2541
+- Lengthen the npm Dependabot cooldown and correct its comments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2540
+- Document how maintainers finish contributor pull requests by @kmcginnes in https://github.com/aws/graph-explorer/pull/2546
+- Validate connection overrides and share one numeric query fragment by @kmcginnes in https://github.com/aws/graph-explorer/pull/2552
+- Update the Amazon Linux base image to 2023.12.20261109.0 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2559
+- fix: block neighbor expansion while the limit input is empty by @vishwakt in https://github.com/aws/graph-explorer/pull/2069
+- Bump the actions group with 3 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2542
+- Raise the minimatch floor to 11.0.1 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2544
+- Read a saved connection's IAM setting as on only when it is true by @kmcginnes in https://github.com/aws/graph-explorer/pull/2560
+- Accept only whole pages and the table's page sizes in Data Explorer links by @kmcginnes in https://github.com/aws/graph-explorer/pull/2553
+- Validate the default neighbor expansion limit in Settings by @kmcginnes in https://github.com/aws/graph-explorer/pull/2561
+- Update Vite+ to 1.5.1 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2562
+- Accept only gremlin-lang on the proxy server's Gremlin route by @kmcginnes in https://github.com/aws/graph-explorer/pull/2566
+- Let the Vite+ image differ from the catalog and keep Vite+ out of the minor-and-patch group by @kmcginnes in https://github.com/aws/graph-explorer/pull/2565
+- Catch promises passed where a callback's result is ignored by @kmcginnes in https://github.com/aws/graph-explorer/pull/2569
+- Sync the shadcn form components with the radix-nova registry by @kmcginnes in https://github.com/aws/graph-explorer/pull/2572
+- Bump amazonlinux/amazonlinux from 2023.12.20261109.0 to 2023.12.20261112.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2567
+- Lead the Gremlin Server docs with TinkerPop's script engine guidance by @kmcginnes in https://github.com/aws/graph-explorer/pull/2573
+- Use one keyboard focus ring across all components by @kmcginnes in https://github.com/aws/graph-explorer/pull/2576
+- Add 3.3.2 to the changelog by @kmcginnes in https://github.com/aws/graph-explorer/pull/2571
+- Run CI and the Docker image test build on release branches by @kmcginnes in https://github.com/aws/graph-explorer/pull/2592
+- Set the release version in every package.json with one script by @kmcginnes in https://github.com/aws/graph-explorer/pull/2599
+- Bump astro from 7.4.4 to 7.4.7 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2617
+- Check the tag, version, and latest tags before publishing a release image by @kmcginnes in https://github.com/aws/graph-explorer/pull/2603
+- Clarify that plain HTTP on an internal network or VPN isn't supported by @kmcginnes in https://github.com/aws/graph-explorer/pull/2627
+- Require promises to be awaited or explicitly ignored by @kmcginnes in https://github.com/aws/graph-explorer/pull/2625
+- Fail release branch image builds on CRITICAL findings only by @kmcginnes in https://github.com/aws/graph-explorer/pull/2621
+- Compose Query Fragments with the query tag and joinFragments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2632
+- Build Gremlin queries from Query Fragments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2633
+- Build openCypher queries from Query Fragments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2634
+- Build SPARQL queries from Query Fragments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2635
+- Accept only Query Fragments in query templates by @kmcginnes in https://github.com/aws/graph-explorer/pull/2636
+- Bump amazonlinux/amazonlinux from 2023.12.20261112.0 to 2023.12.20261117.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2630
+- Record the deprecation of yuku-core and yuku-parser in the lockfile by @kmcginnes in https://github.com/aws/graph-explorer/pull/2651
+- Scan the newest release image every day by @kmcginnes in https://github.com/aws/graph-explorer/pull/2598
+- Bump voidzero-dev/vite-plus from 1.5.1 to 1.7.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2626
+- Match the group-data-checked selector across Tailwind versions by @kmcginnes in https://github.com/aws/graph-explorer/pull/2652
+- Keep schema discovery pending in the edge-query idle test by @kmcginnes in https://github.com/aws/graph-explorer/pull/2654
+- Find the IconPicker's last page from its page count by @kmcginnes in https://github.com/aws/graph-explorer/pull/2653
+- Keep the Schema View responsive with thousands of types by @kmcginnes in https://github.com/aws/graph-explorer/pull/2655
+- Upgrade Vite+ to 1.7.0 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2657
+- Bump amazonlinux/amazonlinux from 2023.12.20261117.0 to 2023.12.20261120.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2647
+- Bump the actions group across 1 directory with 5 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2648
+- Bump voidzero-dev/vite-plus from 1.7.0 to 1.8.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2659
+- Bump the minor-and-patch group across 1 directory with 34 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2649
+- Reject calls on values typed as any by @kmcginnes in https://github.com/aws/graph-explorer/pull/2656
+- Drop the vite peer rules and finish the Vite+ upgrade steps by @kmcginnes in https://github.com/aws/graph-explorer/pull/2660
+- Retry rate-limited image pulls in the image audit by @kmcginnes in https://github.com/aws/graph-explorer/pull/2663
+- Persist Graph View layout algorithm by @mjuarros in https://github.com/aws/graph-explorer/pull/2145
+- Keep unparseable date values as raw text instead of crashing by @kmcginnes in https://github.com/aws/graph-explorer/pull/2665
+- Add startup scenario tests that run against the shell scripts by @kmcginnes in https://github.com/aws/graph-explorer/pull/2605
+- Assert the edge query stays pending when no schema exists by @kmcginnes in https://github.com/aws/graph-explorer/pull/2666
+- Recognize edge-only blank nodes in SPARQL results by @kmcginnes in https://github.com/aws/graph-explorer/pull/2668
+- Zoom the Graph View about its center and turn off motion blur by @kmcginnes in https://github.com/aws/graph-explorer/pull/2675
+- Bump the actions group with 4 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2674
+- Bump the minor-and-patch group with 17 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2673
+- Bump amazonlinux/amazonlinux from 2023.12.20261120.0 to 2023.12.20261127.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2670
+- Add TanStack Form as the form layer and replace react-hook-form by @kmcginnes in https://github.com/aws/graph-explorer/pull/2574
+- Validate color values in styling files and stored styles by @kmcginnes in https://github.com/aws/graph-explorer/pull/2445
+- Reject returning values typed as any by @kmcginnes in https://github.com/aws/graph-explorer/pull/2681
+- Read each Neptune service's summary with its own response shape by @kmcginnes in https://github.com/aws/graph-explorer/pull/2684
+- Route the Gremlin and SPARQL summary fallback tests' responses by URL by @kmcginnes in https://github.com/aws/graph-explorer/pull/2688
+- Match the node type filter as plain text by @kmcginnes in https://github.com/aws/graph-explorer/pull/2690
+- Dispatch client log levels with an explicit switch by @kmcginnes in https://github.com/aws/graph-explorer/pull/2691
+- Bump minimatch from 11.0.4 to 11.0.10 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2689
+- Compute the Graph View's visible entities once per change by @kmcginnes in https://github.com/aws/graph-explorer/pull/2128
+- Keep unchanged types' styles stable when one type's style changes by @kmcginnes in https://github.com/aws/graph-explorer/pull/2687
+- Resolve canvas styles only for the types Cytoscape draws by @kmcginnes in https://github.com/aws/graph-explorer/pull/2692
+- Bump cross-spawn from 7.0.6 to 7.1.2 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2694
+- Bump glob from 14.0.3 to 14.0.7 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2683
+- Draw types missing from the schema with their stored style and default icon by @kmcginnes in https://github.com/aws/graph-explorer/pull/2695 (based on #1781 by @P-r-e-m-i-u-m and #2202 by @hdp01)
+- Answer only local hostnames and HOST over loopback HTTP by @kmcginnes in https://github.com/aws/graph-explorer/pull/2696
+- Bump the version to 3.4.0 by @kmcginnes in https://github.com/aws/graph-explorer/pull/2697
+- Issue the self-signed root certificate for as long as the server certificate by @kmcginnes in https://github.com/aws/graph-explorer/pull/2699
+- Run one release image publish at a time by @kmcginnes in https://github.com/aws/graph-explorer/pull/2698
+- Remove the merged configuration by @kmcginnes in https://github.com/aws/graph-explorer/pull/2700
+- Draw badges only for nodes in view by @kmcginnes in https://github.com/aws/graph-explorer/pull/2702
+- Apply style dialog edits on Save and ask before discarding them by @kmcginnes in https://github.com/aws/graph-explorer/pull/2703
+- Cap node border width at 6 and draw the preview border like the canvas by @kmcginnes in https://github.com/aws/graph-explorer/pull/2706
+- Clamp style numbers into the style dialog ranges on load by @kmcginnes in https://github.com/aws/graph-explorer/pull/2709
+- Index fetched neighbors by vertex instead of scanning every edge by @kmcginnes in https://github.com/aws/graph-explorer/pull/2716
+- Bump voidzero-dev/vite-plus from 1.8.0 to 1.9.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2717
+- Skip re-deriving display data when a style Save changes only visual fields by @kmcginnes in https://github.com/aws/graph-explorer/pull/2714
+- Keep the table handle stable so a failed Data Explorer query no longer loops by @kmcginnes in https://github.com/aws/graph-explorer/pull/2708
+- Lay out schemas above 1,000 vertex types with draft fCoSE in Schema View by @kmcginnes in https://github.com/aws/graph-explorer/pull/2718
+- Restyle only changed elements on the graph canvas by @kmcginnes in https://github.com/aws/graph-explorer/pull/2715
+- Remove the edge mouseout listener when Graph View events clean up by @kmcginnes in https://github.com/aws/graph-explorer/pull/2719
+- Make test cleanup wait for queued storage writes by @kmcginnes in https://github.com/aws/graph-explorer/pull/2722
+- Restyle only the canvas elements whose type style changed by @kmcginnes in https://github.com/aws/graph-explorer/pull/2723
+- Run CI on pull requests into any branch by @kmcginnes in https://github.com/aws/graph-explorer/pull/2727
+- Remove the vendored agent skills by @kmcginnes in https://github.com/aws/graph-explorer/pull/2732
+- Bump dompurify from 3.4.17 to 3.5.1 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2728
+- Widen what REVIEW.md grades as Important by @kmcginnes in https://github.com/aws/graph-explorer/pull/2726
+- Update the Amazon Linux base image and the DOMPurify sanitize types by @kmcginnes in https://github.com/aws/graph-explorer/pull/2739
+- Update dependencies to current versions by @kmcginnes in https://github.com/aws/graph-explorer/pull/2744
+- Bump the minor-and-patch group across 1 directory with 17 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2745
+- Bump the actions group with 2 updates by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2743
+- Generate the self-signed certificate in TypeScript by @kmcginnes in https://github.com/aws/graph-explorer/pull/2733
+- Support running parallel worktrees with Portless by @kmcginnes in https://github.com/aws/graph-explorer/pull/2746
+- Highlight the nodes an expand adds or links in Graph View by @kmcginnes in https://github.com/aws/graph-explorer/pull/2729
+- Cap the connection form's fetch timeout at 24 hours by @kmcginnes in https://github.com/aws/graph-explorer/pull/2751
+- Reject passing values typed as any as arguments by @kmcginnes in https://github.com/aws/graph-explorer/pull/2747
+- Treat the UI as the only client of the proxy query routes in reviews by @kmcginnes in https://github.com/aws/graph-explorer/pull/2752
+- Keep the generated certificate across containers by @kmcginnes in https://github.com/aws/graph-explorer/pull/2756
+- Serve the Default Connection from every settings source by @kmcginnes in https://github.com/aws/graph-explorer/pull/2755
+- Move the camera only as far as an expand needs in Graph View by @kmcginnes in https://github.com/aws/graph-explorer/pull/2730
+- Set up the certificate from the HTTPS value the server serves with by @kmcginnes in https://github.com/aws/graph-explorer/pull/2757
+- Read every setting in one precedence order by @kmcginnes in https://github.com/aws/graph-explorer/pull/2759
+- Add a Groovy rewrite hint to Gremlin Server parse failures by @kmcginnes in https://github.com/aws/graph-explorer/pull/2768
+- Limit access in the security page's Docker examples by @kmcginnes in https://github.com/aws/graph-explorer/pull/2774
+- Ignore certificate files startup can't check unless it uses them by @kmcginnes in https://github.com/aws/graph-explorer/pull/2772
+- Keep the query engine following connection switches by @kmcginnes in https://github.com/aws/graph-explorer/pull/2762
+- Export only schema fields for each type in a connection file by @kmcginnes in https://github.com/aws/graph-explorer/pull/2776
+- Resume a partly published release image by @kmcginnes in https://github.com/aws/graph-explorer/pull/2767
+- Describe how VertexIcon draws user SVG in the icon registry ADR by @kmcginnes in https://github.com/aws/graph-explorer/pull/2779
+- Read config.json from the configuration folder and stop shipping a .env by @kmcginnes in https://github.com/aws/graph-explorer/pull/2777
+- Bump amazonlinux/amazonlinux from 2023.12.20261204.0 to 2023.12.20261209.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2780
+- Bump voidzero-dev/vite-plus from 1.9.0 to 1.10.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2764
+- Scope negative fetch assertions in proxy tests to their host by @kmcginnes in https://github.com/aws/graph-explorer/pull/2754
+- Check URL settings at startup by @kmcginnes in https://github.com/aws/graph-explorer/pull/2781
+- Fail the build tooling check when a tool is found by @kmcginnes in https://github.com/aws/graph-explorer/pull/2783
+- Remove the unused taxi direction from Subway edge styles by @kmcginnes in https://github.com/aws/graph-explorer/pull/2738
+- Keep docker-entrypoint.sh as a shim for older setups by @kmcginnes in https://github.com/aws/graph-explorer/pull/2786
+- Open Data Explorer links at the nearest offered page size by @kmcginnes in https://github.com/aws/graph-explorer/pull/2788
+- Fix four factual errors in the deployment and configuration docs by @kmcginnes in https://github.com/aws/graph-explorer/pull/2789
+- Simplify the Configuration reference page by @kmcginnes in https://github.com/aws/graph-explorer/pull/2791
+- Load a styling file with an invalid value by leaving that value out by @kmcginnes in https://github.com/aws/graph-explorer/pull/2790
+- Warn when the environment overrides a different config.json value by @kmcginnes in https://github.com/aws/graph-explorer/pull/2793
+- Warn about Default Connection settings that break the connection by @kmcginnes in https://github.com/aws/graph-explorer/pull/2794
+- Warn when the environment overrides a config.json URL that fails its check by @kmcginnes in https://github.com/aws/graph-explorer/pull/2796
+- Log each setting's value and where it came from by @kmcginnes in https://github.com/aws/graph-explorer/pull/2763
+- Skip the Default Connection checks when no source names a URL by @kmcginnes in https://github.com/aws/graph-explorer/pull/2775
+- Save the general settings as they change by @kmcginnes in https://github.com/aws/graph-explorer/pull/2705
+- Simplify the Security reference page by @kmcginnes in https://github.com/aws/graph-explorer/pull/2792
+- Make the deployment guides and troubleshooting page easier to follow by @kmcginnes in https://github.com/aws/graph-explorer/pull/2795
+- Bump amazonlinux/amazonlinux from 2023.12.20261209.0 to 2023.12.20261211.0 by @dependabot[bot] in https://github.com/aws/graph-explorer/pull/2798
+- Slim the agent docs into AGENTS.md and a root DESIGN.md by @kmcginnes in https://github.com/aws/graph-explorer/pull/2799
+- Log whether the settings or defaultConnection.json supplies the Default Connection by @kmcginnes in https://github.com/aws/graph-explorer/pull/2801
+- Document the image's start command and --use-image-defaults by @kmcginnes in https://github.com/aws/graph-explorer/pull/2800
+- Limit the generated root certificate to the server certificate's names by @kmcginnes in https://github.com/aws/graph-explorer/pull/2803
+- Fix three startup checks on config.json and the Default Connection by @kmcginnes in https://github.com/aws/graph-explorer/pull/2802
+- Tighten docs wording and fix claims that no longer match the code by @kmcginnes in https://github.com/aws/graph-explorer/pull/2808
+- Update Vite+ to 1.10.0 and docs site dependencies by @kmcginnes in https://github.com/aws/graph-explorer/pull/2807
+- Add an Upgrade to v3.4 guide by @kmcginnes in https://github.com/aws/graph-explorer/pull/2769
+
+### New Contributors
+
+Welcome and thank you to our first-time contributors!
+
+- @P-r-e-m-i-u-m made their first contribution in https://github.com/aws/graph-explorer/pull/2695
+- @hdp01 made their first contribution in https://github.com/aws/graph-explorer/pull/2695
+
+**Full Changelog**: https://github.com/aws/graph-explorer/compare/v3.3.0...v3.4.0
+
 ## Release 3.3.2
 
 Release 3.3.2 holds a connection's Fetch Timeout and Neighbor Expansion Limit to one rule: each is a whole number greater than 0, or it's off. The connection form checks that rule when you save, and Graph Explorer checks it again whenever it reads a saved connection. Graph Explorer also applies the same check to every number it uses when building queries.
