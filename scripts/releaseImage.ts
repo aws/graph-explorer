@@ -375,12 +375,14 @@ async function main([command, ...args]: string[]): Promise<void> {
   );
 }
 
-async function verifyOneImage(
+/** Checks that every tag points to one image, and returns its digest. */
+export async function verifyOneImage(
   image: string,
   tags: readonly string[],
-): Promise<void> {
+): Promise<string> {
   const digest = checkOneDigest(await fetchDigests(image, tags));
   process.stdout.write(`${tags.join(", ")} all point to ${digest}\n`);
+  return digest;
 }
 
 if (import.meta.main) {
