@@ -10,7 +10,6 @@ import {
 } from "@/core";
 
 import { nextZoomLevel, type ZoomDirection } from "./helpers/nextZoomLevel";
-import { reportLayoutRejection } from "./layout/notifyLayoutError";
 
 const ANIMATION_DURATION = 150;
 const ANIMATION_EASING = "ease-in-out-cubic";
@@ -150,12 +149,7 @@ export function useGraphGlobalActions() {
   };
 
   const onRunLayout = async () => {
-    try {
-      await graphRef.current?.runLayout();
-    } catch (error) {
-      // The graph has already reported a failed layout.
-      reportLayoutRejection(error, () => {});
-    }
+    await graphRef.current?.runLayout();
   };
 
   const onCancelLayout = () => {

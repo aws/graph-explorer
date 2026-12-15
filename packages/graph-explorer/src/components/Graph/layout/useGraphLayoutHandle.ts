@@ -15,9 +15,9 @@ export type GraphLayoutHandle = {
 };
 
 /**
- * Gives a graph's `GraphRef` its layout members. `runLayout` sends a failed
- * run to `onLayoutError`, or to a toast without one, and rejects with it;
- * `cancelLayout` stops the current run.
+ * Gives a graph's `GraphRef` its layout members. `runLayout` resolves once
+ * the run ends, stopped or not, and sends a failed run to `onLayoutError`, or
+ * to a toast without one; `cancelLayout` stops the current run.
  */
 export function useGraphLayoutHandle({
   runner,
@@ -46,7 +46,6 @@ export function useGraphLayoutHandle({
         });
       } catch (error) {
         reportLayoutRejection(error, onLayoutError ?? notifyLayoutError);
-        throw error;
       }
     },
     cancelLayout() {

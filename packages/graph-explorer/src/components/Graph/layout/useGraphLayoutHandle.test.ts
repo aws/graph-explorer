@@ -104,7 +104,7 @@ describe("useGraphLayoutHandle", () => {
       const { runner, handle } = setup({ useAnimation });
       const run = vi.spyOn(runner, "run");
 
-      void handle.runLayout().catch(() => {});
+      void handle.runLayout();
 
       expect(run.mock.calls.map(([options]) => options.animate)).toStrictEqual([
         useAnimation,
@@ -112,20 +112,20 @@ describe("useGraphLayoutHandle", () => {
     },
   );
 
-  test("rejects a failed run and sends it to onLayoutError", async () => {
+  test("sends a failed run to onLayoutError and resolves", async () => {
     const onLayoutError = vi.fn();
     const { handle, transports } = setup({ onLayoutError });
 
     const run = handle.runLayout();
     failRun(transports);
-    const error = await run.catch((error: unknown) => error);
+    const result = await run;
 
     expect({
-      error,
+      result,
       reported: onLayoutError.mock.calls,
       toasts: vi.mocked(toast.error).mock.calls,
     }).toStrictEqual({
-      error: new LayoutError("boom"),
+      result: undefined,
       reported: [[new LayoutError("boom")]],
       toasts: [],
     });
@@ -136,13 +136,13 @@ describe("useGraphLayoutHandle", () => {
 
     const run = handle.runLayout();
     failRun(transports);
-    const error = await run.catch((error: unknown) => error);
+    const result = await run;
 
     expect({
-      error,
+      result,
       toasts: vi.mocked(toast.error).mock.calls,
     }).toStrictEqual({
-      error: new LayoutError("boom"),
+      result: undefined,
       toasts: [
         [
           "Layout failed",
@@ -156,25 +156,26 @@ describe("useGraphLayoutHandle", () => {
     });
   });
 
-  test("rejects a stopped run as an abort and reports nothing", async () => {
+  test("resolves a stopped run and reports nothing", async () => {
     const onLayoutError = vi.fn();
     const { handle } = setup({ onLayoutError });
 
     const run = handle.runLayout();
     handle.cancelLayout();
-    const error = await run.catch((error: unknown) => error);
+    const result = await run;
 
     expect({
-      aborted: isCancellationError(error),
+      result,
       reported: onLayoutError.mock.calls,
       toasts: vi.mocked(toast.error).mock.calls,
-    }).toStrictEqual({ aborted: true, reported: [], toasts: [] });
+    }).toStrictEqual({ result: undefined, reported: [], toasts: [] });
   });
 
   test("stops the active run after a newer run is rejected", async () => {
     const phases: LayoutPhase[] = [];
+    const onLayoutError = vi.fn();
     const { runner, handle, transports } = setup({
-      onLayoutError: vi.fn(),
+      onLayoutError,
       additionalLayoutsConfig: {
         DAGRE_TB: { transform: (_node, position) => position },
       },
@@ -187,7 +188,7 @@ describe("useGraphLayoutHandle", () => {
       animate: false,
       fixedNodeIds: new Set<string>(),
     });
-    const rejected = await handle.runLayout().catch((error: unknown) => error);
+    await handle.runLayout();
     handle.cancelLayout();
     const outcome = await Promise.race([
       active.catch((error: unknown) => error),
@@ -195,14 +196,18 @@ describe("useGraphLayoutHandle", () => {
     ]);
 
     expect({
-      rejected,
+      rejected: onLayoutError.mock.calls,
       stopped: isCancellationError(outcome),
       terminated: transports[0].terminated,
       phases,
     }).toStrictEqual({
-      rejected: new LayoutError(
-        "The transform option for the DAGRE_TB layout is a function. Layouts run in a worker, so additionalLayoutsConfig can hold only data.",
-      ),
+      rejected: [
+        [
+          new LayoutError(
+            "The transform option for the DAGRE_TB layout is a function. Layouts run in a worker, so additionalLayoutsConfig can hold only data.",
+          ),
+        ],
+      ],
       stopped: true,
       terminated: true,
       phases: ["computing", "idle"],

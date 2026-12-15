@@ -1,11 +1,5 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   Profiler,
@@ -14,7 +8,6 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { toast } from "sonner";
 import {
   afterEach,
   beforeEach,
@@ -36,7 +29,6 @@ import {
   useSetGraphLayoutPhase,
 } from "./GraphContext";
 import { RerunLayoutButton } from "./GraphControlButtons";
-import { LayoutError } from "./layout/LayoutError";
 import { useGraphGlobalActions } from "./useGraphGlobalActions";
 
 function FakeGraph({
@@ -169,32 +161,6 @@ describe("RerunLayoutButton", () => {
     expect(
       await screen.findByRole("button", { name: "Re-run Layout" }),
     ).toBeInTheDocument();
-  });
-
-  test("leaves a failed layout for the graph to report", async () => {
-    const runLayout = vi.fn(() => Promise.reject(new LayoutError("boom")));
-    renderButton({ phase: "idle", runLayout });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Re-run Layout" }),
-    );
-    await waitFor(() => expect(runLayout).toHaveBeenCalledTimes(1));
-
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
-  });
-
-  test("shows no toast when the layout is stopped", async () => {
-    const runLayout = vi.fn(() =>
-      Promise.reject(new DOMException("stopped", "AbortError")),
-    );
-    renderButton({ phase: "idle", runLayout });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Re-run Layout" }),
-    );
-    await waitFor(() => expect(runLayout).toHaveBeenCalledTimes(1));
-
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
   });
 
   test("re-renders no other user of the graph's actions or ref when the layout phase changes", async () => {
