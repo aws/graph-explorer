@@ -12,7 +12,7 @@ export function notifyLayoutError(error: LayoutError): void {
   toast.error("Layout failed", {
     id: "layout-failed",
     description:
-      "Graph Explorer couldn't arrange the graph. Reload the page and try again.",
+      "Graph Explorer couldn't arrange the graph with this layout. Try a different layout.",
   });
 }
 
