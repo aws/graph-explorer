@@ -774,30 +774,39 @@ describe("useUpdateLayout expand", () => {
   });
 
   test.each([
-    { name: "with animation off", useAnimation: false, layout: "DAGRE_TB" },
+    {
+      name: "with animation off",
+      useAnimation: false,
+      layout: "DAGRE_TB",
+      settlesAfterMs: 0,
+    },
     {
       name: "after a tween shorter than the glide",
       useAnimation: true,
       layout: "KLAY_LR",
+      // Past the 200 ms tween and inside the 300 ms glide.
+      settlesAfterMs: 250,
     },
   ] as const)(
     "brings an expand's nodes on screen when a later expand that adds only an edge stops its glide, $name",
-    async ({ useAnimation, layout }) => {
-      const { cy, changeGraph, finishRun, respondRun } = setupExpand({
+    async ({ useAnimation, layout, settlesAfterMs }) => {
+      const advance = manualFrames();
+      const { cy, changeGraph, respondRun } = setupExpand({
         useAnimation,
         reducedMotion: false,
         initialLayout: layout,
       });
-      await finishRun();
-      await vi.waitFor(() => expect(cy.animated()).toBe(false));
+      respondRun();
+      advance(1000);
+      await settle();
       cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
       expand(cy);
       changeGraph();
       respondRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+      advance(settlesAfterMs);
+      await settle();
       // The ring shows once the run settles.
-      await vi.waitFor(() => expect(ringed(cy)).not.toStrictEqual([]), {
-        interval: 5,
-      });
+      const settled = ringed(cy).length > 0;
       const glidingOnceSettled = cy.animated();
 
       cy.add({
@@ -805,14 +814,19 @@ describe("useUpdateLayout expand", () => {
         data: { id: "z1", source: "1002", target: "1003" },
       });
       changeGraph();
-      await finishRun();
-      await new Promise(resolve => setTimeout(resolve, 400));
-      await vi.waitFor(() => expect(cy.animated()).toBe(false));
+      respondRun();
+      advance(1000);
+      await settle();
 
       expect({
+        settled,
         glidingOnceSettled,
         onScreen: onScreen(cy, ["f1", "f2"]),
-      }).toStrictEqual({ glidingOnceSettled: true, onScreen: true });
+      }).toStrictEqual({
+        settled: true,
+        glidingOnceSettled: true,
+        onScreen: true,
+      });
     },
   );
 
