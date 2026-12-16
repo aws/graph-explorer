@@ -502,6 +502,34 @@ describe("useUpdateLayout expand", () => {
     return { zoom: cy.zoom(), pan: { ...cy.pan() } };
   }
 
+  /**
+   * Gives Cytoscape's animation loop a clock the test moves, so a tween and a
+   * camera glide stand at exact times. Call it before the graph is created.
+   * Returns `advance`, which runs a frame every 16 ms until `ms` from now.
+   */
+  function manualFrames() {
+    let now = 0;
+    let nextId = 0;
+    const queued = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+      nextId += 1;
+      queued.set(nextId, callback);
+      return nextId;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(id => {
+      queued.delete(id);
+    });
+    return function advance(ms: number) {
+      const end = now + ms;
+      while (now < end) {
+        now = Math.min(now + 16, end);
+        const due = [...queued.values()];
+        queued.clear();
+        due.forEach(callback => callback(now));
+      }
+    };
+  }
+
   test("rings the nodes an expand adds and links once the layout places them, but not the expanded node", async () => {
     const { cy, changeGraph, finishRun } = setupExpand();
     await finishRun();
@@ -787,6 +815,50 @@ describe("useUpdateLayout expand", () => {
       }).toStrictEqual({ glidingOnceSettled: true, onScreen: true });
     },
   );
+
+  test("keeps the camera still for a later expand that adds only an edge once a re-run stops an expand's glide", async () => {
+    const advance = manualFrames();
+    const { cy, runner, changeGraph, respondRun } = setupExpand({
+      useAnimation: true,
+      reducedMotion: false,
+      initialLayout: "KLAY_LR",
+    });
+    respondRun();
+    advance(1000);
+    await settle();
+    cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+    expand(cy);
+    changeGraph();
+    respondRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+    // Past the 200 ms tween and inside the 300 ms glide.
+    advance(250);
+    await settle();
+    const glidingOnceSettled = cy.animated();
+    const rerun = runner.run({
+      layoutName: "KLAY_LR",
+      overrides: {},
+      animate: true,
+      fixedNodeIds: new Set(),
+    });
+    respondRun();
+    advance(1000);
+    await rerun;
+    cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+
+    cy.add({
+      group: "edges",
+      data: { id: "z1", source: "1002", target: "1003" },
+    });
+    changeGraph();
+    respondRun();
+    advance(1000);
+    await settle();
+
+    expect({ glidingOnceSettled, camera: camera(cy) }).toStrictEqual({
+      glidingOnceSettled: true,
+      camera: { zoom: 1, pan: { x: 0, y: 0 } },
+    });
+  });
 
   test("keeps the camera still when what an expand adds is on screen", async () => {
     const { cy, changeGraph, finishRun } = setupExpand();
