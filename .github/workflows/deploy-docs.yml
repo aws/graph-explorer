@@ -2,11 +2,13 @@ name: Deploy the docs site to GitHub Pages
 
 # The site describes the highest published release, so every deploy builds
 # that release's branch, such as 3.4.x for v3.4.0, and never main. Until the
-# branch exists, it builds the release tag. Only a workflow_dispatch run on
-# the default branch builds and deploys, since the github-pages environment
-# accepts only that branch. A push to a release branch or a published
-# release dispatches that run, so a push to an older release branch rebuilds
-# the current site instead of replacing it. To redeploy by hand:
+# branch exists, it builds the release tag. scripts/docsRelease.ts makes that
+# choice, by the version rule of scripts/releaseImage.ts. Only a
+# workflow_dispatch run on the default branch builds and deploys, since the
+# github-pages environment accepts only that branch. A push to a release
+# branch or a published release dispatches that run, so a push to an older
+# release branch rebuilds the current site instead of replacing it. To
+# redeploy by hand:
 #
 #   gh workflow run deploy-docs.yml
 #
@@ -56,25 +58,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Checkout the scripts of this run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
       - name: Find the release branch of the highest release
         id: release
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name | select(test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' \
-            | sort -V | tail -n 1)
-          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::No published release has a vX.Y.Z tag."
-            exit 1
-          fi
-          ref="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.x"
-          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$ref" --silent; then
-            echo "::warning::$tag has no $ref branch yet, so this deploys the docs from the $tag tag. Push $ref from $tag so docs fixes can reach the site."
-            ref="refs/tags/$tag"
-          fi
-          echo "Deploying the docs from $ref, for $tag." >> "$GITHUB_STEP_SUMMARY"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/docsRelease.ts
 
       - name: Check out the release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
