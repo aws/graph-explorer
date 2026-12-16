@@ -1,21 +1,22 @@
 name: Deploy the docs site to GitHub Pages
 
-# The site describes the highest published release, so every deploy builds
-# that release's branch, such as 3.4.x for v3.4.0, and never main. Until the
-# branch exists, it builds the release tag. scripts/docsRelease.ts makes that
-# choice, by the version rule of scripts/releaseImage.ts. Only a
-# workflow_dispatch run on the default branch builds and deploys, since the
-# github-pages environment accepts only that branch. Every other run, such as
-# a push to a release branch, a release, or a dispatch on another branch,
-# dispatches that run, so a push to an older release branch rebuilds the
-# current site instead of replacing it. To redeploy by hand:
+# The site describes the highest published release, so it deploys from that
+# release's branch, such as 3.4.x for v3.4.0, and never from main. Every run
+# builds only its own commit. scripts/docsRelease.ts plans each run, by the
+# version rule of scripts/releaseImage.ts:
+#
+# - A run on the highest release's branch builds and deploys.
+# - Any other run, such as a release, a dispatch on main, or a push to an
+#   older release branch, dispatches a run on that branch.
+# - While that branch is missing, the run warns and the site keeps its docs.
+#
+# The github-pages environment must accept the release branches. To redeploy
+# by hand:
 #
 #   gh workflow run deploy-docs.yml
 #
 # A push or a release triggers this only when its commit has this version
-# of the file. The build steps below come from the default branch but build
-# the release, so they must keep working on the highest release branch. See
-# "Publish the documentation site" in docs/development.md.
+# of the file. See "Publish the documentation site" in docs/development.md.
 
 on:
   workflow_dispatch:
@@ -30,38 +31,24 @@ on:
 permissions:
   contents: read
 
-# The build runs release code in a default branch run, so no job restores or
-# saves the Actions cache, which other default branch runs read.
-cache-mode: none
-
-# Deploys run one at a time. A dispatch request takes its own group, so it
-# never waits behind a deploy or replaces one that is pending. The group
-# name differs from the one in older copies of this file, so a run from an
-# older tag can't replace a pending deploy.
+# Deploys run one at a time. The group name differs from the one in older
+# copies of this file, so a run of an older copy can't replace a pending
+# deploy.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'docs-deploy' || format('pages-request-{0}', github.run_id) }}
+  group: docs-deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  request-deploy:
-    if: github.event_name != 'workflow_dispatch' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       actions: write
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
     steps:
-      - name: Dispatch the deploy on the default branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: gh workflow run deploy-docs.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"
-
-  build:
-    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout the scripts of this run
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -72,16 +59,28 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
-      - name: Find the release branch of the highest release
-        id: release
+      - name: Plan the deploy for the highest release
+        id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/docsRelease.ts
 
-      - name: Check out the release
+      - name: Hand the deploy to the release branch
+        if: steps.plan.outputs.action == 'handoff'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.plan.outputs.branch }}
+        run: gh workflow run deploy-docs.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.release.outputs.ref }}
           persist-credentials: false
 
       - name: Set up Vite+ and install dependencies

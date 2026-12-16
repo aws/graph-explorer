@@ -1,10 +1,10 @@
 /**
- * Chooses the ref deploy-docs.yml builds the docs site from: the release
- * branch of the highest published release, such as 3.4.x for v3.4.0, or the
- * release tag until that branch exists. It has no dependencies, so the
- * workflow runs it with plain Node and no install.
+ * Plans a deploy-docs.yml run. The site deploys from the release branch of
+ * the highest published release, such as 3.4.x for v3.4.0, and only from a
+ * run on that branch. It has no dependencies, so the workflow runs it with
+ * plain Node and no install.
  *
- *   GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> node scripts/docsRelease.ts
+ *   GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> GITHUB_REF=<ref> node scripts/docsRelease.ts
  */
 import { appendFileSync } from "node:fs";
 
@@ -17,14 +17,16 @@ export type GitHubRelease = {
   prerelease: boolean;
 };
 
-/** Where the docs build checks out, and the release it describes. */
-export type DocsSource = {
-  /** The highest release's tag, such as `v3.4.0`. */
-  tag: string;
-  /** The branch, such as `3.4.x`, or `refs/tags/<tag>` while the branch is missing. */
-  ref: string;
-  /** Set when the build falls back to the tag. */
-  warning: string | null;
+/**
+ * What a deploy-docs.yml run does. Only a run on the highest release's branch
+ * deploys, so every build is of its own run's commit. Another run hands the
+ * deploy to that branch, or waits while the branch is missing.
+ */
+export type DocsPlan = {
+  action: "deploy" | "handoff" | "wait";
+  /** The highest release's branch, such as `3.4.x`. */
+  branch: string;
+  message: string;
 };
 
 /**
@@ -51,28 +53,48 @@ export function releaseBranch(tag: string): string {
   return `${major}.${minor}.x`;
 }
 
-/** Builds from the release branch when it exists, otherwise from the tag. */
-export function docsSource(tag: string, branchExists: boolean): DocsSource {
+/**
+ * Deploys when `ref`, the run's `GITHUB_REF`, is the branch of `tag`.
+ * Otherwise hands the deploy to that branch, or waits while it is missing.
+ */
+export function planDocsDeploy(
+  tag: string,
+  branchExists: boolean,
+  ref: string,
+): DocsPlan {
   const branch = releaseBranch(tag);
+  if (ref === `refs/heads/${branch}`) {
+    return {
+      action: "deploy",
+      branch,
+      message: `Deploying the docs from ${branch}, for ${tag}.`,
+    };
+  }
   if (branchExists) {
-    return { tag, ref: branch, warning: null };
+    return {
+      action: "handoff",
+      branch,
+      message: `${tag} is the highest release, so a run on ${branch} deploys the docs.`,
+    };
   }
   return {
-    tag,
-    ref: `refs/tags/${tag}`,
-    warning: `${tag} has no ${branch} branch yet, so this deploys the docs from the ${tag} tag. Push ${branch} from ${tag} so docs fixes can reach the site.`,
+    action: "wait",
+    branch,
+    message: `${tag} has no ${branch} branch yet, so the site keeps its current docs. Push ${branch} from ${tag} to deploy them.`,
   };
 }
 
-/** Reads the releases and the branch, then chooses the docs source. */
-export async function findDocsSource(
+/** Reads the releases and the branch, then plans the run on `ref`. */
+export async function findDocsPlan(
   repository: string,
   token: string,
-): Promise<DocsSource> {
+  ref: string,
+): Promise<DocsPlan> {
   const tag = highestReleaseTag(await fetchReleases(repository, token));
-  return docsSource(
+  return planDocsDeploy(
     tag,
     await fetchBranchExists(repository, releaseBranch(tag), token),
+    ref,
   );
 }
 
@@ -163,19 +185,19 @@ function append(file: string | undefined, line: string): void {
 async function main(): Promise<void> {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
-  if (!repository || !token) {
-    throw new Error("GITHUB_REPOSITORY and GITHUB_TOKEN must be set.");
+  const ref = process.env.GITHUB_REF;
+  if (!repository || !token || !ref) {
+    throw new Error(
+      "GITHUB_REPOSITORY, GITHUB_TOKEN, and GITHUB_REF must be set.",
+    );
   }
-  const source = await findDocsSource(repository, token);
-  if (source.warning) {
-    process.stdout.write(`::warning::${source.warning}\n`);
-  }
-  process.stdout.write(`ref=${source.ref}\n`);
-  append(process.env.GITHUB_OUTPUT, `ref=${source.ref}`);
-  append(
-    process.env.GITHUB_STEP_SUMMARY,
-    `Deploying the docs from ${source.ref}, for ${source.tag}.`,
-  );
+  const plan = await findDocsPlan(repository, token, ref);
+  const level = plan.action === "wait" ? "warning" : "notice";
+  process.stdout.write(`::${level}::${plan.message}\n`);
+  process.stdout.write(`action=${plan.action}\nbranch=${plan.branch}\n`);
+  append(process.env.GITHUB_OUTPUT, `action=${plan.action}`);
+  append(process.env.GITHUB_OUTPUT, `branch=${plan.branch}`);
+  append(process.env.GITHUB_STEP_SUMMARY, plan.message);
 }
 
 if (import.meta.main) {
