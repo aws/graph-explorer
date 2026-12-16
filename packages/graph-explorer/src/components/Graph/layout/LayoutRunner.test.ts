@@ -36,12 +36,12 @@ function setup({ compound = false }: { compound?: boolean } = {}) {
   const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound });
   graphs.push(cy);
   const { createTransport, transports } = createFakeLayoutTransport();
-  const onPhaseChange = vi.fn<(phase: LayoutPhase) => void>();
+  const phases = vi.fn<(phase: LayoutPhase) => void>();
   const onStatusChange = vi.fn<(status: LayoutStatus) => void>(status =>
-    onPhaseChange(status.phase),
+    phases(status.phase),
   );
   const runner = new LayoutRunner({ cy, createTransport, onStatusChange });
-  return { cy, runner, transports, onPhaseChange, onStatusChange };
+  return { cy, runner, transports, phases, onStatusChange };
 }
 
 function runOptions(
@@ -220,7 +220,7 @@ function wait(ms: number) {
 
 describe("LayoutRunner", () => {
   test("applies a completed run", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const { request: expectedRequest } = createLayoutRequest(cy, runOptions());
     const target = targetPositions(cy);
 
@@ -233,7 +233,7 @@ describe("LayoutRunner", () => {
     expect({
       command,
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       command: { type: "run", runId: command.runId, request: expectedRequest },
       positions: toPoints(target),
@@ -242,14 +242,14 @@ describe("LayoutRunner", () => {
   });
 
   test("moves to applying when the result arrives, before its animation ends", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
 
     const run = runner.run(runOptions({ animate: true }));
     finish(only(transports), targetPositions(cy));
-    const atResult = [...onPhaseChange.mock.calls];
+    const atResult = [...phases.mock.calls];
     await run;
 
-    expect({ atResult, phases: onPhaseChange.mock.calls }).toStrictEqual({
+    expect({ atResult, phases: phases.mock.calls }).toStrictEqual({
       atResult: [["computing"], ["applying"]],
       phases: [["computing"], ["applying"], ["idle"]],
     });
@@ -350,7 +350,7 @@ describe("LayoutRunner", () => {
   });
 
   test("rejects when the worker posts an error", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const before = nodePositions(cy);
 
     const run = runner.run(runOptions());
@@ -365,12 +365,12 @@ describe("LayoutRunner", () => {
     await expect(run).rejects.toThrow(new LayoutError("boom"));
     expect({
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({ positions: before, phases: [["computing"], ["idle"]] });
   });
 
   test("computes on the main thread when the worker runs out of stack", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const expected = await mainThreadLayout(cy, runOptions());
 
     const run = runner.run(runOptions());
@@ -381,7 +381,7 @@ describe("LayoutRunner", () => {
     expect({
       positions: nodePositions(cy),
       commands: transport.commands.length,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       positions: expected,
       commands: 1,
@@ -419,7 +419,7 @@ describe("LayoutRunner", () => {
   });
 
   test("rejects when the main thread can't compute the layout either", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const before = nodePositions(cy);
 
     const run = runner.run(runOptions({ overrides: { name: "missing" } }));
@@ -432,7 +432,7 @@ describe("LayoutRunner", () => {
     );
     expect({
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({ positions: before, phases: [["computing"], ["idle"]] });
   });
 
@@ -487,7 +487,7 @@ describe("LayoutRunner", () => {
   });
 
   test("drops the main-thread fallback when disposed", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const fallback = holdFallbackLoad();
     const before = nodePositions(cy);
 
@@ -501,7 +501,7 @@ describe("LayoutRunner", () => {
       aborted: isCancellationError(error),
       computes: fallback.compute.mock.calls.length,
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       aborted: true,
       computes: 0,
@@ -676,7 +676,7 @@ describe("LayoutRunner", () => {
   });
 
   test("computes on the main thread when the worker fails", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const failure = new LayoutError("The layout worker failed: boom");
     const expected = await mainThreadLayout(cy, runOptions());
 
@@ -695,7 +695,7 @@ describe("LayoutRunner", () => {
       positions: nodePositions(cy),
       terminated: transport.terminated,
       warnings: vi.mocked(logger.warn).mock.calls,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       positions: expected,
       terminated: true,
@@ -730,7 +730,7 @@ describe("LayoutRunner", () => {
   });
 
   test("computes this run and later ones on the main thread when the worker can't load its layouts", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const expectedFirst = await mainThreadLayout(cy, runOptions());
 
     const first = runner.run(runOptions());
@@ -756,7 +756,7 @@ describe("LayoutRunner", () => {
       commands: transport.commands.length,
       terminated: transport.terminated,
       warnings: vi.mocked(logger.warn).mock.calls,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       positionsAfterFirst: expectedFirst,
       positionsAfterSecond: expectedSecond,
@@ -809,11 +809,11 @@ describe("LayoutRunner", () => {
     const createTransport = vi.fn<CreateLayoutTransport>(() => {
       throw cause;
     });
-    const onPhaseChange = vi.fn<(phase: LayoutPhase) => void>();
+    const phases = vi.fn<(phase: LayoutPhase) => void>();
     const runner = new LayoutRunner({
       cy,
       createTransport,
-      onStatusChange: status => onPhaseChange(status.phase),
+      onStatusChange: status => phases(status.phase),
     });
     const expectedFirst = await mainThreadLayout(cy, runOptions());
 
@@ -830,7 +830,7 @@ describe("LayoutRunner", () => {
       positionsAfterSecond: nodePositions(cy),
       spawns: createTransport.mock.calls.length,
       warnings: vi.mocked(logger.warn).mock.calls,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       positionsAfterFirst: expectedFirst,
       positionsAfterSecond: expectedSecond,
@@ -872,7 +872,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops the run and the worker when disposed", async () => {
-    const { runner, transports, onPhaseChange } = setup();
+    const { runner, transports, phases } = setup();
 
     const run = runner.run(runOptions());
     runner.dispose();
@@ -881,7 +881,7 @@ describe("LayoutRunner", () => {
     expect({
       aborted: isCancellationError(error),
       terminated: only(transports).terminated,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       aborted: true,
       terminated: true,
@@ -924,7 +924,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run during compute", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const before = nodePositions(cy);
 
     const run = runner.run(runOptions());
@@ -937,7 +937,7 @@ describe("LayoutRunner", () => {
       reason: error instanceof DOMException && [error.name, error.message],
       terminated: transport.terminated,
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       reason: ["AbortError", "The layout was stopped."],
       terminated: true,
@@ -947,7 +947,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run while its main-thread fallback loads", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const fallback = holdFallbackLoad();
     const before = nodePositions(cy);
 
@@ -961,7 +961,7 @@ describe("LayoutRunner", () => {
       stopped: isCancellationError(error),
       computes: fallback.compute.mock.calls.length,
       positions: nodePositions(cy),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       stopped: true,
       computes: 0,
@@ -986,7 +986,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run during the apply animation", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const start = { ...cy.nodes()[1].position() };
 
     const run = runner.run(runOptions({ animate: true }));
@@ -1002,7 +1002,7 @@ describe("LayoutRunner", () => {
       stopped: isCancellationError(error),
       positions: nodePositions(cy),
       terminated: transport.terminated,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       stopped: true,
       positions: stoppedAt,
@@ -1039,7 +1039,7 @@ describe("LayoutRunner", () => {
   });
 
   test("ignores a stop after the run completed", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const target = targetPositions(cy);
 
     const run = runner.run(runOptions());
@@ -1050,7 +1050,7 @@ describe("LayoutRunner", () => {
     expect({
       positions: nodePositions(cy),
       terminated: transports[0].terminated,
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       positions: toPoints(target),
       terminated: false,
@@ -1172,7 +1172,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a D3 run while it streams progress", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const frame = targetPositions(cy);
 
     const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
@@ -1194,7 +1194,7 @@ describe("LayoutRunner", () => {
       panning: cy.userPanningEnabled(),
       zooming: cy.userZoomingEnabled(),
       ungrabbable: cy.autoungrabify(),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       stopped: true,
       positions: toPoints(frame),
@@ -1207,7 +1207,7 @@ describe("LayoutRunner", () => {
   });
 
   test("draws D3 progress on the main thread when the worker fails, for the graph as it is when the fallback starts", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     let drawnWhileComputing: Map<string, cytoscape.Position>[] = [];
     const frames = recordFallbackFrames(count => {
       drawnWhileComputing = [...drawnWhileComputing, positionsById(cy)];
@@ -1231,7 +1231,7 @@ describe("LayoutRunner", () => {
           !equalPositions(drawn, before) &&
           frames.some(frame => equalPositions(drawn, frame)),
       ),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({ drewAFrame: true, phases: [["computing"], ["idle"]] });
   });
 
@@ -1296,7 +1296,7 @@ describe("LayoutRunner", () => {
   );
 
   test("gives back pan, zoom, and grabbing when a D3 run fails while streaming", async () => {
-    const { cy, runner, transports, onPhaseChange } = setup();
+    const { cy, runner, transports, phases } = setup();
     const frame = targetPositions(cy);
 
     const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
@@ -1318,7 +1318,7 @@ describe("LayoutRunner", () => {
       panning: cy.userPanningEnabled(),
       zooming: cy.userZoomingEnabled(),
       ungrabbable: cy.autoungrabify(),
-      phases: onPhaseChange.mock.calls,
+      phases: phases.mock.calls,
     }).toStrictEqual({
       error: new LayoutError("boom"),
       panning: true,
