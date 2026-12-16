@@ -62,9 +62,10 @@ export const layoutRequestSchema = z.object({
 
 export type LayoutRequest = z.infer<typeof layoutRequestSchema>;
 
-/** A layout request and the index of each node in it, by id. */
+/** A layout request, its nodes in request order, and the index of each, by id. */
 type LayoutSnapshot = {
   request: LayoutRequest;
+  nodes: cytoscape.NodeCollection;
   indexById: ReadonlyMap<string, number>;
 };
 
@@ -187,7 +188,7 @@ export function createLayoutRequest(
     edgeIds,
     edgeEnds,
   };
-  return { request, indexById };
+  return { request, nodes, indexById };
 }
 
 /** Whether a run posts positions while it computes, which only animated D3 does. */

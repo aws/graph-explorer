@@ -167,7 +167,6 @@ export class LayoutRunner {
       workerMemory.overflowedLayouts.has(options.layoutName)
         ? null
         : createLayoutRequest(this.#cy, options);
-    const nodes = this.#cy.nodes();
     this.#stop(
       new DOMException("A newer layout replaced this one.", "AbortError"),
     );
@@ -186,7 +185,8 @@ export class LayoutRunner {
         runOptions: options,
         options: resolveLayoutOptions(options.layoutName, options.overrides),
         streamProgress: streamsProgress(options),
-        nodes,
+        // A run the main thread computes collects its nodes with its snapshot.
+        nodes: snapshot?.nodes ?? this.#cy.collection(),
         phase: "computing",
         mainThread: null,
         preset: null,
@@ -312,12 +312,12 @@ export class LayoutRunner {
       }
       // Snapshot the graph as it is now, since it can change while the fallback
       // loads, and a run that started in the worker sent its buffers there.
-      const { request, indexById } = createLayoutRequest(
+      const { request, nodes, indexById } = createLayoutRequest(
         this.#cy,
         run.runOptions,
       );
       run.indexById = indexById;
-      run.nodes = this.#cy.nodes();
+      run.nodes = nodes;
       // A worker frame still waiting to draw is indexed by the old nodes.
       run.latestProgress = null;
       const positions = await computeLayout(
