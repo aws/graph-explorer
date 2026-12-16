@@ -441,8 +441,12 @@ export class LayoutRunner {
     this.#active = null;
     this.#endProgress(run);
     if (run.phase === "computing") {
-      this.#discardTransport();
-      run.mainThread?.abort(reason);
+      // A run on the main thread leaves the worker free for other layouts.
+      if (run.mainThread) {
+        run.mainThread.abort(reason);
+      } else {
+        this.#discardTransport();
+      }
     } else if (!this.#cy.destroyed()) {
       run.preset?.stop();
       run.camera?.stop();
@@ -464,7 +468,7 @@ export class LayoutRunner {
   #fail(run: ActiveRun, error: LayoutError): void {
     this.#active = null;
     this.#endProgress(run);
-    if (run.phase === "computing") {
+    if (run.phase === "computing" && !run.mainThread) {
       this.#discardTransport();
     }
     this.#setStatus(IDLE);

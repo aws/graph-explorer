@@ -445,6 +445,27 @@ describe("LayoutRunner", () => {
     }).toStrictEqual({ positions: before, phases: [["computing"], ["idle"]] });
   });
 
+  test("keeps the worker when a run that ran out of its stack fails on the main thread", async () => {
+    const { runner, transports } = setup();
+
+    const failed = runner.run(runOptions({ overrides: { name: "missing" } }));
+    const transport = only(transports);
+    overflow(transport);
+    await failed.catch(() => {});
+    void runner.run(runOptions({ layoutName: "DAGRE_LR" })).catch(() => {});
+
+    expect({
+      terminated: transport.terminated,
+      transports: transports.length,
+      nextLayout: lastCommand(transport).request.layoutName,
+    }).toStrictEqual({
+      terminated: false,
+      transports: 1,
+      nextLayout: "DAGRE_LR",
+    });
+    runner.dispose();
+  });
+
   test("applies the main-thread result to the graph as it is once the fallback loads", async () => {
     const { cy, runner, transports } = setup();
     const fallback = holdFallbackLoad();
@@ -479,7 +500,7 @@ describe("LayoutRunner", () => {
     const firstError = await first.catch((error: unknown) => error);
     await fallback.load();
     const positionsBeforeSecondResult = nodePositions(cy);
-    finish(transports[1], target);
+    finish(only(transports), target);
     await second;
 
     expect({
@@ -977,6 +998,28 @@ describe("LayoutRunner", () => {
       positions: before,
       phases: [["computing"], ["idle"]],
     });
+  });
+
+  test("keeps the worker when a run computing on the main thread is stopped", async () => {
+    const { runner, transports, lastRunId } = setup();
+
+    const stopped = runner.run(runOptions());
+    const transport = only(transports);
+    overflow(transport);
+    runner.cancel(lastRunId());
+    await stopped.catch(() => {});
+    void runner.run(runOptions({ layoutName: "DAGRE_LR" })).catch(() => {});
+
+    expect({
+      terminated: transport.terminated,
+      transports: transports.length,
+      nextLayout: lastCommand(transport).request.layoutName,
+    }).toStrictEqual({
+      terminated: false,
+      transports: 1,
+      nextLayout: "DAGRE_LR",
+    });
+    runner.dispose();
   });
 
   test("ignores a stop for a run a newer one replaced", async () => {
