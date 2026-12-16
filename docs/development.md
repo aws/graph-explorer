@@ -198,9 +198,9 @@ The site describes the highest published release, not `main`. `.github/workflows
 
 The workflow deploys when one of these happens:
 
-- A push to a release branch changes `packages/docs`, the lockfile, `pnpm-workspace.yaml`, the root `package.json`, or the workflow.
-- A release is published.
-- Someone runs `gh workflow run deploy-docs.yml`.
+- Someone pushes to a release branch.
+- A release is published, or a prerelease becomes a release.
+- Someone runs `gh workflow run deploy-docs.yml`. A run on another branch than `main` hands the deploy to a run on `main`.
 
 Each of these builds the branch of the highest release, so a push to an older release branch or a patch release for an older version leaves the site as it was. A push or a release triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
 

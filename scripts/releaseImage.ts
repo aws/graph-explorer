@@ -46,11 +46,6 @@ export function isReleaseVersion(version: string): boolean {
   return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version);
 }
 
-/** Orders two release versions by number, the order `latest` follows. */
-export function compareReleaseVersions(a: string, b: string): number {
-  return compareSortKeys(notebookSortKey(a), notebookSortKey(b));
-}
-
 function versionTags(version: string): string[] {
   return [`sagemaker-${version}`, version];
 }
