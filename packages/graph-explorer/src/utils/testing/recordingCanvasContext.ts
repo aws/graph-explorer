@@ -2,6 +2,8 @@ export type RecordedCanvasCall =
   | { op: "beginPath" }
   | { op: "closePath" }
   | { op: "moveTo"; x: number; y: number }
+  | { op: "lineTo"; x: number; y: number }
+  | { op: "arc"; x: number; y: number; radius: number }
   | {
       op: "arcTo";
       x1: number;
@@ -12,6 +14,23 @@ export type RecordedCanvasCall =
     }
   | { op: "fill"; fillStyle: string }
   | { op: "stroke"; strokeStyle: string; lineWidth: number }
+  | {
+      op: "fillRect";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      fillStyle: string;
+    }
+  | {
+      op: "strokeRect";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      strokeStyle: string;
+      lineWidth: number;
+    }
   | {
       op: "fillText";
       text: string;
@@ -32,6 +51,7 @@ export type RecordingCanvasContext = {
 
 type DrawingState = {
   font: string;
+  globalAlpha: number;
   fillStyle: string;
   strokeStyle: string;
   lineWidth: number;
@@ -46,6 +66,7 @@ export function createRecordingCanvasContext(): RecordingCanvasContext {
   const stack: DrawingState[] = [];
   let state: DrawingState = {
     font: "10px sans-serif",
+    globalAlpha: 1,
     fillStyle: "#000000",
     strokeStyle: "#000000",
     lineWidth: 1,
@@ -60,6 +81,12 @@ export function createRecordingCanvasContext(): RecordingCanvasContext {
     set font(value: string) {
       recording.fontSets++;
       state.font = value;
+    },
+    get globalAlpha() {
+      return state.globalAlpha;
+    },
+    set globalAlpha(value: number) {
+      state.globalAlpha = value;
     },
     get fillStyle() {
       return state.fillStyle;
@@ -111,6 +138,12 @@ export function createRecordingCanvasContext(): RecordingCanvasContext {
     moveTo(x: number, y: number) {
       calls.push({ op: "moveTo", x, y });
     },
+    lineTo(x: number, y: number) {
+      calls.push({ op: "lineTo", x, y });
+    },
+    arc(x: number, y: number, radius: number) {
+      calls.push({ op: "arc", x, y, radius });
+    },
     arcTo(x1: number, y1: number, x2: number, y2: number, radius: number) {
       calls.push({ op: "arcTo", x1, y1, x2, y2, radius });
     },
@@ -120,6 +153,27 @@ export function createRecordingCanvasContext(): RecordingCanvasContext {
     stroke() {
       calls.push({
         op: "stroke",
+        strokeStyle: state.strokeStyle,
+        lineWidth: state.lineWidth,
+      });
+    },
+    fillRect(x: number, y: number, width: number, height: number) {
+      calls.push({
+        op: "fillRect",
+        x,
+        y,
+        width,
+        height,
+        fillStyle: state.fillStyle,
+      });
+    },
+    strokeRect(x: number, y: number, width: number, height: number) {
+      calls.push({
+        op: "strokeRect",
+        x,
+        y,
+        width,
+        height,
         strokeStyle: state.strokeStyle,
         lineWidth: state.lineWidth,
       });
@@ -137,10 +191,12 @@ export function createRecordingCanvasContext(): RecordingCanvasContext {
       });
     },
     setLineDash() {},
+    setTransform() {},
+    clearRect() {},
   };
 
   const recording: RecordingCanvasContext = {
-    // Implements only the members the badge drawing uses.
+    // Implements only the members the badge and minimap drawing use.
     context: context as unknown as CanvasRenderingContext2D,
     calls,
     measuredTexts,
