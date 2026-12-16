@@ -326,17 +326,28 @@ describe("RerunLayoutButton", () => {
       });
     });
 
-    test("turns back to Re-run Layout when a newer run replaces the run it stops", () => {
-      const { rerender } = renderButton({ phase: "computing" });
-      advance(400);
-      const whileFirstRuns = buttonLabel();
-      rerenderButton(rerender, { phase: "computing", runId: 2 });
+    test.each(["computing", "applying"] as const)(
+      "keeps Stop Layout, for the newer run, when it replaces a run that shows it while %s",
+      phase => {
+        const cancelLayout = vi.fn();
+        const { rerender } = renderButton({ phase: "computing", cancelLayout });
+        advance(400);
+        rerenderButton(rerender, { phase, cancelLayout });
+        rerenderButton(rerender, {
+          phase: "computing",
+          runId: 2,
+          cancelLayout,
+        });
+        const atReplacement = buttonLabel();
 
-      expect({ whileFirstRuns, atReplacement: buttonLabel() }).toStrictEqual({
-        whileFirstRuns: "Stop Layout",
-        atReplacement: "Re-run Layout",
-      });
-    });
+        fireEvent.click(screen.getByRole("button"));
+
+        expect({
+          atReplacement,
+          cancels: cancelLayout.mock.calls,
+        }).toStrictEqual({ atReplacement: "Stop Layout", cancels: [[2]] });
+      },
+    );
 
     test("stops the run it shows Stop Layout for", () => {
       const cancelLayout = vi.fn();

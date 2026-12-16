@@ -44,14 +44,27 @@ const STOP_LAYOUT_GRACE_MS = 300;
 
 /**
  * The run that has computed for `delayMs`, or null. It holds until the run
- * ends, so the button doesn't flip back during the apply animation, and a
- * newer run that replaces it waits its own `delayMs`. Run ids are unique on
- * the page, so a run that ended never matches a later one.
+ * ends, so the button doesn't flip back during the apply animation. A newer
+ * run that replaces it takes it over at once, so the button doesn't flip back
+ * under a click aimed at Stop Layout, while a newer run that replaces any
+ * other run waits its own `delayMs`. Run ids are unique on the page, so a run
+ * that ended never matches a later one.
  */
 function useStopLayoutRun(status: LayoutStatus, delayMs: number) {
   const [shownRunId, setShownRunId] = useState<number | null>(null);
   const runId = status.phase === "idle" ? null : status.runId;
   const computingRunId = status.phase === "computing" ? status.runId : null;
+  const [previousRunId, setPreviousRunId] = useState(runId);
+  if (runId !== previousRunId) {
+    setPreviousRunId(runId);
+    if (
+      runId !== null &&
+      previousRunId !== null &&
+      previousRunId === shownRunId
+    ) {
+      setShownRunId(runId);
+    }
+  }
   useEffect(() => {
     if (computingRunId === null) {
       return;
@@ -93,8 +106,8 @@ function useStopLayoutGrace(
 
 /**
  * Re-runs the layout, and becomes Stop Layout once a run has computed for
- * `STOP_LAYOUT_DELAY_MS`. Ignores clicks for `STOP_LAYOUT_GRACE_MS` after it
- * turns back.
+ * `STOP_LAYOUT_DELAY_MS`, staying Stop Layout for a run that replaces that
+ * one. Ignores clicks for `STOP_LAYOUT_GRACE_MS` after it turns back.
  */
 export function RerunLayoutButton() {
   const { onRunLayout, onCancelLayout } = useGraphGlobalActions();
