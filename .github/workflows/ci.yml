@@ -68,3 +68,22 @@ jobs:
         env:
           ASTRO_TELEMETRY_DISABLED: 1
         run: pnpm docs:build
+
+      # Contributors may opt in to pnpm's global virtual store, which has no
+      # hidden hoisting. A dependency whose types import a package it doesn't
+      # declare fails type checks only there, so check that layout too. See
+      # "Share one pnpm store across worktrees" in docs/development.md.
+      - name: Reinstall with the global virtual store
+        id: global-install
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          pnpm_config_virtual_store_type: global
+        run: pnpm install --frozen-lockfile
+
+      # pnpm reinstalls the default layout when the variable is missing, so
+      # this step sets it too.
+      - name: Run type, lint, and format checks with the global virtual store
+        if: ${{ !cancelled() && steps.global-install.outcome == 'success' }}
+        env:
+          pnpm_config_virtual_store_type: global
+        run: pnpm checks

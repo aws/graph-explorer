@@ -37,6 +37,34 @@ blockExoticSubdeps: true
 # Refuse to install a package version whose trust evidence is weaker than a
 # previously published version of that package
 trustPolicy: no-downgrade
+
+# Declare type packages that these dependencies import without declaring.
+# pnpm's default layout hoists every package into node_modules/.pnpm/node_modules,
+# where TypeScript finds them anyway. The global virtual store
+# (`virtualStoreType: global`, see https://pnpm.io/git-worktrees) hoists only
+# through NODE_PATH, which TypeScript ignores. There, some of these packages
+# fail `vp check` without their entry, and the rest silently type `react` as
+# `any`.
+packageExtensions:
+  "@expressive-code/core":
+    dependencies:
+      "@types/hast": "^3.0.0"
+  "@floating-ui/react-dom": &typesReactPeer
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@monaco-editor/react": *typesReactPeer
+  "@tanstack/react-form": *typesReactPeer
+  "@tanstack/react-pacer": *typesReactPeer
+  framer-motion: *typesReactPeer
+  re-resizable: *typesReactPeer
+  react-aria: *typesReactPeer
+  react-colorful: *typesReactPeer
+  react-laag: *typesReactPeer
+  react-virtuoso: *typesReactPeer
+  use-deep-compare-effect: *typesReactPeer
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vite-plus: 1.10.0
