@@ -231,6 +231,18 @@ describe("fetchBranchHead", () => {
     ).resolves.toBeNull();
   });
 
+  it("throws on a branch without a name", async () => {
+    stubGitHub({
+      [branchUrl("3.4.x")]: () => Response.json({ commit: { sha: "abc123" } }),
+    });
+
+    await expect(
+      fetchBranchHead("aws/graph-explorer", "3.4.x", "t0ken"),
+    ).rejects.toThrow(
+      new Error("GitHub returned branch 3.4.x without name and commit.sha."),
+    );
+  });
+
   it("throws on a branch without a commit", async () => {
     stubGitHub({
       [branchUrl("3.4.x")]: () => Response.json({ name: "3.4.x" }),
