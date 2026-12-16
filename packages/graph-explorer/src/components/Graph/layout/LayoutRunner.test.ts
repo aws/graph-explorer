@@ -22,13 +22,14 @@ import type { CreateLayoutTransport } from "./layoutTransport";
 import { computeLayout } from "./computeLayout";
 import { LayoutError } from "./LayoutError";
 import { createLayoutRequest } from "./layoutRequest";
-import { LayoutRunner } from "./LayoutRunner";
+import { LayoutRunner, resetWorkerMemoryForTesting } from "./LayoutRunner";
 
 const NO_FIXED_NODES = new Set<string>();
 const graphs: cytoscape.Core[] = [];
 
 afterEach(() => {
   vi.doUnmock("./computeLayout");
+  resetWorkerMemoryForTesting();
   graphs.splice(0).forEach(cy => cy.destroy());
 });
 
@@ -907,6 +908,48 @@ describe("LayoutRunner", () => {
         ["idle"],
       ],
     });
+  });
+
+  test("skips the worker in a graph that mounts after a worker couldn't start", async () => {
+    const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
+    graphs.push(cy);
+    const blocked = new LayoutRunner({
+      cy,
+      createTransport: () => {
+        throw new Error("Workers are blocked.");
+      },
+      onStatusChange: () => {},
+    });
+    await blocked.run(runOptions());
+    blocked.dispose();
+    const remounted = setup();
+    const expected = await mainThreadLayout(remounted.cy, runOptions());
+
+    const run = remounted.runner.run(runOptions());
+    // A run sent to a worker would wait for a result no one sends.
+    expect(remounted.transports).toHaveLength(0);
+    await run;
+
+    expect(nodePositions(remounted.cy)).toStrictEqual(expected);
+  });
+
+  test("computes a layout that ran out of the worker's stack on the main thread in a graph that mounts later", async () => {
+    const overflowed = setup();
+    const first = overflowed.runner.run(runOptions());
+    overflow(only(overflowed.transports));
+    await first;
+    overflowed.runner.dispose();
+    const { runner, transports } = setup();
+
+    void runner.run(runOptions()).catch(() => {});
+    void runner.run(runOptions({ layoutName: "DAGRE_LR" })).catch(() => {});
+
+    expect(
+      transports.flatMap(transport =>
+        transport.commands.map(command => command.request.layoutName),
+      ),
+    ).toStrictEqual(["DAGRE_LR"]);
+    runner.dispose();
   });
 
   test("rejects invalid options without stopping the active run", async () => {

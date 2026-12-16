@@ -55,6 +55,23 @@ const IDLE: LayoutStatus = { phase: "idle" };
 /** Shared by every runner, so a run id names one run on the page. */
 let nextRunId = 1;
 
+/**
+ * What runs learned about the worker, shared by every runner for the page
+ * session, so a graph that mounts again doesn't retry what already failed.
+ */
+const workerMemory = {
+  /** Set once a worker fails, so later runs skip the worker. */
+  failed: false,
+  /** Layouts that ran out of a worker's stack, so later runs of them skip it. */
+  overflowedLayouts: new Set<LayoutName>(),
+};
+
+/** Forgets what runs learned about the worker, for tests. */
+export function resetWorkerMemoryForTesting(): void {
+  workerMemory.failed = false;
+  workerMemory.overflowedLayouts.clear();
+}
+
 /** The layout the last applied run used, and the nodes it placed. */
 type PlacedLayout = {
   layoutName: LayoutName;
@@ -107,12 +124,6 @@ export class LayoutRunner {
   readonly #createTransport: CreateLayoutTransport;
   readonly #onStatusChange: (status: LayoutStatus) => void;
   #transport: LayoutTransport | null = null;
-  /** Set once the worker fails, so later runs skip it. */
-  #workerFailed = false;
-  /**
-   * Layouts that ran out of the worker's stack, so later runs of them skip it.
-   */
-  readonly #overflowedLayouts = new Set<LayoutName>();
   #status: LayoutStatus = IDLE;
   #active: ActiveRun | null = null;
   #placed: PlacedLayout | null = null;
@@ -135,8 +146,10 @@ export class LayoutRunner {
 
   /**
    * Computes a layout in the worker, or on the main thread when the worker
-   * can't start, runs out of stack, or fails, and applies it to the graph. A
-   * layout that ran out of stack once runs on the main thread from then on.
+   * can't start, runs out of stack, or fails, and applies it to the graph.
+   * Once a worker fails, every graph on the page computes on the main thread
+   * from then on, and once a layout runs out of a worker's stack, so does
+   * every later run of that layout.
    * Resolves once it's applied; rejects with a `LayoutError`, or with an
    * `AbortError` when it's stopped or a newer run replaces it.
    */
@@ -146,7 +159,8 @@ export class LayoutRunner {
     // A run the main thread computes snapshots the graph once its fallback
     // loads.
     const snapshot =
-      this.#workerFailed || this.#overflowedLayouts.has(options.layoutName)
+      workerMemory.failed ||
+      workerMemory.overflowedLayouts.has(options.layoutName)
         ? null
         : createLayoutRequest(this.#cy, options);
     const nodes = this.#cy.nodes();
@@ -257,7 +271,7 @@ export class LayoutRunner {
       case "error":
         switch (event.kind) {
           case "stackOverflow":
-            this.#overflowedLayouts.add(run.runOptions.layoutName);
+            workerMemory.overflowedLayouts.add(run.runOptions.layoutName);
             void this.#computeOnMainThread(run);
             return;
           case "unavailable":
@@ -381,7 +395,7 @@ export class LayoutRunner {
       error,
     );
     this.#discardTransport();
-    this.#workerFailed = true;
+    workerMemory.failed = true;
     const run = this.#active;
     if (run?.phase === "computing" && !run.mainThread) {
       void this.#computeOnMainThread(run);
