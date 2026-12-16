@@ -1,10 +1,10 @@
 /**
  * Plans a deploy-docs.yml run. The site deploys from the release branch of
  * the highest published release, such as 3.4.x for v3.4.0, and only from a
- * run on that branch. It has no dependencies, so the workflow runs it with
+ * run on that branch's head commit. It has no dependencies, so the workflow runs it with
  * plain Node and no install.
  *
- *   GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> GITHUB_REF=<ref> node scripts/docsRelease.ts
+ *   GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> GITHUB_REF=<ref> GITHUB_SHA=<sha> node scripts/docsRelease.ts
  */
 import { appendFileSync } from "node:fs";
 
@@ -18,12 +18,13 @@ export type GitHubRelease = {
 };
 
 /**
- * What a deploy-docs.yml run does. Only a run on the highest release's branch
- * deploys, so every build is of its own run's commit. Another run hands the
- * deploy to that branch, or waits while the branch is missing.
+ * What a deploy-docs.yml run does. Only a run on the head commit of the
+ * highest release's branch deploys, so every build is of its own run's
+ * commit. A run elsewhere hands the deploy to that branch, a run on an older
+ * commit of it stops, and every run waits while the branch is missing.
  */
 export type DocsPlan = {
-  action: "deploy" | "handoff" | "wait";
+  action: "deploy" | "handoff" | "stale" | "wait";
   /** The highest release's branch, such as `3.4.x`. */
   branch: string;
   message: string;
@@ -54,47 +55,58 @@ export function releaseBranch(tag: string): string {
 }
 
 /**
- * Deploys when `ref`, the run's `GITHUB_REF`, is the branch of `tag`.
- * Otherwise hands the deploy to that branch, or waits while it is missing.
+ * Plans a run on `ref` and `sha`, the run's `GITHUB_REF` and `GITHUB_SHA`,
+ * given the highest release's `tag` and the head commit of its branch, or
+ * `null` when the branch is missing.
  */
 export function planDocsDeploy(
   tag: string,
-  branchExists: boolean,
+  branchHead: string | null,
   ref: string,
+  sha: string,
 ): DocsPlan {
   const branch = releaseBranch(tag);
-  if (ref === `refs/heads/${branch}`) {
+  if (branchHead === null) {
     return {
-      action: "deploy",
+      action: "wait",
       branch,
-      message: `Deploying the docs from ${branch}, for ${tag}.`,
+      message: `${tag} has no ${branch} branch yet, so the site keeps its current docs. Push ${branch} from ${tag} to deploy them.`,
     };
   }
-  if (branchExists) {
+  if (ref !== `refs/heads/${branch}`) {
     return {
       action: "handoff",
       branch,
       message: `${tag} is the highest release, so a run on ${branch} deploys the docs.`,
     };
   }
+  if (sha !== branchHead) {
+    return {
+      action: "stale",
+      branch,
+      message: `${branch} has moved past ${sha}, so the run on its head commit deploys the docs.`,
+    };
+  }
   return {
-    action: "wait",
+    action: "deploy",
     branch,
-    message: `${tag} has no ${branch} branch yet, so the site keeps its current docs. Push ${branch} from ${tag} to deploy them.`,
+    message: `Deploying the docs from ${branch} at ${sha}, for ${tag}.`,
   };
 }
 
-/** Reads the releases and the branch, then plans the run on `ref`. */
+/** Reads the releases and the branch, then plans the run on `ref` and `sha`. */
 export async function findDocsPlan(
   repository: string,
   token: string,
   ref: string,
+  sha: string,
 ): Promise<DocsPlan> {
   const tag = highestReleaseTag(await fetchReleases(repository, token));
   return planDocsDeploy(
     tag,
-    await fetchBranchExists(repository, releaseBranch(tag), token),
+    await fetchBranchHead(repository, releaseBranch(tag), token),
     ref,
+    sha,
   );
 }
 
@@ -115,15 +127,22 @@ export async function fetchReleases(
   return releases;
 }
 
-/** Whether the repository has the branch. */
-export async function fetchBranchExists(
+/** The head commit of the branch, or `null` when the repository lacks it. */
+export async function fetchBranchHead(
   repository: string,
   branch: string,
   token: string,
-): Promise<boolean> {
+): Promise<string | null> {
   const url = `${api}/repos/${repository}/branches/${branch}`;
   const response = await request(url, token, [404]);
-  return response.status !== 404;
+  if (response.status === 404) {
+    return null;
+  }
+  const sha = field(field(await response.json(), "commit"), "sha");
+  if (typeof sha !== "string") {
+    throw new Error(`GitHub returned branch ${branch} without commit.sha.`);
+  }
+  return sha;
 }
 
 async function request(
@@ -186,12 +205,13 @@ async function main(): Promise<void> {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
   const ref = process.env.GITHUB_REF;
-  if (!repository || !token || !ref) {
+  const sha = process.env.GITHUB_SHA;
+  if (!repository || !token || !ref || !sha) {
     throw new Error(
-      "GITHUB_REPOSITORY, GITHUB_TOKEN, and GITHUB_REF must be set.",
+      "GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_REF, and GITHUB_SHA must be set.",
     );
   }
-  const plan = await findDocsPlan(repository, token, ref);
+  const plan = await findDocsPlan(repository, token, ref, sha);
   const level = plan.action === "wait" ? "warning" : "notice";
   process.stdout.write(`::${level}::${plan.message}\n`);
   process.stdout.write(`action=${plan.action}\nbranch=${plan.branch}\n`);
