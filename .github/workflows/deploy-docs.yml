@@ -107,7 +107,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    # The group name differs from the one in older copies of this file.
+    # Older copies of this file use the workflow-level pages group, so their
+    # runs don't wait in this queue.
     concurrency:
       group: docs-pages
       cancel-in-progress: false
@@ -124,6 +125,8 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
+      # A skipped publish still records a successful github-pages
+      # deployment. The Pages deployment is the record that counts.
       - name: Check the plan again before publishing
         id: recheck
         env:
