@@ -1,6 +1,7 @@
 import type cytoscape from "cytoscape";
 
 import type { CytoscapeType } from "../Graph.model";
+import type { FinalPosition } from "../layout/LayoutRunner";
 
 export type Viewport = { zoom: number; pan: cytoscape.Position };
 /** The canvas size and camera, read from Cytoscape by the caller. */
@@ -17,9 +18,6 @@ export const REVEAL_PADDING = 60;
 export const GLIDE_MS = 300;
 export const GLIDE_EASING = "ease-in-out-cubic";
 
-/** The latest layout run on each canvas, so only its reveal moves the camera. */
-const latestRuns = new WeakMap<CytoscapeType, cytoscape.Layouts>();
-
 export function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -35,56 +33,45 @@ export function canvasView(cy: CytoscapeType): CanvasView {
 }
 
 /**
- * Moves the camera the least that shows the `ids` nodes, gliding with `run` so the nodes and the camera arrive
- * together, unless a later run started on this canvas first. `finalPositions` is filled by the layout as it starts,
- * and a node it leaves out stays put; a layout that reports no final positions moves the camera when it stops instead. A run with no `ids` only cancels
- * an earlier run's reveal.
+ * Moves the camera the least that shows the `ids` nodes at their final positions, gliding alongside the layout's
+ * tween so the nodes and the camera arrive together. A node with no final position stays put. Returns the glide, if
+ * the camera glides.
  */
-export function revealWithLayout(
+export function revealNodes(
   cy: CytoscapeType,
-  run: cytoscape.Layouts,
   ids: string[],
-  finalPositions: ReadonlyMap<string, cytoscape.Position>,
-) {
-  latestRuns.set(cy, run);
-  if (!ids.length) {
-    return;
+  finalPosition: FinalPosition,
+): cytoscape.AnimationManipulation | undefined {
+  if (!ids.length || cy.destroyed()) {
+    return undefined;
   }
-  let revealed = false;
-  const reveal = () => {
-    if (revealed || latestRuns.get(cy) !== run || cy.destroyed()) {
-      return;
-    }
-    revealed = true;
-    const target = revealViewport(
-      canvasView(cy),
-      finalBox(cy, ids, finalPositions),
-    );
-    if (!target) {
-      return;
-    }
-    if (prefersReducedMotion()) {
-      cy.viewport(target);
-    } else {
-      cy.animate(
-        { zoom: target.zoom, pan: target.pan },
-        { duration: GLIDE_MS, easing: GLIDE_EASING },
-      );
-    }
+  const target = revealViewport(
+    canvasView(cy),
+    finalBox(cy, ids, finalPosition),
+  );
+  if (!target) {
+    return undefined;
+  }
+  if (prefersReducedMotion()) {
+    cy.viewport(target);
+    return undefined;
+  }
+  const glide: cytoscape.AnimateOptions = {
+    zoom: target.zoom,
+    pan: target.pan,
+    duration: GLIDE_MS,
+    easing: GLIDE_EASING,
+    // Waits for a camera move already under way, as `cy.animate` does.
+    queue: cy.animated(),
   };
-  run.one("layoutready", () => {
-    if (finalPositions.size) {
-      reveal();
-    }
-  });
-  run.one("layoutstop", reveal);
+  return cy.animation(glide).play();
 }
 
 /** The label-inclusive box around the `ids` nodes once each sits at its final position. */
 function finalBox(
   cy: CytoscapeType,
   ids: string[],
-  finalPositions: ReadonlyMap<string, cytoscape.Position>,
+  finalPosition: FinalPosition,
 ): cytoscape.BoundingBox12 {
   const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
   for (const id of ids) {
@@ -93,7 +80,7 @@ function finalBox(
       continue;
     }
     const now = node.position();
-    const final = finalPositions.get(id) ?? now;
+    const final = finalPosition(id) ?? now;
     const dx = final.x - now.x;
     const dy = final.y - now.y;
     const b = node.boundingBox({

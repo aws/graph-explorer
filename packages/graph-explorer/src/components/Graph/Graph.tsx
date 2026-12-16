@@ -1,9 +1,5 @@
 import cytoscape from "cytoscape";
 import cyCanvas from "cytoscape-canvas";
-import d3Force from "cytoscape-d3-force";
-import dagre from "cytoscape-dagre";
-import fcose from "cytoscape-fcose";
-import klay from "cytoscape-klay";
 import {
   type ComponentPropsWithoutRef,
   memo,
@@ -27,10 +23,10 @@ import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
+import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import { createLayout, type LayoutsConfig } from "./helpers/layout";
 import useAddClickEvents from "./hooks/useAddClickEvents";
 import useBlastRadius from "./hooks/useBlastRadius";
 import useConnectionsFilter from "./hooks/useConnectionsFilter";
@@ -40,17 +36,18 @@ import useManageElementsSelection from "./hooks/useManageElementsSelection";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
+import {
+  type GraphLayoutHandle,
+  useGraphLayoutHandle,
+} from "./layout/useGraphLayoutHandle";
+import { useLayoutRunner } from "./layout/useLayoutRunner";
 import { GraphMinimap } from "./minimap/GraphMinimap";
 
-cytoscape.use(klay);
-cytoscape.use(dagre);
-cytoscape.use(d3Force);
-cytoscape.use(fcose);
 cyCanvas(cytoscape);
 
 const EMPTY_SET = new Set<string>();
 
-export type GraphRef = { cytoscape?: CytoscapeType; runLayout(): void };
+export type GraphRef = { cytoscape?: CytoscapeType } & GraphLayoutHandle;
 
 export interface GraphProps<
   TNode extends object = any,
@@ -73,6 +70,7 @@ export interface GraphProps<
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
+  /** Per-layout Cytoscape option overrides. Layouts run in a worker, so values must be serializable data; a function option throws a `LayoutError`. */
   additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
@@ -80,7 +78,6 @@ export interface GraphProps<
   //callbacks
   // TODO: Update callbacks type
   onGraphClick?: (...args: any) => any;
-  onLayoutRunningChanged?: (...args: any) => any;
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
@@ -172,7 +169,6 @@ export const Graph = ({
   additionalLayoutsConfig = DEFAULT_LAYOUT_CONFIG,
   blastRadiusConfig,
   connectionsFilterConfig,
-  onLayoutRunningChanged,
   onLayoutUpdated,
   minZoom = 0.01,
   maxZoom = 5,
@@ -212,7 +208,6 @@ export const Graph = ({
   // init cytoscape instance and attach some events listeners
   const cy = useInitCytoscape({
     wrapper,
-    onLayoutRunningChanged,
     onPanChanged,
     onZoomChanged,
     zoom,
@@ -229,6 +224,7 @@ export const Graph = ({
   });
 
   const mounted = !!cy;
+  const runner = useLayoutRunner(cy);
 
   useManageConfigChanges(
     {
@@ -317,33 +313,27 @@ export const Graph = ({
 
   useUpdateLayout({
     cy,
+    runner,
     layout,
-    onLayoutUpdated,
-    useAnimation,
     additionalLayoutsConfig,
+    useAnimation,
+    onLayoutUpdated,
     graphStructureVersion,
-    mounted,
     expandBehavior,
   });
 
   // Set the graphRef context value so that the GraphContextProvider can access the graphRef
   const graphRef = useGraphRef();
-  useImperativeHandle(
-    graphRef,
-    () => ({
-      cytoscape: cy,
-      runLayout: () => {
-        if (!cy) {
-          return;
-        }
-        createLayout(cy, layout, additionalLayoutsConfig, {
-          animate: useAnimation,
-          fit: true,
-        }).run();
-      },
-    }),
-    [additionalLayoutsConfig, cy, layout, useAnimation],
-  );
+  const layoutHandle = useGraphLayoutHandle({
+    runner,
+    layout,
+    additionalLayoutsConfig,
+    useAnimation,
+  });
+  useImperativeHandle(graphRef, () => ({ cytoscape: cy, ...layoutHandle }), [
+    cy,
+    layoutHandle,
+  ]);
 
   const isEmpty = !nodes.length && !edges.length;
 

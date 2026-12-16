@@ -149,7 +149,11 @@ export function useGraphGlobalActions() {
   };
 
   const onRunLayout = () => {
-    graphRef.current?.runLayout();
+    void graphRef.current?.runLayout();
+  };
+
+  const onCancelLayout = (runId: number) => {
+    graphRef.current?.cancelLayout(runId);
   };
 
   const onCenterEntireGraph = () => {
@@ -229,6 +233,7 @@ export function useGraphGlobalActions() {
     onFitEdgeToCanvas,
     onFitAllToCanvas,
     onRunLayout,
+    onCancelLayout,
     onCenterGraph,
     onCenterVertex,
     onCenterEdge,
