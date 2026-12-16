@@ -1,8 +1,8 @@
 /**
  * Plans a deploy-docs.yml run. The site deploys from the release branch of
  * the highest published release, such as 3.4.x for v3.4.0, and only from a
- * run on that branch's head commit. It has no dependencies, so the workflow runs it with
- * plain Node and no install.
+ * run on that branch's head commit. It has no dependencies, so the workflow
+ * runs it with plain Node and no install.
  *
  *   GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> GITHUB_REF=<ref> GITHUB_SHA=<sha> node scripts/docsRelease.ts
  */
