@@ -127,7 +127,10 @@ export async function fetchReleases(
   return releases;
 }
 
-/** The head commit of the branch, or `null` when the repository lacks it. */
+/**
+ * The head commit of the branch, or `null` when the repository lacks it.
+ * GitHub redirects a renamed branch to its new name, which counts as missing.
+ */
 export async function fetchBranchHead(
   repository: string,
   branch: string,
@@ -138,11 +141,15 @@ export async function fetchBranchHead(
   if (response.status === 404) {
     return null;
   }
-  const sha = field(field(await response.json(), "commit"), "sha");
-  if (typeof sha !== "string") {
-    throw new Error(`GitHub returned branch ${branch} without commit.sha.`);
+  const body: unknown = await response.json();
+  const name = field(body, "name");
+  const sha = field(field(body, "commit"), "sha");
+  if (typeof name !== "string" || typeof sha !== "string") {
+    throw new Error(
+      `GitHub returned branch ${branch} without name and commit.sha.`,
+    );
   }
-  return sha;
+  return name === branch ? sha : null;
 }
 
 async function request(
@@ -195,6 +202,11 @@ function nextPage(link: string | null): string | null {
   return link?.match(/<([^>]+)>;\s*rel="next"/)?.[1] ?? null;
 }
 
+/** The step outputs the workflow's `if:` conditions read. */
+export function planOutputs(plan: DocsPlan): string[] {
+  return [`action=${plan.action}`, `branch=${plan.branch}`];
+}
+
 function append(file: string | undefined, line: string): void {
   if (file) {
     appendFileSync(file, `${line}\n`);
@@ -214,9 +226,10 @@ async function main(): Promise<void> {
   const plan = await findDocsPlan(repository, token, ref, sha);
   const level = plan.action === "wait" ? "warning" : "notice";
   process.stdout.write(`::${level}::${plan.message}\n`);
-  process.stdout.write(`action=${plan.action}\nbranch=${plan.branch}\n`);
-  append(process.env.GITHUB_OUTPUT, `action=${plan.action}`);
-  append(process.env.GITHUB_OUTPUT, `branch=${plan.branch}`);
+  for (const line of planOutputs(plan)) {
+    process.stdout.write(`${line}\n`);
+    append(process.env.GITHUB_OUTPUT, line);
+  }
   append(process.env.GITHUB_STEP_SUMMARY, plan.message);
 }
 

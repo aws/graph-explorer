@@ -7,6 +7,7 @@ import {
   type GitHubRelease,
   highestReleaseTag,
   planDocsDeploy,
+  planOutputs,
   releaseBranch,
 } from "./docsRelease.ts";
 
@@ -141,6 +142,14 @@ describe("planDocsDeploy", () => {
   );
 });
 
+describe("planOutputs", () => {
+  it("writes the action and branch the workflow reads", () => {
+    expect(
+      planOutputs({ action: "handoff", branch: "3.4.x", message: "unused" }),
+    ).toStrictEqual(["action=handoff", "branch=3.4.x"]);
+  });
+});
+
 describe("fetchReleases", () => {
   it("reads every page with the token", async () => {
     const page2 = `${releasesUrl}&page=2`;
@@ -201,6 +210,17 @@ describe("fetchBranchHead", () => {
     ).resolves.toBe("abc123");
   });
 
+  it("is null for a branch GitHub redirects to a new name", async () => {
+    stubGitHub({
+      [branchUrl("3.4.x")]: () =>
+        Response.json({ name: "3.4.x-old", commit: { sha: "abc123" } }),
+    });
+
+    await expect(
+      fetchBranchHead("aws/graph-explorer", "3.4.x", "t0ken"),
+    ).resolves.toBeNull();
+  });
+
   it("is null for a 404", async () => {
     stubGitHub({
       [branchUrl("3.5.x")]: () => new Response(null, { status: 404 }),
@@ -219,7 +239,7 @@ describe("fetchBranchHead", () => {
     await expect(
       fetchBranchHead("aws/graph-explorer", "3.4.x", "t0ken"),
     ).rejects.toThrow(
-      new Error("GitHub returned branch 3.4.x without commit.sha."),
+      new Error("GitHub returned branch 3.4.x without name and commit.sha."),
     );
   });
 
