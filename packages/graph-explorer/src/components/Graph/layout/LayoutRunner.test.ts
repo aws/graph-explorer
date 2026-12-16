@@ -933,6 +933,42 @@ describe("LayoutRunner", () => {
     expect(nodePositions(remounted.cy)).toStrictEqual(expected);
   });
 
+  test("stops its idle worker once another graph's worker fails", async () => {
+    const idle = setup();
+    const done = idle.runner.run(runOptions());
+    finish(only(idle.transports), targetPositions(idle.cy));
+    await done;
+    const failing = setup();
+    const failed = failing.runner.run(runOptions());
+    only(failing.transports).handlers.onFailure(
+      new LayoutError("The layout worker failed: boom"),
+    );
+    await failed;
+
+    await idle.runner.run(runOptions());
+
+    expect({
+      terminated: only(idle.transports).terminated,
+      commands: only(idle.transports).commands.length,
+    }).toStrictEqual({ terminated: true, commands: 1 });
+  });
+
+  test("keeps its worker once another graph's worker runs out of stack", async () => {
+    const idle = setup();
+    const done = idle.runner.run(runOptions());
+    finish(only(idle.transports), targetPositions(idle.cy));
+    await done;
+    const overflowed = setup();
+    const first = overflowed.runner.run(runOptions());
+    overflow(only(overflowed.transports));
+    await first;
+
+    await idle.runner.run(runOptions());
+
+    expect(only(idle.transports).terminated).toBe(false);
+    idle.runner.dispose();
+  });
+
   test("computes a layout that ran out of the worker's stack on the main thread in a graph that mounts later", async () => {
     const overflowed = setup();
     const first = overflowed.runner.run(runOptions());

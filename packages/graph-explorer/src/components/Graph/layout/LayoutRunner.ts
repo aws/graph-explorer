@@ -171,6 +171,10 @@ export class LayoutRunner {
     this.#stop(
       new DOMException("A newer layout replaced this one.", "AbortError"),
     );
+    // Another graph's worker failed, so this graph's worker won't run again.
+    if (workerMemory.failed) {
+      this.#discardTransport();
+    }
     const transport = snapshot && (this.#transport ?? this.#spawn());
     const runId = nextRunId++;
 
