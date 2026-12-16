@@ -4,6 +4,8 @@ import type cytoscape from "cytoscape";
 import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
+import type { LayoutName } from "@/core/graphLayout";
+
 import { renderHookWithState } from "@/utils/testing";
 import { createFakeLayoutTransport } from "@/utils/testing/layoutTesting";
 
@@ -13,7 +15,6 @@ import type { ConnectionsFilterConfig } from "../hooks/useConnectionsFilter";
 
 import useBlastRadius from "../hooks/useBlastRadius";
 import useConnectionsFilter from "../hooks/useConnectionsFilter";
-import useManageElementsSelection from "../hooks/useManageElementsSelection";
 import useUpdateLayout from "../hooks/useRunLayout";
 import { LayoutRunner } from "../layout/LayoutRunner";
 import { seedViewportSize } from "../layout/seedViewportSize";
@@ -26,6 +27,7 @@ type WiringProps = Selection & {
   disableSelectionEvents?: boolean;
   blastRadiusConfig?: BlastRadiusConfig;
   connectionsFilterConfig?: ConnectionsFilterConfig;
+  layout?: LayoutName;
 };
 
 /** Wires the canvas hooks in the order `Graph` calls them, and counts its renders. */
@@ -48,28 +50,28 @@ function renderWiring(initial: WiringProps) {
       disableSelectionEvents = false,
       blastRadiusConfig,
       connectionsFilterConfig,
+      layout = "F_COSE",
       ...selection
     } = props;
-    const graphStructureVersion = useGraphCanvas({
+    const canvas = useGraphCanvas({
       cy,
       nodes,
       edges,
       outOfFocusNodesIds: EMPTY,
       outOfFocusEdgesIds: EMPTY,
+      ...selection,
+      autounselectify: false,
+      disableSelectionEvents,
     });
-    useManageElementsSelection(
-      { cy, ...selection, graphStructureVersion },
-      { autounselectify: false, disableSelectionEvents },
-    );
-    useBlastRadius(graphStructureVersion, cy, blastRadiusConfig);
-    useConnectionsFilter(graphStructureVersion, cy, connectionsFilterConfig);
+    useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
+    useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
     useUpdateLayout({
       cy,
       runner,
-      layout: "F_COSE",
+      layout,
       additionalLayoutsConfig: LAYOUTS_CONFIG,
       useAnimation: false,
-      graphStructureVersion,
+      onStructureChange: canvas.onStructureChange,
     });
   });
   return {
@@ -332,6 +334,14 @@ describe("canvas wiring: structure changes", () => {
 
     update({ nodes: [...nodes, node("d")] });
 
-    expect(renders() - before).toBe(2);
+    expect(renders() - before).toBe(1);
+  });
+
+  test("runs the layout once for an update that changes the graph and the layout", () => {
+    const { layoutRuns, update } = renderWiring({ nodes, edges });
+
+    update({ nodes: [...nodes, node("d")], layout: "DAGRE_TB" });
+
+    expect(layoutRuns()).toBe(2);
   });
 });

@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import type { ElementEventCallback } from "@/components/Graph/hooks/useAddClickEvents";
+import type { ElementEventCallback } from "@/components/Graph/canvas/canvasEvents";
 
 import {
   Button,

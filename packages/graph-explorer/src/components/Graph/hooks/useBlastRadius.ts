@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 
+import type { SubscribeToStructure } from "../canvas/GraphCanvas";
 import type { CytoscapeType } from "../Graph.model";
 
 import useFilter from "./useFilter";
@@ -12,7 +13,7 @@ export type BlastRadiusConfig = {
 };
 
 const useBlastRadius = (
-  graphStructureVersion: number,
+  onStructureChange: SubscribeToStructure,
   cy?: CytoscapeType,
   {
     numHops = 3,
@@ -64,7 +65,7 @@ const useBlastRadius = (
 
   useFilter({
     cy,
-    graphStructureVersion,
+    onStructureChange,
     isFilterActive: isActive,
     applyFilter,
     filterClassPrefix: "blast-radius-filter",
