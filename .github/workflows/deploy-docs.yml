@@ -20,10 +20,8 @@ name: Deploy the docs site to GitHub Pages
 on:
   workflow_dispatch:
   release:
-    # published covers a new release, and released also covers a
-    # prerelease promoted to a release.
+    # released covers a new release and a prerelease promoted to one.
     types:
-      - published
       - released
   push:
     branches:
@@ -37,14 +35,16 @@ permissions:
 cache-mode: none
 
 # Deploys run one at a time. A dispatch request takes its own group, so it
-# never waits behind a deploy or replaces one that is pending.
+# never waits behind a deploy or replaces one that is pending. The group
+# name differs from the one in older copies of this file, so a run from an
+# older tag can't replace a pending deploy.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && 'pages' || format('pages-request-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'docs-deploy' || format('pages-request-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   request-deploy:
-    if: github.event_name != 'workflow_dispatch' || github.ref_name != github.event.repository.default_branch
+    if: github.event_name != 'workflow_dispatch' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -57,7 +57,7 @@ jobs:
         run: gh workflow run deploy-docs.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"
 
   build:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
