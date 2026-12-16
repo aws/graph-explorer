@@ -4,7 +4,7 @@
 
 - Don't hard-wrap Markdown prose. Let it soft-wrap.
 - Before changing the toolchain or the pinned pnpm or Node version, read `docs/development.md`.
-- TypeScript: parse boundaries with Zod. Use a named type, such as `AppStore`, over `ReturnType<typeof ...>`, `any`, `unknown`, casts, or `Record<string, unknown>`.
+- TypeScript: parse boundaries with Zod. A script a workflow runs before any install, such as `scripts/releaseImage.ts` or `scripts/docsRelease.ts`, has no dependencies and checks its JSON by hand. Use a named type, such as `AppStore`, over `ReturnType<typeof ...>`, `any`, `unknown`, casts, or `Record<string, unknown>`.
 
 ## Hard constraints
 
