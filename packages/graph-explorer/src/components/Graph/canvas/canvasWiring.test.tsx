@@ -9,7 +9,12 @@ import type { LayoutName } from "@/core/graphLayout";
 import { renderHookWithState } from "@/utils/testing";
 import { createFakeLayoutTransport } from "@/utils/testing/layoutTesting";
 
-import type { GraphEdge, GraphNode, Selection } from "../Graph.model";
+import type {
+  ExpandBehavior,
+  GraphEdge,
+  GraphNode,
+  Selection,
+} from "../Graph.model";
 import type { BlastRadiusConfig } from "../hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "../hooks/useConnectionsFilter";
 
@@ -28,6 +33,7 @@ type WiringProps = Selection & {
   blastRadiusConfig?: BlastRadiusConfig;
   connectionsFilterConfig?: ConnectionsFilterConfig;
   layout?: LayoutName;
+  expandBehavior?: ExpandBehavior;
 };
 
 /** Wires the canvas hooks in the order `Graph` calls them, and counts its renders. */
@@ -51,6 +57,7 @@ function renderWiring(initial: WiringProps) {
       blastRadiusConfig,
       connectionsFilterConfig,
       layout = "F_COSE",
+      expandBehavior,
       ...selection
     } = props;
     const canvas = useGraphCanvas({
@@ -72,12 +79,32 @@ function renderWiring(initial: WiringProps) {
       additionalLayoutsConfig: LAYOUTS_CONFIG,
       useAnimation: false,
       onStructureChange: canvas.onStructureChange,
+      expandBehavior,
     });
   });
   return {
     cy,
     /** Layout runs started so far. */
     layoutRuns: () => transports.flatMap(t => t.commands).length,
+    /** Answers the latest layout run with each node `spacing` apart, and lets it apply. */
+    async finishLastRun(spacing: number) {
+      const transport = transports.at(-1);
+      const command = transport?.commands.at(-1);
+      if (!transport || command?.type !== "run") {
+        throw new Error("No layout run to finish.");
+      }
+      const positions = new Float64Array(2 * command.request.nodeIds.length);
+      command.request.nodeIds.forEach((_, i) => {
+        positions[2 * i] = i * spacing;
+        positions[2 * i + 1] = i * spacing;
+      });
+      transport.handlers.onEvent({
+        type: "done",
+        runId: command.runId,
+        positions,
+      });
+      await settle();
+    },
     renders: () => renders,
     update(next: Partial<WiringProps>) {
       props = { ...props, ...next };
@@ -343,5 +370,38 @@ describe("canvas wiring: structure changes", () => {
     update({ nodes: [...nodes, node("d")], layout: "DAGRE_TB" });
 
     expect(layoutRuns()).toBe(2);
+  });
+
+  test("keeps the camera for an update that changes the graph and the layout under expand behavior", async () => {
+    const { cy, update, finishLastRun } = renderWiring({
+      nodes,
+      edges,
+      expandBehavior: { knownNodeIds: new Set(), highlight: false },
+    });
+    await finishLastRun(100);
+    const camera = { zoom: cy.zoom(), pan: cy.pan() };
+
+    update({
+      nodes: [...nodes, node("d")],
+      edges: [...edges, edge("ad", "a", "d")],
+      layout: "DAGRE_TB",
+    });
+    await finishLastRun(1000);
+
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).toStrictEqual(camera);
+  });
+
+  test("fits the camera when the first elements arrive with a new layout under expand behavior", async () => {
+    const { cy, update, finishLastRun } = renderWiring({
+      nodes: [],
+      edges: [],
+      expandBehavior: { knownNodeIds: new Set(), highlight: false },
+    });
+    const camera = { zoom: cy.zoom(), pan: cy.pan() };
+
+    update({ nodes, edges, layout: "DAGRE_TB" });
+    await finishLastRun(1000);
+
+    expect({ zoom: cy.zoom(), pan: cy.pan() }).not.toStrictEqual(camera);
   });
 });

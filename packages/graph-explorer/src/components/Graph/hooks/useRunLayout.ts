@@ -116,6 +116,15 @@ function useUpdateLayout({
 
     const graphChanged = structureRef.current.changed;
     structureRef.current.changed = false;
+    // A commit that changed the graph and the layout once ran two layouts, the
+    // second as an expand that kept the camera, so with expand behavior this
+    // one run keeps it too.
+    const keepsCamera =
+      graphChanged &&
+      lastRunRef.current !== null &&
+      previousLayoutRef.current !== layout &&
+      expandBehavior !== undefined &&
+      cy.nodes().nonempty();
     lastRunRef.current = {
       cy,
       runner,
@@ -197,7 +206,8 @@ function useUpdateLayout({
       .run({
         layoutName: layout,
         // An expand moves the camera only as far as it needs, so it never fits.
-        overrides: change ? { ...overrides, fit: false } : overrides,
+        overrides:
+          change || keepsCamera ? { ...overrides, fit: false } : overrides,
         animate: useAnimation,
         fixedNodeIds,
         onPlace: revealIds.length
