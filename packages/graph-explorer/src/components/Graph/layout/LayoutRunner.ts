@@ -32,7 +32,8 @@ export type LayoutRunOptions = LayoutRequestOptions & {
   /**
    * Called as the run's result starts to apply, before any tween, with where
    * each node will land. Returns the camera animation it starts, if any, which
-   * stops when the run is stopped or replaced.
+   * stops when the run is stopped or replaced, or when a newer run starts
+   * after the run has ended.
    */
   onPlace?: (
     finalPosition: FinalPosition,
@@ -106,8 +107,6 @@ type ActiveRun = {
   /** Stops the run's main-thread compute, once the run falls back to it. */
   mainThread: AbortController | null;
   preset: cytoscape.Layouts | null;
-  /** The camera animation `onPlace` started with the run's tween. */
-  camera: cytoscape.AnimationManipulation | null;
   latestProgress: Float64Array | null;
   frame: number | null;
   releaseInteraction: (() => void) | null;
@@ -127,6 +126,11 @@ export class LayoutRunner {
   #status: LayoutStatus = IDLE;
   #active: ActiveRun | null = null;
   #placed: PlacedLayout | null = null;
+  /**
+   * The camera animation the last applied run's `onPlace` started, which can
+   * outlast the run's tween.
+   */
+  #camera: cytoscape.AnimationManipulation | null = null;
 
   constructor({ cy, createTransport, onStatusChange }: LayoutRunnerOptions) {
     this.#cy = cy;
@@ -182,7 +186,6 @@ export class LayoutRunner {
         phase: "computing",
         mainThread: null,
         preset: null,
-        camera: null,
         latestProgress: null,
         frame: null,
         releaseInteraction: null,
@@ -442,7 +445,7 @@ export class LayoutRunner {
       padding,
     });
     run.preset = preset;
-    run.camera = run.runOptions.onPlace?.(positionOf) ?? null;
+    this.#camera = run.runOptions.onPlace?.(positionOf) ?? null;
     preset.one("layoutstop", () => {
       if (this.#active === run) {
         this.#finish(run);
@@ -470,6 +473,12 @@ export class LayoutRunner {
   }
 
   #stop(reason: unknown): void {
+    // Stopped even once its run has ended, so it can't pull the camera away
+    // from a newer run.
+    if (!this.#cy.destroyed()) {
+      this.#camera?.stop();
+    }
+    this.#camera = null;
     const run = this.#active;
     if (!run) {
       return;
@@ -485,7 +494,6 @@ export class LayoutRunner {
       }
     } else if (!this.#cy.destroyed()) {
       run.preset?.stop();
-      run.camera?.stop();
     }
     run.reject(reason);
   }

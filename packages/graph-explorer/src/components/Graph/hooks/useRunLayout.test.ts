@@ -715,6 +715,34 @@ describe("useUpdateLayout expand", () => {
     });
   });
 
+  test("keeps the camera where it is once a newer layout starts after an expand's nodes land", async () => {
+    const { cy, changeGraph, changeLayout, finishRun, respondRun } =
+      setupExpand({ reducedMotion: false });
+    await finishRun();
+    await vi.waitFor(() => expect(cy.animated()).toBe(false));
+    cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+    expand(cy);
+    changeGraph();
+    respondRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+    await vi.waitFor(() => expect(cy.pan()).not.toStrictEqual({ x: 0, y: 0 }));
+    const landed = { ...cy.getElementById("f1").position() };
+    const glidingOnceLanded = cy.animated();
+
+    changeLayout("CONCENTRIC");
+    const replacedAt = camera(cy);
+    await new Promise(resolve => setTimeout(resolve, 400));
+
+    expect({
+      landed,
+      glidingOnceLanded,
+      camera: camera(cy),
+    }).toStrictEqual({
+      landed: { x: 3000, y: 3000 },
+      glidingOnceLanded: true,
+      camera: replacedAt,
+    });
+  });
+
   test("keeps the camera still when what an expand adds is on screen", async () => {
     const { cy, changeGraph, finishRun } = setupExpand();
     await finishRun();
