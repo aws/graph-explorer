@@ -398,6 +398,33 @@ describe("LayoutRunner", () => {
     });
   });
 
+  test.each([
+    {
+      name: "once the worker fails",
+      breakWorker: (transport: FakeLayoutTransport) =>
+        transport.handlers.onFailure(
+          new LayoutError("The layout worker could not load."),
+        ),
+    },
+    {
+      name: "for a layout that ran out of the worker's stack",
+      breakWorker: overflow,
+    },
+  ])(
+    "measures each node once for a run the main thread computes $name",
+    async ({ breakWorker }) => {
+      const { cy, runner, transports } = setup();
+      const first = runner.run(runOptions());
+      breakWorker(only(transports));
+      await first;
+      const measure = vi.spyOn(cy.nodes()[0], "layoutDimensions");
+
+      await runner.run(runOptions());
+
+      expect(measure).toHaveBeenCalledOnce();
+    },
+  );
+
   test("computes later runs of a layout that ran out of stack on the main thread", async () => {
     const { cy, runner, transports } = setup();
 

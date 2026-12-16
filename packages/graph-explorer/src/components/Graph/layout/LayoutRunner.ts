@@ -14,9 +14,11 @@ import type { CreateLayoutTransport, LayoutTransport } from "./layoutTransport";
 
 import { LayoutError } from "./LayoutError";
 import {
+  assertDataOnly,
   createLayoutRequest,
   layoutRequestTransfer,
   resolveLayoutOptions,
+  streamsProgress,
 } from "./layoutRequest";
 
 /**
@@ -68,6 +70,10 @@ type LayoutRunnerOptions = {
 
 type ActiveRun = {
   runId: number;
+  /**
+   * Each node's index in the run's snapshot, empty until a run the main thread
+   * computes takes its snapshot.
+   */
   indexById: ReadonlyMap<string, number>;
   /**
    * Nodes the user dragged while the run computed, or held when its result
@@ -135,25 +141,29 @@ export class LayoutRunner {
    * `AbortError` when it's stopped or a newer run replaces it.
    */
   async run(options: LayoutRunOptions): Promise<void> {
-    const { request, indexById } = createLayoutRequest(this.#cy, options);
+    // Invalid options leave the active run alone.
+    assertDataOnly(options.layoutName, options.overrides);
+    // A run the main thread computes snapshots the graph once its fallback
+    // loads.
+    const snapshot =
+      this.#workerFailed || this.#overflowedLayouts.has(options.layoutName)
+        ? null
+        : createLayoutRequest(this.#cy, options);
     const nodes = this.#cy.nodes();
     this.#stop(
       new DOMException("A newer layout replaced this one.", "AbortError"),
     );
-    const transport =
-      this.#workerFailed || this.#overflowedLayouts.has(options.layoutName)
-        ? null
-        : (this.#transport ?? this.#spawn());
+    const transport = snapshot && (this.#transport ?? this.#spawn());
     const runId = nextRunId++;
 
     return new Promise<void>((resolve, reject) => {
       const run: ActiveRun = {
         runId,
-        indexById,
+        indexById: snapshot?.indexById ?? new Map(),
         movedNodeIds: new Set(),
         runOptions: options,
         options: resolveLayoutOptions(options.layoutName, options.overrides),
-        streamProgress: request.streamProgress,
+        streamProgress: streamsProgress(options),
         nodes,
         phase: "computing",
         mainThread: null,
@@ -167,7 +177,8 @@ export class LayoutRunner {
       };
       this.#active = run;
       this.#setStatus({ phase: "computing", runId });
-      if (transport) {
+      if (snapshot && transport) {
+        const { request } = snapshot;
         transport.post(
           { type: "run", runId, request },
           layoutRequestTransfer(request),
@@ -278,7 +289,8 @@ export class LayoutRunner {
       if (this.#active !== run) {
         return;
       }
-      // The worker holds the run's request buffers, so snapshot the graph again.
+      // Snapshot the graph as it is now, since it can change while the fallback
+      // loads, and a run that started in the worker sent its buffers there.
       const { request, indexById } = createLayoutRequest(
         this.#cy,
         run.runOptions,

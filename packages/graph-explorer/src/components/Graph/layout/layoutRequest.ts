@@ -118,7 +118,7 @@ export function createLayoutRequest(
   options: LayoutRequestOptions,
 ): LayoutSnapshot {
   const { layoutName, overrides, fixedNodeIds } = options;
-  assertDataOnly(layoutName, overrides, "");
+  assertDataOnly(layoutName, overrides);
 
   const nodes = cy.nodes();
   const { nodeDimensionsIncludeLabels } = resolveLayoutOptions(
@@ -171,7 +171,7 @@ export function createLayoutRequest(
   const request: LayoutRequest = {
     layoutName,
     overrides,
-    streamProgress: options.animate && layoutName === "D3",
+    streamProgress: streamsProgress(options),
     viewport: { width: cy.width(), height: cy.height() },
     // Measuring labels is main-thread work, so only the run that uses it pays.
     center:
@@ -188,6 +188,14 @@ export function createLayoutRequest(
     edgeEnds,
   };
   return { request, indexById };
+}
+
+/** Whether a run posts positions while it computes, which only animated D3 does. */
+export function streamsProgress({
+  layoutName,
+  animate,
+}: LayoutRequestOptions): boolean {
+  return animate && layoutName === "D3";
 }
 
 /** The center of a bounding box. */
@@ -209,10 +217,14 @@ export function layoutRequestTransfer(request: LayoutRequest): ArrayBuffer[] {
   ];
 }
 
-function assertDataOnly(
+/**
+ * Throws a `LayoutError` when `value` holds a function, which can't reach a
+ * worker.
+ */
+export function assertDataOnly(
   layoutName: LayoutName,
   value: unknown,
-  path: string,
+  path = "",
 ): void {
   if (typeof value === "function") {
     throw new LayoutError(
