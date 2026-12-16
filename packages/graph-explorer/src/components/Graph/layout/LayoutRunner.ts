@@ -179,11 +179,11 @@ export class LayoutRunner {
   }
 
   /**
-   * Stops the current run, leaving its nodes where they are. Given a `runId`,
-   * stops it only if it's that run.
+   * Stops the run `runId`, leaving its nodes where they are, if it's still the
+   * current run.
    */
-  cancel(runId?: number): void {
-    if (runId !== undefined && this.#active?.runId !== runId) {
+  cancel(runId: number): void {
+    if (this.#active?.runId !== runId) {
       return;
     }
     this.#stop(new DOMException("The layout was stopped.", "AbortError"));

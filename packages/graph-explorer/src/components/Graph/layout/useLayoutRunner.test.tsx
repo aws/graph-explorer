@@ -82,10 +82,14 @@ function createGraph() {
 
 function renderRunner(cy: cytoscape.Core) {
   const hook = renderHook(
-    ({ cy }) => ({
-      runner: useLayoutRunner(cy),
-      layoutPhase: useGraphLayoutStatus().phase,
-    }),
+    ({ cy }) => {
+      const layoutStatus = useGraphLayoutStatus();
+      return {
+        runner: useLayoutRunner(cy),
+        layoutStatus,
+        layoutPhase: layoutStatus.phase,
+      };
+    },
     { wrapper: GraphProvider, initialProps: { cy } },
   );
   function runner() {
@@ -95,7 +99,15 @@ function renderRunner(cy: cytoscape.Core) {
     }
     return runner;
   }
-  return { ...hook, runner };
+  /** The run the graph provider shows. */
+  function runId() {
+    const status = hook.result.current.layoutStatus;
+    if (status.phase === "idle") {
+      throw new Error("No layout is running.");
+    }
+    return status.runId;
+  }
+  return { ...hook, runner, runId };
 }
 
 function onlyWorker(): FakeWorker {
@@ -147,7 +159,7 @@ describe("useLayoutRunner", () => {
   });
 
   test("stops the active run on cancel", async () => {
-    const { result, runner } = renderRunner(createGraph());
+    const { result, runner, runId } = renderRunner(createGraph());
 
     let run: Promise<void> = Promise.resolve();
     act(() => {
@@ -155,7 +167,7 @@ describe("useLayoutRunner", () => {
     });
     let error: unknown;
     await act(async () => {
-      runner().cancel();
+      runner().cancel(runId());
       error = await run.catch((error: unknown) => error);
     });
 

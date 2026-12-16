@@ -16,6 +16,7 @@ import {
 } from "@/utils/testing/layoutTesting";
 
 import type { ExpandBehavior } from "../Graph.model";
+import type { CreateLayoutTransport } from "../layout/layoutTransport";
 
 import { REVEAL_PADDING } from "../expand/camera";
 import { LayoutError } from "../layout/LayoutError";
@@ -28,6 +29,31 @@ afterEach(() => {
   graphs.splice(0).forEach(cy => cy.destroy());
 });
 
+/** A runner for `cy`, and the latest run it reported. */
+function createRunner(
+  cy: cytoscape.Core,
+  createTransport: CreateLayoutTransport,
+) {
+  let runId: number | null = null;
+  const runner = new LayoutRunner({
+    cy,
+    createTransport,
+    onStatusChange: status => {
+      if (status.phase !== "idle") {
+        runId = status.runId;
+      }
+    },
+  });
+  /** The latest run the runner reported, whether or not it still runs. */
+  function lastRunId(): number {
+    if (runId === null) {
+      throw new Error("No layout run has started.");
+    }
+    return runId;
+  }
+  return { runner, lastRunId };
+}
+
 function setup({
   useAnimation = false,
   initialLayout = "DAGRE_TB",
@@ -38,11 +64,7 @@ function setup({
   const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
   graphs.push(cy);
   const { createTransport, transports } = createFakeLayoutTransport();
-  const runner = new LayoutRunner({
-    cy,
-    createTransport,
-    onStatusChange: () => {},
-  });
+  const { runner, lastRunId } = createRunner(cy, createTransport);
   const onLayoutUpdated = vi.fn();
   let version = 1;
   let layout = initialLayout;
@@ -65,7 +87,15 @@ function setup({
     layout = next;
     rerender();
   }
-  return { cy, runner, transports, onLayoutUpdated, changeGraph, changeLayout };
+  return {
+    cy,
+    runner,
+    lastRunId,
+    transports,
+    onLayoutUpdated,
+    changeGraph,
+    changeLayout,
+  };
 }
 
 function transport(transports: FakeLayoutTransport[]): FakeLayoutTransport {
@@ -297,9 +327,9 @@ describe("useUpdateLayout", () => {
   });
 
   test("doesn't report a stopped run", async () => {
-    const { runner, onLayoutUpdated } = setup();
+    const { runner, onLayoutUpdated, lastRunId } = setup();
 
-    runner.cancel();
+    runner.cancel(lastRunId());
     await settle();
 
     expect({
@@ -310,7 +340,7 @@ describe("useUpdateLayout", () => {
   });
 
   test("holds only placed nodes after a stopped run", async () => {
-    const { cy, runner, transports, changeGraph } = setup();
+    const { cy, runner, transports, changeGraph, lastRunId } = setup();
     respond(transports, {
       type: "done",
       positions: new Float64Array(2 * cy.nodes().length),
@@ -319,7 +349,7 @@ describe("useUpdateLayout", () => {
 
     cy.add({ group: "nodes", data: { id: "new-1" } });
     changeGraph();
-    runner.cancel();
+    runner.cancel(lastRunId());
     await settle();
     cy.add({ group: "nodes", data: { id: "new-2" } });
     changeGraph();
@@ -330,8 +360,8 @@ describe("useUpdateLayout", () => {
   });
 
   test("holds the nodes a direct run placed after a stopped run", async () => {
-    const { cy, runner, transports, changeGraph } = setup();
-    runner.cancel();
+    const { cy, runner, transports, changeGraph, lastRunId } = setup();
+    runner.cancel(lastRunId());
     const rerun = runner.run({
       layoutName: "DAGRE_TB",
       overrides: {},
@@ -374,11 +404,7 @@ describe("useUpdateLayout expand", () => {
     const cy = createLayoutTestCytoscape({ lockedEvery: 0, compound: false });
     graphs.push(cy);
     const { createTransport, transports } = createFakeLayoutTransport();
-    const runner = new LayoutRunner({
-      cy,
-      createTransport,
-      onStatusChange: () => {},
-    });
+    const { runner, lastRunId } = createRunner(cy, createTransport);
     const behavior: ExpandBehavior = { knownNodeIds: new Set(), highlight };
     let version = 1;
     let layout: LayoutName = "DAGRE_TB";
@@ -421,6 +447,7 @@ describe("useUpdateLayout expand", () => {
     return {
       cy,
       runner,
+      lastRunId,
       transports,
       behavior,
       changeGraph,
@@ -668,9 +695,9 @@ describe("useUpdateLayout expand", () => {
     }
 
     test("keeps the camera where it is once the layout is stopped", async () => {
-      const { cy, runner } = await glidingExpand();
+      const { cy, runner, lastRunId } = await glidingExpand();
 
-      runner.cancel();
+      runner.cancel(lastRunId());
       const stoppedAt = camera(cy);
       await new Promise(resolve => setTimeout(resolve, 400));
 

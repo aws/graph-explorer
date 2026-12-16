@@ -41,7 +41,16 @@ function setup({ compound = false }: { compound?: boolean } = {}) {
     phases(status.phase),
   );
   const runner = new LayoutRunner({ cy, createTransport, onStatusChange });
-  return { cy, runner, transports, phases, onStatusChange };
+  /** The latest run the runner reported, whether or not it still runs. */
+  function lastRunId(): number {
+    for (const [status] of onStatusChange.mock.calls.toReversed()) {
+      if (status.phase !== "idle") {
+        return status.runId;
+      }
+    }
+    throw new Error("No layout run has started.");
+  }
+  return { cy, runner, transports, phases, onStatusChange, lastRunId };
 }
 
 function runOptions(
@@ -924,12 +933,12 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run during compute", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     const before = nodePositions(cy);
 
     const run = runner.run(runOptions());
     const transport = only(transports);
-    runner.cancel();
+    runner.cancel(lastRunId());
     const error = await run.catch((reason: unknown) => reason);
     finish(transport, targetPositions(cy));
 
@@ -947,13 +956,13 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run while its main-thread fallback loads", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     const fallback = holdFallbackLoad();
     const before = nodePositions(cy);
 
     const run = runner.run(runOptions());
     overflow(only(transports));
-    runner.cancel();
+    runner.cancel(lastRunId());
     const error = await run.catch((reason: unknown) => reason);
     await fallback.load();
 
@@ -971,11 +980,11 @@ describe("LayoutRunner", () => {
   });
 
   test("ignores a stop for a run a newer one replaced", async () => {
-    const { cy, runner, transports } = setup();
+    const { cy, runner, transports, lastRunId } = setup();
     const target = targetPositions(cy);
 
     const first = runner.run(runOptions());
-    const firstRunId = lastCommand(only(transports)).runId;
+    const firstRunId = lastRunId();
     const second = runner.run(runOptions({ layoutName: "DAGRE_LR" }));
     await first.catch(() => {});
     runner.cancel(firstRunId);
@@ -986,14 +995,14 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a run during the apply animation", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     const start = { ...cy.nodes()[1].position() };
 
     const run = runner.run(runOptions({ animate: true }));
     const transport = only(transports);
     finish(transport, targetPositions(cy));
     await waitForMidTween(cy, start);
-    runner.cancel();
+    runner.cancel(lastRunId());
     const error = await run.catch((reason: unknown) => reason);
     const stoppedAt = nodePositions(cy);
     await wait(700);
@@ -1012,7 +1021,7 @@ describe("LayoutRunner", () => {
   });
 
   test("keeps the nodes it placed when a run that holds them is stopped", async () => {
-    const { cy, runner, transports } = setup();
+    const { cy, runner, transports, lastRunId } = setup();
     const target = targetPositions(cy);
     const start = { ...cy.nodes()[1].position() };
 
@@ -1030,7 +1039,7 @@ describe("LayoutRunner", () => {
     );
     finish(transport, targetPositions(cy));
     await waitForMidTween(cy, start);
-    runner.cancel();
+    runner.cancel(lastRunId());
     await stopped.catch(() => {});
 
     expect(runner.placed?.nodeIds).toStrictEqual(
@@ -1039,13 +1048,13 @@ describe("LayoutRunner", () => {
   });
 
   test("ignores a stop after the run completed", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     const target = targetPositions(cy);
 
     const run = runner.run(runOptions());
     finish(only(transports), target);
     await run;
-    runner.cancel();
+    runner.cancel(lastRunId());
 
     expect({
       positions: nodePositions(cy),
@@ -1172,7 +1181,7 @@ describe("LayoutRunner", () => {
   });
 
   test("stops a D3 run while it streams progress", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     const frame = targetPositions(cy);
 
     const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
@@ -1181,7 +1190,7 @@ describe("LayoutRunner", () => {
     await vi.waitFor(() =>
       expect(nodePositions(cy)).toStrictEqual(toPoints(frame)),
     );
-    runner.cancel();
+    runner.cancel(lastRunId());
     const error = await run.catch((reason: unknown) => reason);
     progress(transport, new Float64Array(frame.length));
     finish(transport, new Float64Array(frame.length));
@@ -1207,12 +1216,12 @@ describe("LayoutRunner", () => {
   });
 
   test("draws D3 progress on the main thread when the worker fails, for the graph as it is when the fallback starts", async () => {
-    const { cy, runner, transports, phases } = setup();
+    const { cy, runner, transports, phases, lastRunId } = setup();
     let drawnWhileComputing: Map<string, cytoscape.Position>[] = [];
     const frames = recordFallbackFrames(count => {
       drawnWhileComputing = [...drawnWhileComputing, positionsById(cy)];
       if (count === 5) {
-        queueMicrotask(() => runner.cancel());
+        queueMicrotask(() => runner.cancel(lastRunId()));
       }
     });
 
@@ -1236,7 +1245,7 @@ describe("LayoutRunner", () => {
   });
 
   test("doesn't draw a worker frame left pending when the fallback takes over", async () => {
-    const { cy, runner, transports } = setup();
+    const { cy, runner, transports, lastRunId } = setup();
     const fallback = holdFallbackLoad();
     // A compute that hasn't drawn its first frame yet.
     fallback.compute.mockImplementation(() => new Promise(() => {}));
@@ -1256,7 +1265,7 @@ describe("LayoutRunner", () => {
     await fallback.load();
     frames[0](0);
     const drawn = positionsById(cy);
-    runner.cancel();
+    runner.cancel(lastRunId());
     await run.catch(() => {});
     requestFrame.mockRestore();
 
@@ -1264,7 +1273,10 @@ describe("LayoutRunner", () => {
   });
 
   test.each([
-    { name: "stopped", end: (runner: LayoutRunner) => runner.cancel() },
+    {
+      name: "stopped",
+      end: (runner: LayoutRunner, runId: number) => runner.cancel(runId),
+    },
     {
       name: "superseded",
       end: (runner: LayoutRunner) => {
@@ -1274,10 +1286,10 @@ describe("LayoutRunner", () => {
   ])(
     "stops a main-thread D3 simulation when the run is $name",
     async ({ end }) => {
-      const { runner, transports } = setup();
+      const { runner, transports, lastRunId } = setup();
       const frames = recordFallbackFrames(count => {
         if (count === 1) {
-          queueMicrotask(() => end(runner));
+          queueMicrotask(() => end(runner, lastRunId()));
         }
       });
 
