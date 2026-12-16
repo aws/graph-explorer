@@ -1293,6 +1293,33 @@ describe("LayoutRunner", () => {
     });
   });
 
+  test("leaves a node held when D3 starts to stream where it is", async () => {
+    const { cy, runner, transports } = setup();
+    const frame = targetPositions(cy);
+    const held = cy.nodes()[1];
+    const before = { ...held.position() };
+
+    const run = runner.run(runOptions({ layoutName: "D3", animate: true }));
+    const transport = only(transports);
+    // Headless Cytoscape has no renderer to grab a node.
+    vi.spyOn(held, "grabbed").mockReturnValue(true);
+    progress(transport, frame);
+    await vi.waitFor(() =>
+      expect(nodePositions(cy)[0]).toStrictEqual(toPoints(frame)[0]),
+    );
+    const positionsAfterFrame = nodePositions(cy);
+    finish(transport, frame);
+    await run;
+
+    expect({
+      positionsAfterFrame,
+      positionsOnDone: nodePositions(cy),
+    }).toStrictEqual({
+      positionsAfterFrame: toPoints(frame).with(1, before),
+      positionsOnDone: toPoints(frame).with(1, before),
+    });
+  });
+
   test("stops a D3 run while it streams progress", async () => {
     const { cy, runner, transports, phases, lastRunId } = setup();
     const frame = targetPositions(cy);

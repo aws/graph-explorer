@@ -93,8 +93,8 @@ type ActiveRun = {
    */
   indexById: ReadonlyMap<string, number>;
   /**
-   * Nodes the user dragged while the run computed, or held when its result
-   * arrived, which keep their spot.
+   * Nodes the user dragged while the run computed, or held when it started to
+   * stream or its result arrived, which keep their spot.
    */
   movedNodeIds: Set<string>;
   /** What the caller asked for. */
@@ -333,7 +333,10 @@ export class LayoutRunner {
     run.latestProgress = positions;
     // Each frame fits the viewport and moves every node, as D3 does today, so
     // a user's pan or drag would be undone every frame.
-    run.releaseInteraction ??= this.#holdInteraction();
+    if (!run.releaseInteraction) {
+      this.#keepGrabbedNodes(run);
+      run.releaseInteraction = this.#holdInteraction();
+    }
     run.frame ??= requestAnimationFrame(() => {
       run.frame = null;
       this.#drawProgress(run);
@@ -363,6 +366,16 @@ export class LayoutRunner {
     if (options.fit) {
       this.#cy.fit(undefined, options.padding);
     }
+  }
+
+  /**
+   * Leaves the nodes the user holds now where they are for the rest of the
+   * run, since moving one would pull it out from under the pointer.
+   */
+  #keepGrabbedNodes(run: ActiveRun): void {
+    this.#cy.nodes(":grabbed").forEach(node => {
+      run.movedNodeIds.add(node.id());
+    });
   }
 
   #holdInteraction(): () => void {
@@ -407,10 +420,7 @@ export class LayoutRunner {
     run.phase = "applying";
     this.#setStatus({ phase: "applying", runId: run.runId });
     this.#leavePlacedLayout(run);
-    // A node the user holds now would fight the tween, so it stays put.
-    this.#cy.nodes(":grabbed").forEach(node => {
-      run.movedNodeIds.add(node.id());
-    });
+    this.#keepGrabbedNodes(run);
     const { fit, padding, animationDuration, animationEasing } = run.options;
     // Preset leaves parents, locked nodes, and nodes without a position where
     // they are.
