@@ -34,7 +34,7 @@ RUN vp install --prod --frozen-lockfile --ignore-scripts --filter graph-explorer
 # nothing newer to install.
 # openssl generates the self-signed certificate at startup. yum, dnf, and
 # python3 come with the base image and are stripped.
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261211.0@sha256:9de81335e303741c2ec502a073ab4a4f8c81f0fca8c9e69331c60f93960d9072 AS runtime
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261215.0@sha256:e21d9648cbc2158506b0f7568656266afcdc76d9cc2d122b4161ac5f3c549f89 AS runtime
 RUN yum install -y openssl && \
     yum clean all && \
     rpm -qa 'python3*' | while read pkg; do rpm -e --nodeps "$pkg"; done && \
