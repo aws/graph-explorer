@@ -1,3 +1,5 @@
+import type cytoscape from "cytoscape";
+
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { LayoutName } from "@/core/graphLayout";
@@ -54,7 +56,10 @@ function useUpdateLayout({
   const previousEdgesRef = useRef(new Set<string>());
   const previousLayoutRef = useRef(layout);
   const previousGraphStructureVersionRef = useRef(graphStructureVersion);
-  /** The marks of the latest expand whose run hasn't settled. */
+  /**
+   * The marks of the latest expand whose run hasn't settled, or only what it
+   * reveals while its camera still glides after it settles.
+   */
   const pendingExpandRef = useRef<ExpandMarks | null>(null);
 
   const onLayoutUpdatedEvent = useEffectEvent(
@@ -156,6 +161,7 @@ function useUpdateLayout({
     pendingExpandRef.current = marks;
 
     const overrides = additionalLayoutsConfig[layout] ?? {};
+    let glide: cytoscape.AnimationManipulation | undefined;
     // Perform the layout for any new nodes
     void runner
       .run({
@@ -165,15 +171,32 @@ function useUpdateLayout({
         animate: useAnimation,
         fixedNodeIds,
         onPlace: revealIds.length
-          ? finalPosition => revealNodes(cy, revealIds, finalPosition)
+          ? finalPosition => {
+              glide = revealNodes(cy, revealIds, finalPosition);
+              return glide;
+            }
           : undefined,
       })
       .finally(() => {
-        // Stopped, failed, applied, or replaced by a run other than an
-        // expand's, so no later expand takes on its marks.
-        if (pendingExpandRef.current === marks) {
-          pendingExpandRef.current = null;
+        // Replaced by a run other than an expand's, so no later expand takes
+        // on its marks.
+        if (pendingExpandRef.current !== marks) {
+          return;
         }
+        if (!glide?.playing()) {
+          pendingExpandRef.current = null;
+          return;
+        }
+        // Its camera can glide on after the run settles, and a newer run stops
+        // the glide, so a later expand reveals these nodes too until the glide
+        // ends. The ring shows as this run settles, so it isn't carried.
+        const gliding: ExpandMarks = { revealIds, highlightIds: [] };
+        pendingExpandRef.current = gliding;
+        void glide.promise("complete").then(() => {
+          if (pendingExpandRef.current === gliding) {
+            pendingExpandRef.current = null;
+          }
+        });
       })
       .then(
         () => {

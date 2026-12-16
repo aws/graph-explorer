@@ -391,11 +391,13 @@ describe("useUpdateLayout expand", () => {
     expandBehavior = true,
     useAnimation = false,
     reducedMotion = true,
+    initialLayout = "DAGRE_TB",
   }: {
     highlight?: boolean;
     expandBehavior?: boolean;
     useAnimation?: boolean;
     reducedMotion?: boolean;
+    initialLayout?: LayoutName;
   } = {}) {
     vi.spyOn(window, "matchMedia").mockImplementation(
       query =>
@@ -407,7 +409,7 @@ describe("useUpdateLayout expand", () => {
     const { runner, lastRunId } = createRunner(cy, createTransport);
     const behavior: ExpandBehavior = { knownNodeIds: new Set(), highlight };
     let version = 1;
-    let layout: LayoutName = "DAGRE_TB";
+    let layout = initialLayout;
     const { rerender } = renderHookWithState(() =>
       useUpdateLayout({
         cy,
@@ -742,6 +744,49 @@ describe("useUpdateLayout expand", () => {
       camera: replacedAt,
     });
   });
+
+  test.each([
+    { name: "with animation off", useAnimation: false, layout: "DAGRE_TB" },
+    {
+      name: "after a tween shorter than the glide",
+      useAnimation: true,
+      layout: "KLAY_LR",
+    },
+  ] as const)(
+    "brings an expand's nodes on screen when a later expand that adds only an edge stops its glide, $name",
+    async ({ useAnimation, layout }) => {
+      const { cy, changeGraph, finishRun, respondRun } = setupExpand({
+        useAnimation,
+        reducedMotion: false,
+        initialLayout: layout,
+      });
+      await finishRun();
+      await vi.waitFor(() => expect(cy.animated()).toBe(false));
+      cy.viewport({ zoom: 1, pan: { x: 0, y: 0 } });
+      expand(cy);
+      changeGraph();
+      respondRun({ f1: { x: 3000, y: 3000 }, f2: { x: 3100, y: 3000 } });
+      // The ring shows once the run settles.
+      await vi.waitFor(() => expect(ringed(cy)).not.toStrictEqual([]), {
+        interval: 5,
+      });
+      const glidingOnceSettled = cy.animated();
+
+      cy.add({
+        group: "edges",
+        data: { id: "z1", source: "1002", target: "1003" },
+      });
+      changeGraph();
+      await finishRun();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      await vi.waitFor(() => expect(cy.animated()).toBe(false));
+
+      expect({
+        glidingOnceSettled,
+        onScreen: onScreen(cy, ["f1", "f2"]),
+      }).toStrictEqual({ glidingOnceSettled: true, onScreen: true });
+    },
+  );
 
   test("keeps the camera still when what an expand adds is on screen", async () => {
     const { cy, changeGraph, finishRun } = setupExpand();
