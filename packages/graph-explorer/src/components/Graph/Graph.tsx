@@ -36,12 +36,12 @@ import useManageElementsSelection from "./hooks/useManageElementsSelection";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
-import { GraphMinimap } from "./minimap/GraphMinimap";
 import {
   type GraphLayoutHandle,
   useGraphLayoutHandle,
 } from "./layout/useGraphLayoutHandle";
 import { useLayoutRunner } from "./layout/useLayoutRunner";
+import { GraphMinimap } from "./minimap/GraphMinimap";
 
 cyCanvas(cytoscape);
 
