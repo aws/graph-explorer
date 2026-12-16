@@ -202,7 +202,7 @@ The workflow deploys when one of these happens:
 - A release is published, or a prerelease becomes a release.
 - Someone runs `gh workflow run deploy-docs.yml`.
 
-Each of these builds the branch of the highest release, so a push to an older release branch or a patch release for an older version leaves the site as it was. A push or a release triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
+Each of these deploys the branch of the highest release, so a push to an older release branch or a patch release for an older version leaves the site as it was. A push or a release triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
 
 Docs for a new feature merge to `main` with the feature and go live with the release that ships it. To fix the docs for behavior that has already shipped, such as a wrong step or a typo:
 
@@ -211,7 +211,9 @@ Docs for a new feature merge to `main` with the feature and go live with the rel
 
 The site updates when the second pull request merges.
 
-When you publish a release, push its `X.Y.x` branch from the release tag. Until the branch exists, the deploy builds the release tag and warns that docs fixes can't reach the site yet.
+When you publish a release, push its `X.Y.x` branch from the release tag. The push deploys the site. Until the branch exists, the site keeps the docs of the previous release, and the workflow warns.
+
+Only a run on the highest release's branch deploys, and it builds its own commit. Every other run dispatches a run on that branch. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
 
 ## Managing dependencies
 

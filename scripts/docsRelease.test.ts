@@ -1,12 +1,12 @@
 import { describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
-  docsSource,
   fetchBranchExists,
   fetchReleases,
-  findDocsSource,
+  findDocsPlan,
   type GitHubRelease,
   highestReleaseTag,
+  planDocsDeploy,
   releaseBranch,
 } from "./docsRelease.ts";
 
@@ -94,21 +94,33 @@ describe("releaseBranch", () => {
   });
 });
 
-describe("docsSource", () => {
-  it("builds the release branch when it exists", () => {
-    expect(docsSource("v3.4.0", true)).toStrictEqual({
-      tag: "v3.4.0",
-      ref: "3.4.x",
-      warning: null,
+describe("planDocsDeploy", () => {
+  it("deploys from a run on the branch of the highest release", () => {
+    expect(planDocsDeploy("v3.4.0", true, "refs/heads/3.4.x")).toStrictEqual({
+      action: "deploy",
+      branch: "3.4.x",
+      message: "Deploying the docs from 3.4.x, for v3.4.0.",
     });
   });
 
-  it("builds the tag and warns when the branch is missing", () => {
-    expect(docsSource("v3.5.0", false)).toStrictEqual({
-      tag: "v3.5.0",
-      ref: "refs/tags/v3.5.0",
-      warning:
-        "v3.5.0 has no 3.5.x branch yet, so this deploys the docs from the v3.5.0 tag. Push 3.5.x from v3.5.0 so docs fixes can reach the site.",
+  it.each(["refs/heads/main", "refs/heads/3.3.x", "refs/tags/v3.4.0"])(
+    "hands a run on %s to the branch",
+    ref => {
+      expect(planDocsDeploy("v3.4.0", true, ref)).toStrictEqual({
+        action: "handoff",
+        branch: "3.4.x",
+        message:
+          "v3.4.0 is the highest release, so a run on 3.4.x deploys the docs.",
+      });
+    },
+  );
+
+  it("waits and warns while the branch is missing", () => {
+    expect(planDocsDeploy("v3.5.0", false, "refs/tags/v3.5.0")).toStrictEqual({
+      action: "wait",
+      branch: "3.5.x",
+      message:
+        "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
     });
   });
 });
@@ -193,8 +205,8 @@ describe("fetchBranchExists", () => {
   });
 });
 
-describe("findDocsSource", () => {
-  it("checks the branch of the highest release", async () => {
+describe("findDocsPlan", () => {
+  it("deploys from the branch of the highest release", async () => {
     stubGitHub({
       [releasesUrl]: () =>
         Response.json([apiRelease("v3.5.0"), apiRelease("v3.4.2")]),
@@ -202,11 +214,15 @@ describe("findDocsSource", () => {
     });
 
     await expect(
-      findDocsSource("aws/graph-explorer", "t0ken"),
-    ).resolves.toStrictEqual({ tag: "v3.5.0", ref: "3.5.x", warning: null });
+      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.5.x"),
+    ).resolves.toStrictEqual({
+      action: "deploy",
+      branch: "3.5.x",
+      message: "Deploying the docs from 3.5.x, for v3.5.0.",
+    });
   });
 
-  it("falls back to the tag when the branch is missing", async () => {
+  it("waits on a release whose branch is missing", async () => {
     stubGitHub({
       [releasesUrl]: () =>
         Response.json([apiRelease("v3.5.0"), apiRelease("v3.4.2")]),
@@ -214,12 +230,12 @@ describe("findDocsSource", () => {
     });
 
     await expect(
-      findDocsSource("aws/graph-explorer", "t0ken"),
+      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.4.x"),
     ).resolves.toStrictEqual({
-      tag: "v3.5.0",
-      ref: "refs/tags/v3.5.0",
-      warning:
-        "v3.5.0 has no 3.5.x branch yet, so this deploys the docs from the v3.5.0 tag. Push 3.5.x from v3.5.0 so docs fixes can reach the site.",
+      action: "wait",
+      branch: "3.5.x",
+      message:
+        "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
     });
   });
 });
