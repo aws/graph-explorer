@@ -205,4 +205,21 @@ describe("findDocsSource", () => {
       findDocsSource("aws/graph-explorer", "t0ken"),
     ).resolves.toStrictEqual({ tag: "v3.5.0", ref: "3.5.x", warning: null });
   });
+
+  it("falls back to the tag when the branch is missing", async () => {
+    stubGitHub({
+      [releasesUrl]: () =>
+        Response.json([apiRelease("v3.5.0"), apiRelease("v3.4.2")]),
+      [branchUrl("3.5.x")]: () => new Response(null, { status: 404 }),
+    });
+
+    await expect(
+      findDocsSource("aws/graph-explorer", "t0ken"),
+    ).resolves.toStrictEqual({
+      tag: "v3.5.0",
+      ref: "refs/tags/v3.5.0",
+      warning:
+        "v3.5.0 has no 3.5.x branch yet, so this deploys the docs from the v3.5.0 tag. Push 3.5.x from v3.5.0 so docs fixes can reach the site.",
+    });
+  });
 });

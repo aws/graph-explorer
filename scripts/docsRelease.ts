@@ -8,7 +8,7 @@
  */
 import { appendFileSync } from "node:fs";
 
-import { compareReleaseVersions, isReleaseVersion } from "./releaseImage.ts";
+import { isReleaseVersion, newestTag } from "./releaseImage.ts";
 
 /** The fields of a GitHub release this script reads. */
 export type GitHubRelease = {
@@ -39,17 +39,10 @@ export function highestReleaseTag(releases: readonly GitHubRelease[]): string {
     .map(release => release.tagName)
     .filter(tag => tag.startsWith("v") && isReleaseVersion(tag.slice(1)))
     .map(tag => tag.slice(1));
-  const highest = versions.reduce<string | null>(
-    (best, version) =>
-      best === null || compareReleaseVersions(version, best) > 0
-        ? version
-        : best,
-    null,
-  );
-  if (highest === null) {
+  if (versions.length === 0) {
     throw new Error("No published release has a vX.Y.Z tag.");
   }
-  return `v${highest}`;
+  return `v${newestTag(versions)}`;
 }
 
 /** The release branch of a release tag: `3.4.x` for `v3.4.0`. */

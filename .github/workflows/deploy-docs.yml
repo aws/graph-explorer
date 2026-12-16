@@ -5,43 +5,46 @@ name: Deploy the docs site to GitHub Pages
 # branch exists, it builds the release tag. scripts/docsRelease.ts makes that
 # choice, by the version rule of scripts/releaseImage.ts. Only a
 # workflow_dispatch run on the default branch builds and deploys, since the
-# github-pages environment accepts only that branch. A push to a release
-# branch or a published release dispatches that run, so a push to an older
-# release branch rebuilds the current site instead of replacing it. To
-# redeploy by hand:
+# github-pages environment accepts only that branch. Every other run, such as
+# a push to a release branch, a release, or a dispatch on another branch,
+# dispatches that run, so a push to an older release branch rebuilds the
+# current site instead of replacing it. To redeploy by hand:
 #
 #   gh workflow run deploy-docs.yml
 #
 # A push or a release triggers this only when its commit has this version
-# of the file. See "Publish the documentation site" in docs/development.md.
+# of the file. The build steps below come from the default branch but build
+# the release, so they must keep working on the highest release branch. See
+# "Publish the documentation site" in docs/development.md.
 
 on:
   workflow_dispatch:
   release:
+    # published covers a new release, and released also covers a
+    # prerelease promoted to a release.
     types:
       - published
+      - released
   push:
     branches:
       - "[0-9]*.[0-9]*.x"
-    paths:
-      - "packages/docs/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "package.json"
-      - ".github/workflows/deploy-docs.yml"
 
 permissions:
   contents: read
 
+# The build runs release code in a default branch run, so no job restores or
+# saves the Actions cache, which other default branch runs read.
+cache-mode: none
+
 # Deploys run one at a time. A dispatch request takes its own group, so it
 # never waits behind a deploy or replaces one that is pending.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'pages' || format('pages-request-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && 'pages' || format('pages-request-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   request-deploy:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || github.ref_name != github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -54,12 +57,14 @@ jobs:
         run: gh workflow run deploy-docs.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"
 
   build:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout the scripts of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -77,6 +82,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.ref }}
+          persist-credentials: false
 
       - name: Set up Vite+ and install dependencies
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
