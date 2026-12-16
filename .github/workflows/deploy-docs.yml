@@ -5,10 +5,14 @@ name: Deploy the docs site to GitHub Pages
 # builds only its own commit. scripts/docsRelease.ts plans each run, by the
 # version rule of scripts/releaseImage.ts:
 #
-# - A run on the highest release's branch builds and deploys.
+# - A run on the head commit of the highest release's branch builds and
+#   deploys. A run on an older commit of that branch stops.
 # - Any other run, such as a release, a dispatch on main, or a push to an
 #   older release branch, dispatches a run on that branch.
 # - While that branch is missing, the run warns and the site keeps its docs.
+#
+# Deploy jobs wait in one queue, and each checks the plan again before it
+# publishes, so a slow run for an older release can't replace a newer one.
 #
 # The github-pages environment must accept the release branches. To redeploy
 # by hand:
@@ -30,13 +34,6 @@ on:
 
 permissions:
   contents: read
-
-# Deploys run one at a time. The group name differs from the one in older
-# copies of this file, so a run of an older copy can't replace a pending
-# deploy.
-concurrency:
-  group: docs-deploy-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   plan:
@@ -104,12 +101,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # The group name differs from the one in older copies of this file.
+    concurrency:
+      group: docs-pages
+      cancel-in-progress: false
+      queue: max
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Check the plan again before publishing
+        id: recheck
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/docsRelease.ts
+
       - name: Deploy to GitHub Pages
+        if: steps.recheck.outputs.action == 'deploy'
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

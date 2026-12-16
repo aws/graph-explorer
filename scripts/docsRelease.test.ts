@@ -1,7 +1,7 @@
 import { describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
-  fetchBranchExists,
+  fetchBranchHead,
   fetchReleases,
   findDocsPlan,
   type GitHubRelease,
@@ -95,18 +95,31 @@ describe("releaseBranch", () => {
 });
 
 describe("planDocsDeploy", () => {
-  it("deploys from a run on the branch of the highest release", () => {
-    expect(planDocsDeploy("v3.4.0", true, "refs/heads/3.4.x")).toStrictEqual({
+  it("deploys from a run on the head of the highest release's branch", () => {
+    expect(
+      planDocsDeploy("v3.4.0", "abc123", "refs/heads/3.4.x", "abc123"),
+    ).toStrictEqual({
       action: "deploy",
       branch: "3.4.x",
-      message: "Deploying the docs from 3.4.x, for v3.4.0.",
+      message: "Deploying the docs from 3.4.x at abc123, for v3.4.0.",
+    });
+  });
+
+  it("stops a run on an older commit of the branch", () => {
+    expect(
+      planDocsDeploy("v3.4.0", "def456", "refs/heads/3.4.x", "abc123"),
+    ).toStrictEqual({
+      action: "stale",
+      branch: "3.4.x",
+      message:
+        "3.4.x has moved past abc123, so the run on its head commit deploys the docs.",
     });
   });
 
   it.each(["refs/heads/main", "refs/heads/3.3.x", "refs/tags/v3.4.0"])(
     "hands a run on %s to the branch",
     ref => {
-      expect(planDocsDeploy("v3.4.0", true, ref)).toStrictEqual({
+      expect(planDocsDeploy("v3.4.0", "abc123", ref, "fff000")).toStrictEqual({
         action: "handoff",
         branch: "3.4.x",
         message:
@@ -115,14 +128,17 @@ describe("planDocsDeploy", () => {
     },
   );
 
-  it("waits and warns while the branch is missing", () => {
-    expect(planDocsDeploy("v3.5.0", false, "refs/tags/v3.5.0")).toStrictEqual({
-      action: "wait",
-      branch: "3.5.x",
-      message:
-        "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
-    });
-  });
+  it.each(["refs/tags/v3.5.0", "refs/heads/3.5.x"])(
+    "waits and warns on %s while the branch is missing",
+    ref => {
+      expect(planDocsDeploy("v3.5.0", null, ref, "abc123")).toStrictEqual({
+        action: "wait",
+        branch: "3.5.x",
+        message:
+          "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
+      });
+    },
+  );
 });
 
 describe("fetchReleases", () => {
@@ -173,25 +189,38 @@ describe("fetchReleases", () => {
   });
 });
 
-describe("fetchBranchExists", () => {
-  it("is true for a branch GitHub returns", async () => {
+describe("fetchBranchHead", () => {
+  it("returns the head commit of a branch GitHub returns", async () => {
     stubGitHub({
-      [branchUrl("3.4.x")]: () => Response.json({ name: "3.4.x" }),
+      [branchUrl("3.4.x")]: () =>
+        Response.json({ name: "3.4.x", commit: { sha: "abc123" } }),
     });
 
     await expect(
-      fetchBranchExists("aws/graph-explorer", "3.4.x", "t0ken"),
-    ).resolves.toBe(true);
+      fetchBranchHead("aws/graph-explorer", "3.4.x", "t0ken"),
+    ).resolves.toBe("abc123");
   });
 
-  it("is false for a 404", async () => {
+  it("is null for a 404", async () => {
     stubGitHub({
       [branchUrl("3.5.x")]: () => new Response(null, { status: 404 }),
     });
 
     await expect(
-      fetchBranchExists("aws/graph-explorer", "3.5.x", "t0ken"),
-    ).resolves.toBe(false);
+      fetchBranchHead("aws/graph-explorer", "3.5.x", "t0ken"),
+    ).resolves.toBeNull();
+  });
+
+  it("throws on a branch without a commit", async () => {
+    stubGitHub({
+      [branchUrl("3.4.x")]: () => Response.json({ name: "3.4.x" }),
+    });
+
+    await expect(
+      fetchBranchHead("aws/graph-explorer", "3.4.x", "t0ken"),
+    ).rejects.toThrow(
+      new Error("GitHub returned branch 3.4.x without commit.sha."),
+    );
   });
 
   it("throws on any other error status", async () => {
@@ -200,7 +229,7 @@ describe("fetchBranchExists", () => {
     });
 
     await expect(
-      fetchBranchExists("aws/graph-explorer", "3.5.x", "t0ken"),
+      fetchBranchHead("aws/graph-explorer", "3.5.x", "t0ken"),
     ).rejects.toThrow(new Error(`GET ${branchUrl("3.5.x")} returned 403.`));
   });
 });
@@ -210,15 +239,16 @@ describe("findDocsPlan", () => {
     stubGitHub({
       [releasesUrl]: () =>
         Response.json([apiRelease("v3.5.0"), apiRelease("v3.4.2")]),
-      [branchUrl("3.5.x")]: () => Response.json({ name: "3.5.x" }),
+      [branchUrl("3.5.x")]: () =>
+        Response.json({ name: "3.5.x", commit: { sha: "abc123" } }),
     });
 
     await expect(
-      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.5.x"),
+      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.5.x", "abc123"),
     ).resolves.toStrictEqual({
       action: "deploy",
       branch: "3.5.x",
-      message: "Deploying the docs from 3.5.x, for v3.5.0.",
+      message: "Deploying the docs from 3.5.x at abc123, for v3.5.0.",
     });
   });
 
@@ -230,7 +260,7 @@ describe("findDocsPlan", () => {
     });
 
     await expect(
-      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.4.x"),
+      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.4.x", "abc123"),
     ).resolves.toStrictEqual({
       action: "wait",
       branch: "3.5.x",

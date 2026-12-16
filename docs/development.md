@@ -213,7 +213,7 @@ The site updates when the second pull request merges.
 
 When you publish a release, push its `X.Y.x` branch from the release tag. The push deploys the site. Until the branch exists, the site keeps the docs of the previous release, and the workflow warns.
 
-Only a run on the highest release's branch deploys, and it builds its own commit. Every other run dispatches a run on that branch. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
+Only a run on the head commit of the highest release's branch deploys, and it builds its own commit. Every other run dispatches a run on that branch. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`, and only maintainers can create those branches.
 
 ## Managing dependencies
 
