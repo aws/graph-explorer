@@ -6,10 +6,6 @@ on:
     branches:
       - main
       - "[0-9]*.[0-9]*.x"
-    paths-ignore:
-      - "docs/**"
-      - "packages/docs/**"
-      - "**/*.md"
 
 permissions:
   contents: read
@@ -19,7 +15,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A release branch requires test-build-docker-image, so the docs-only check
+  # lives here instead of in a paths-ignore filter. A filtered workflow never
+  # reports, and the pull request waits on it. A job skipped by its if reports
+  # success, so the image job skips only when this job ran and found a
+  # docs-only change. If this job fails, the image job still runs.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check whether the change touches more than docs
+        id: diff
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            ! git diff --quiet HEAD^1 HEAD -- . \
+              ':(exclude,glob)docs/**' \
+              ':(exclude,glob)packages/docs/**' \
+              ':(exclude,glob)**/*.md'; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test-build-docker-image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.image != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
