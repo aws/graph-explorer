@@ -2,6 +2,7 @@ import { describe, expect, it, type Mock, vi } from "vite-plus/test";
 
 import {
   fetchBranchHead,
+  fetchContainsTag,
   fetchReleases,
   findDocsPlan,
   type GitHubRelease,
@@ -24,6 +25,8 @@ function apiRelease(tagName: string, flags: { draft?: boolean } = {}) {
 
 const releasesUrl =
   "https://api.github.com/repos/aws/graph-explorer/releases?per_page=100";
+const compareUrl = (tag: string, sha: string) =>
+  `https://api.github.com/repos/aws/graph-explorer/compare/${tag}...${sha}`;
 const branchUrl = (branch: string) =>
   `https://api.github.com/repos/aws/graph-explorer/branches/${branch}`;
 
@@ -98,7 +101,7 @@ describe("releaseBranch", () => {
 describe("planDocsDeploy", () => {
   it("deploys from a run on the head of the highest release's branch", () => {
     expect(
-      planDocsDeploy("v3.4.0", "abc123", "refs/heads/3.4.x", "abc123"),
+      planDocsDeploy("v3.4.0", "abc123", "refs/heads/3.4.x", "abc123", true),
     ).toStrictEqual({
       action: "deploy",
       message: "Deploying the docs from 3.4.x at abc123, for v3.4.0.",
@@ -107,7 +110,7 @@ describe("planDocsDeploy", () => {
 
   it("stops a run on an older commit of the branch", () => {
     expect(
-      planDocsDeploy("v3.4.0", "def456", "refs/heads/3.4.x", "abc123"),
+      planDocsDeploy("v3.4.0", "def456", "refs/heads/3.4.x", "abc123", false),
     ).toStrictEqual({
       action: "stale",
       message:
@@ -115,10 +118,22 @@ describe("planDocsDeploy", () => {
     });
   });
 
+  it("waits on the branch head when it doesn't contain the release tag", () => {
+    expect(
+      planDocsDeploy("v3.5.1", "abc123", "refs/heads/3.5.x", "abc123", false),
+    ).toStrictEqual({
+      action: "wait",
+      message:
+        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Merge v3.5.1 into 3.5.x to deploy them.",
+    });
+  });
+
   it.each(["refs/heads/main", "refs/heads/3.3.x", "refs/tags/v3.4.0"])(
     "skips a run on %s",
     ref => {
-      expect(planDocsDeploy("v3.4.0", "abc123", ref, "fff000")).toStrictEqual({
+      expect(
+        planDocsDeploy("v3.4.0", "abc123", ref, "fff000", false),
+      ).toStrictEqual({
         action: "skip",
         message:
           "v3.4.0 is the highest release, so only a run on 3.4.x deploys the docs.",
@@ -129,7 +144,9 @@ describe("planDocsDeploy", () => {
   it.each(["refs/tags/v3.5.0", "refs/heads/3.5.x"])(
     "waits and warns on %s while the branch is missing",
     ref => {
-      expect(planDocsDeploy("v3.5.0", null, ref, "abc123")).toStrictEqual({
+      expect(
+        planDocsDeploy("v3.5.0", null, ref, "abc123", false),
+      ).toStrictEqual({
         action: "wait",
         message:
           "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
@@ -262,6 +279,33 @@ describe("fetchBranchHead", () => {
   });
 });
 
+describe("fetchContainsTag", () => {
+  it.each([
+    ["ahead", true],
+    ["identical", true],
+    ["behind", false],
+    ["diverged", false],
+  ])("treats a %s comparison as %s", async (status, expected) => {
+    stubGitHub({
+      [compareUrl("v3.4.0", "abc123")]: () => Response.json({ status }),
+    });
+
+    await expect(
+      fetchContainsTag("aws/graph-explorer", "v3.4.0", "abc123", "t0ken"),
+    ).resolves.toBe(expected);
+  });
+
+  it("throws on a comparison without a status", async () => {
+    stubGitHub({ [compareUrl("v3.4.0", "abc123")]: () => Response.json({}) });
+
+    await expect(
+      fetchContainsTag("aws/graph-explorer", "v3.4.0", "abc123", "t0ken"),
+    ).rejects.toThrow(
+      new Error("GitHub returned a comparison of v3.4.0 without status."),
+    );
+  });
+});
+
 describe("findDocsPlan", () => {
   it("deploys from the branch of the highest release", async () => {
     stubGitHub({
@@ -269,6 +313,8 @@ describe("findDocsPlan", () => {
         Response.json([apiRelease("v3.5.0"), apiRelease("v3.4.2")]),
       [branchUrl("3.5.x")]: () =>
         Response.json({ name: "3.5.x", commit: { sha: "abc123" } }),
+      [compareUrl("v3.5.0", "abc123")]: () =>
+        Response.json({ status: "ahead" }),
     });
 
     await expect(
@@ -276,6 +322,25 @@ describe("findDocsPlan", () => {
     ).resolves.toStrictEqual({
       action: "deploy",
       message: "Deploying the docs from 3.5.x at abc123, for v3.5.0.",
+    });
+  });
+
+  it("waits on a push to the branch when the release tag isn't in it", async () => {
+    stubGitHub({
+      [releasesUrl]: () =>
+        Response.json([apiRelease("v3.5.1"), apiRelease("v3.5.0")]),
+      [branchUrl("3.5.x")]: () =>
+        Response.json({ name: "3.5.x", commit: { sha: "abc123" } }),
+      [compareUrl("v3.5.1", "abc123")]: () =>
+        Response.json({ status: "diverged" }),
+    });
+
+    await expect(
+      findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.5.x", "abc123"),
+    ).resolves.toStrictEqual({
+      action: "wait",
+      message:
+        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Merge v3.5.1 into 3.5.x to deploy them.",
     });
   });
 
