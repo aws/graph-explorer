@@ -18,7 +18,8 @@ jobs:
   # A release branch requires test-build-docker-image, so the docs-only check
   # lives here instead of in a paths-ignore filter. A filtered workflow never
   # reports, and the pull request waits on it. A job skipped by its if reports
-  # success.
+  # success, so the image job skips only when this job ran and found a
+  # docs-only change. If this job fails, the image job still runs.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -46,7 +47,7 @@ jobs:
 
   test-build-docker-image:
     needs: changes
-    if: needs.changes.outputs.image == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.image != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
