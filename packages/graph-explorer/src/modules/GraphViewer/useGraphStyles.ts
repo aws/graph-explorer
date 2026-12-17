@@ -8,7 +8,7 @@ import type {
   StyleSelector,
   StyleSubscriber,
   StyleValue,
-} from "@/components/Graph/hooks/useManageStyles";
+} from "@/components/Graph/canvas/canvasStyles";
 
 import {
   type AppStore,

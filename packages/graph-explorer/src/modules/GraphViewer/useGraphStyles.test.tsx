@@ -13,9 +13,9 @@ import {
 
 import type { GraphProps } from "@/components/Graph";
 
+import { drawnTypesOn } from "@/components/Graph/canvas/canvasStyles";
 import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
 import { recordRestyles } from "@/components/Graph/canvas/testing";
-import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
   createEdgeType,
   createVertexType,

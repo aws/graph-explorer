@@ -70,6 +70,7 @@ function renderWiring(initial: WiringProps) {
       autounselectify: false,
       disableSelectionEvents,
       getNodeBadges,
+      layout,
     });
     useUpdateLayout({
       cy,
@@ -423,7 +424,7 @@ describe("canvas wiring: badges", () => {
     }).toStrictEqual({ first: [], second: ["a", "b", "c", "a", "b", "c"] });
   });
 
-  test("creates one badge layer per Cytoscape instance, however often the canvas attaches", () => {
+  test("creates one badge layer for an instance the canvas attaches to again", () => {
     const cy = createGraph();
     const badgeLayer = stubBadgeLayer(cy);
     // The zoom range `Graph` builds Cytoscape with, where zoom 1 draws badges.
@@ -436,6 +437,31 @@ describe("canvas wiring: badges", () => {
     canvas.attach(cy);
 
     expect(badgeLayer.layers()).toBe(1);
+  });
+
+  test("styles a new Cytoscape instance and draws on its own badge layer", () => {
+    const canvas = new GraphCanvas();
+    canvas.setStylesheet([{ selector: "node", style: { width: 50 } }]);
+    canvas.setBadgeRenderer(() => []);
+    canvas.update({
+      nodes,
+      edges,
+      outOfFocusNodesIds: EMPTY,
+      outOfFocusEdgesIds: EMPTY,
+    });
+    const first = createGraph();
+    const firstLayer = stubBadgeLayer(first);
+    canvas.attach(first)();
+    const next = createGraph();
+    const nextLayer = stubBadgeLayer(next);
+
+    canvas.attach(next);
+
+    expect({
+      width: next.$id("a").style("width"),
+      layers: [firstLayer.layers(), nextLayer.layers()],
+      clears: [firstLayer.clears(), nextLayer.clears()],
+    }).toStrictEqual({ width: "50px", layers: [1, 1], clears: [1, 1] });
   });
 
   test("stops drawing once the renderer is gone or the graph unmounts", () => {

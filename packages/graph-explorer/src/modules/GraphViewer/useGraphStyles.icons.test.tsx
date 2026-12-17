@@ -14,8 +14,8 @@ import {
   vi,
 } from "vite-plus/test";
 
+import { drawnTypesOn } from "@/components/Graph/canvas/canvasStyles";
 import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
-import { drawnTypesOn } from "@/components/Graph/hooks/useManageStyles";
 import {
   createVertexType,
   getAppStore,

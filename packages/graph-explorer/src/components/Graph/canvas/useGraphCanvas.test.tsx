@@ -34,6 +34,7 @@ function createProps(
     edges: createEdges(),
     outOfFocusNodesIds: new Set(),
     outOfFocusEdgesIds: new Set(["e2"]),
+    layout: "F_COSE",
     ...overrides,
   };
 }

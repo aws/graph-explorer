@@ -12,6 +12,7 @@ import { cn } from "@/utils";
 
 import type { BadgeRenderer } from "./canvas/canvasBadges";
 import type { CanvasEventHandlers } from "./canvas/canvasEvents";
+import type { StyleSelector, StyleSubscriber } from "./canvas/canvasStyles";
 import type {
   Config,
   CytoscapeType,
@@ -20,13 +21,11 @@ import type {
   GraphNode,
   Selection,
 } from "./Graph.model";
-import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
 import useInitCytoscape from "./hooks/useInitCytoscape";
-import useManageStyles from "./hooks/useManageStyles";
 import useUpdateLayout from "./hooks/useRunLayout";
 import {
   type GraphLayoutHandle,
@@ -185,24 +184,19 @@ export const Graph = ({
 
   const runner = useLayoutRunner(cy);
 
-  // Sets the stylesheet before the canvas attaches, so the first badge draw reads the graph's styles.
-  useManageStyles({
-    cy,
-    styles,
-    layout,
-    badgesEnabled,
-    defaultNodeLabelAttribute,
-    hideDefaultNodeLabels,
-    defaultEdgeLabelAttribute,
-    hideDefaultEdgeLabels,
-  });
-
   const canvas = useGraphCanvas({
     cy,
     nodes,
     edges,
     outOfFocusNodesIds,
     outOfFocusEdgesIds,
+    layout,
+    styles,
+    badgesEnabled,
+    defaultNodeLabelAttribute,
+    hideDefaultNodeLabels,
+    defaultEdgeLabelAttribute,
+    hideDefaultEdgeLabels,
     selectedEdgesIds,
     selectedNodesIds,
     selectedGroupsIds,

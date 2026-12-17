@@ -1,10 +1,11 @@
+import type cytoscape from "cytoscape";
+
 import type {
   CytoscapeCanvas,
   CytoscapeType,
   SelectedElements,
 } from "../Graph.model";
 
-import { drawnTypesOn, type StyleSubscriber } from "../hooks/useManageStyles";
 import { applyCanvasDiff } from "./applyCanvasDiff";
 import {
   type BadgeRenderer,
@@ -20,6 +21,7 @@ import {
   type SelectionIds,
   type SelectionKind,
 } from "./canvasSelection";
+import { drawnTypesOn, type StyleSubscriber } from "./canvasStyles";
 import {
   type CanvasElements,
   type CanvasSnapshot,
@@ -49,7 +51,7 @@ export type SelectionOptions = {
 };
 
 /**
- * Owns the writes to a Cytoscape instance: elements and their out-of-focus state, touching only what changed since the last update, the selection in both directions, the pointer event callbacks, in-place restyles, and the node badges.
+ * Owns the writes to a Cytoscape instance: the stylesheet, elements and their out-of-focus state, touching only what changed since the last update, the selection in both directions, the pointer event callbacks, in-place restyles, and the node badges.
  *
  * Each setter keeps its value while no instance is attached, and `attach` writes them all to the instance in that order.
  */
@@ -78,6 +80,9 @@ export class GraphCanvas {
     disableSelectionEvents: false,
   };
 
+  #stylesheet: cytoscape.StylesheetStyle[] | null = null;
+  /** The instance `#stylesheet` was last written to. */
+  #styled: CytoscapeType | null = null;
   #subscribeStyles: StyleSubscriber | undefined;
   #unsubscribeStyles: (() => void) | null = null;
 
@@ -94,7 +99,7 @@ export class GraphCanvas {
   };
 
   /**
-   * Writes the elements, selection, and style subscription to `cy`, listens for its selection and pointer events, and draws the badges. A new instance is filled from scratch. Returns the detach function.
+   * Writes the stylesheet, elements, selection, and style subscription to `cy`, listens for its selection and pointer events, and draws the badges. A new instance is filled from scratch. Returns the detach function.
    */
   attach(cy: CytoscapeType): () => void {
     this.#cy = cy;
@@ -103,6 +108,8 @@ export class GraphCanvas {
       this.#previous = EMPTY_CANVAS_SNAPSHOT;
       this.#badgeLayer = createBadgeLayer(cy);
     }
+    // Before the elements, so each one is styled once, and before the badges, which measure the styled nodes.
+    this.#writeStylesheet(cy);
     this.#writeElements(cy);
 
     const stopSelection = listenForSelection(
@@ -165,6 +172,15 @@ export class GraphCanvas {
     }
   }
 
+  /** Replaces the stylesheet, which restyles every element. */
+  setStylesheet(stylesheet: cytoscape.StylesheetStyle[]): void {
+    this.#stylesheet = stylesheet;
+    this.#styled = null;
+    if (this.#cy) {
+      this.#writeStylesheet(this.#cy);
+    }
+  }
+
   /** Restyles the stale types in place whenever `subscribe` reports them. */
   setStyleSubscriber(subscribe: StyleSubscriber | undefined): void {
     if (subscribe === this.#subscribeStyles) {
@@ -186,6 +202,13 @@ export class GraphCanvas {
     this.#stopDrawingBadges();
     if (this.#cy) {
       this.#drawBadges(this.#cy);
+    }
+  }
+
+  #writeStylesheet(cy: CytoscapeType) {
+    if (this.#stylesheet && this.#styled !== cy) {
+      cy.style(this.#stylesheet);
+      this.#styled = cy;
     }
   }
 
