@@ -143,10 +143,10 @@ describe("planDocsDeploy", () => {
 });
 
 describe("planOutputs", () => {
-  it("writes the action and branch the workflow reads", () => {
+  it("writes the action the workflow reads", () => {
     expect(
       planOutputs({ action: "skip", branch: "3.4.x", message: "unused" }),
-    ).toStrictEqual(["action=skip", "branch=3.4.x"]);
+    ).toStrictEqual(["action=skip"]);
   });
 });
 

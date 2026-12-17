@@ -202,9 +202,9 @@ function nextPage(link: string | null): string | null {
   return link?.match(/<([^>]+)>;\s*rel="next"/)?.[1] ?? null;
 }
 
-/** The step outputs the workflow's `if:` conditions read. */
+/** The step output the workflow's `if:` conditions read. */
 export function planOutputs(plan: DocsPlan): string[] {
-  return [`action=${plan.action}`, `branch=${plan.branch}`];
+  return [`action=${plan.action}`];
 }
 
 function append(file: string | undefined, line: string): void {
