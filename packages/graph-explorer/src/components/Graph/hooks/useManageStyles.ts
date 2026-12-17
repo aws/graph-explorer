@@ -105,11 +105,6 @@ export const getStyles = ({
 
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
-  addDefault(
-    "node.blast-radius-filter-out",
-    toCyNodeStyle(outOfFocusNodeStyle),
-  );
-  addDefault("node.connections-filter-out", toCyNodeStyle(outOfFocusNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
 
   if (isSubwayLayout) {
@@ -117,11 +112,6 @@ export const getStyles = ({
   } else {
     addDefault("edge:selected", toCyEdgeStyle(selectedEdgeStyle));
   }
-  addDefault(
-    "edge.blast-radius-filter-out",
-    toCyEdgeStyle(outOfFocusEdgeStyle),
-  );
-  addDefault("edge.connections-filter-out", toCyEdgeStyle(outOfFocusEdgeStyle));
   addDefault("edge.out-of-focus", toCyEdgeStyle(outOfFocusEdgeStyle));
 
   rootStyles.push({

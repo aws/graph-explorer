@@ -15,11 +15,7 @@ import type {
   GraphNode,
   Selection,
 } from "../Graph.model";
-import type { BlastRadiusConfig } from "../hooks/useBlastRadius";
-import type { ConnectionsFilterConfig } from "../hooks/useConnectionsFilter";
 
-import useBlastRadius from "../hooks/useBlastRadius";
-import useConnectionsFilter from "../hooks/useConnectionsFilter";
 import useUpdateLayout from "../hooks/useRunLayout";
 import { LayoutRunner } from "../layout/LayoutRunner";
 import { seedViewportSize } from "../layout/seedViewportSize";
@@ -30,8 +26,6 @@ type WiringProps = Selection & {
   nodes: GraphNode[];
   edges: GraphEdge[];
   disableSelectionEvents?: boolean;
-  blastRadiusConfig?: BlastRadiusConfig;
-  connectionsFilterConfig?: ConnectionsFilterConfig;
   layout?: LayoutName;
   expandBehavior?: ExpandBehavior;
 };
@@ -54,8 +48,6 @@ function renderWiring(initial: WiringProps) {
       nodes,
       edges,
       disableSelectionEvents = false,
-      blastRadiusConfig,
-      connectionsFilterConfig,
       layout = "F_COSE",
       expandBehavior,
       ...selection
@@ -70,8 +62,6 @@ function renderWiring(initial: WiringProps) {
       autounselectify: false,
       disableSelectionEvents,
     });
-    useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
-    useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
     useUpdateLayout({
       cy,
       runner,
@@ -295,37 +285,6 @@ describe("canvas wiring: selection", () => {
 });
 
 describe("canvas wiring: structure changes", () => {
-  test("marks a node an update adds outside the blast radius", () => {
-    const { cy, update } = renderWiring({
-      nodes,
-      edges,
-      blastRadiusConfig: { referenceNodeIds: ["a"], numHops: 1 },
-    });
-
-    update({ nodes: [...nodes, node("d")] });
-
-    expect({
-      d: cy.$id("d").hasClass("blast-radius-filter-out"),
-      a: cy.$id("a").hasClass("blast-radius-filter-in"),
-    }).toStrictEqual({ d: true, a: true });
-  });
-
-  test("marks a node whose degree an added edge brings into range", () => {
-    const { cy, update } = renderWiring({
-      nodes,
-      edges,
-      connectionsFilterConfig: { isActive: true, numConnections: [2, 100] },
-    });
-    const before = cy.$id("a").hasClass("connections-filter-in");
-
-    update({ edges: [...edges, edge("ac", "a", "c")] });
-
-    expect({
-      before,
-      after: cy.$id("a").hasClass("connections-filter-in"),
-    }).toStrictEqual({ before: false, after: true });
-  });
-
   test("runs the layout once when the first elements arrive", () => {
     const { layoutRuns, update } = renderWiring({ nodes: [], edges: [] });
 

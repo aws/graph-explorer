@@ -19,16 +19,12 @@ import type {
   GraphNode,
   Selection,
 } from "./Graph.model";
-import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
-import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
 import type { BadgeRenderer } from "./hooks/useRenderBadges";
 import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import useBlastRadius from "./hooks/useBlastRadius";
-import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
 import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
 import useManageStyles from "./hooks/useManageStyles";
@@ -82,22 +78,6 @@ export interface GraphProps<
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;
   //property getters
-  /**
-   * Blast Radius Config will configure how the graph will visualize elements near a reference node (inside the blast
-   * radius) or far from any reference nodes (outside the blast radius).
-   * Elements inside the blast radius will get the "blast-radius-filter-in" class
-   * Elements outside the blast radius will get the "blast-radius-filter-out" class.
-   */
-  blastRadiusConfig?: BlastRadiusConfig;
-  /**
-   * Connection Filters will configure how the graph will visualize elements
-   * connected to a reference node.
-   * Elements with connections greater than or equal to the startValue
-   * or less than or equal to the endValue will get the "connections-filter-in" class
-   * Elements with connections less than or equal to the startValue
-   * or greater than or equal to the endValue will get the "connections-filter-out" class.
-   */
-  connectionsFilterConfig?: ConnectionsFilterConfig;
   badgesEnabled?: boolean;
   /**
    * Allows to define as many node badges as needed
@@ -165,8 +145,6 @@ export const Graph = ({
   useAnimation = true,
   pan,
   additionalLayoutsConfig = DEFAULT_LAYOUT_CONFIG,
-  blastRadiusConfig,
-  connectionsFilterConfig,
   onLayoutUpdated,
   minZoom = 0.01,
   maxZoom = 5,
@@ -292,9 +270,6 @@ export const Graph = ({
     getGroupBadges,
     primaryNodeId,
   });
-
-  useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
-  useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
 
   useUpdateLayout({
     cy,
