@@ -59,7 +59,8 @@ export function ColorPopover({
   );
 }
 
-function ColorSwatch({
+/** A round chip filled with a color, as a color field's trigger shows it. */
+export function ColorSwatch({
   color,
   className,
   ...props
