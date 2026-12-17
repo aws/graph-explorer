@@ -15,11 +15,13 @@ import type {
   GraphNode,
   Selection,
 } from "../Graph.model";
+import type { BadgeRenderer } from "../hooks/useRenderBadges";
 
+import useRenderBadges from "../hooks/useRenderBadges";
 import useUpdateLayout from "../hooks/useRunLayout";
 import { LayoutRunner } from "../layout/LayoutRunner";
 import { seedViewportSize } from "../layout/seedViewportSize";
-import { createGraph, edge, node } from "./testing";
+import { createBadgeLayer, createGraph, edge, node } from "./testing";
 import { useGraphCanvas } from "./useGraphCanvas";
 
 type WiringProps = Selection & {
@@ -28,11 +30,13 @@ type WiringProps = Selection & {
   disableSelectionEvents?: boolean;
   layout?: LayoutName;
   expandBehavior?: ExpandBehavior;
+  getNodeBadges?: BadgeRenderer;
 };
 
 /** Wires the canvas hooks in the order `Graph` calls them, and counts its renders. */
 function renderWiring(initial: WiringProps) {
   const cy = createGraph();
+  const badgeLayer = createBadgeLayer(cy);
   seedViewportSize(cy, { width: 800, height: 600 });
   const { createTransport, transports } = createFakeLayoutTransport();
   const runner = new LayoutRunner({
@@ -42,7 +46,7 @@ function renderWiring(initial: WiringProps) {
   });
   let props = initial;
   let renders = 0;
-  const { rerender } = renderHookWithState(() => {
+  const { rerender, unmount } = renderHookWithState(() => {
     renders += 1;
     const {
       nodes,
@@ -50,6 +54,7 @@ function renderWiring(initial: WiringProps) {
       disableSelectionEvents = false,
       layout = "F_COSE",
       expandBehavior,
+      getNodeBadges,
       ...selection
     } = props;
     const canvas = useGraphCanvas({
@@ -61,6 +66,12 @@ function renderWiring(initial: WiringProps) {
       ...selection,
       autounselectify: false,
       disableSelectionEvents,
+    });
+    useRenderBadges({
+      cy,
+      badgesEnabled: false,
+      mounted: true,
+      getNodeBadges,
     });
     useUpdateLayout({
       cy,
@@ -74,6 +85,8 @@ function renderWiring(initial: WiringProps) {
   });
   return {
     cy,
+    badgeLayer,
+    unmount,
     /** Layout runs started so far. */
     layoutRuns: () => transports.flatMap(t => t.commands).length,
     /** Answers the latest layout run with each node `spacing` apart, and lets it apply. */
@@ -362,5 +375,72 @@ describe("canvas wiring: structure changes", () => {
     await finishLastRun(1000);
 
     expect({ zoom: cy.zoom(), pan: cy.pan() }).not.toStrictEqual(camera);
+  });
+});
+
+describe("canvas wiring: badges", () => {
+  function drawnIds(getNodeBadges: {
+    mock: { calls: Parameters<BadgeRenderer>[] };
+  }) {
+    return getNodeBadges.mock.calls.map(([data]) => data.id);
+  }
+
+  test("draws the badges of each node once the canvas fills", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+
+    const { badgeLayer } = renderWiring({ nodes, edges, getNodeBadges });
+
+    expect({
+      drawn: drawnIds(getNodeBadges),
+      clears: badgeLayer.clears(),
+    }).toStrictEqual({ drawn: ["a", "b", "c"], clears: 1 });
+  });
+
+  test("draws again on each Cytoscape render", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+    const { cy } = renderWiring({ nodes, edges, getNodeBadges });
+    getNodeBadges.mockClear();
+
+    cy.emit("render");
+
+    expect(drawnIds(getNodeBadges)).toStrictEqual(["a", "b", "c"]);
+  });
+
+  test("draws with a new renderer at once, and stops calling the old one", () => {
+    const first = vi.fn<BadgeRenderer>(() => []);
+    const second = vi.fn<BadgeRenderer>(() => []);
+    const { cy, update } = renderWiring({
+      nodes,
+      edges,
+      getNodeBadges: first,
+    });
+    first.mockClear();
+
+    update({ getNodeBadges: second });
+    cy.emit("render");
+
+    expect({
+      first: drawnIds(first),
+      second: drawnIds(second),
+    }).toStrictEqual({ first: [], second: ["a", "b", "c", "a", "b", "c"] });
+  });
+
+  test("stops drawing once the renderer is gone or the graph unmounts", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+    const { cy, update, unmount } = renderWiring({
+      nodes,
+      edges,
+      getNodeBadges,
+    });
+    getNodeBadges.mockClear();
+
+    update({ getNodeBadges: undefined });
+    cy.emit("render");
+    update({ getNodeBadges });
+    getNodeBadges.mockClear();
+    unmount();
+    cy.emit("render");
+
+    expect(drawnIds(getNodeBadges)).toStrictEqual([]);
   });
 });
