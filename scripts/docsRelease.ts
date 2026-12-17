@@ -25,8 +25,6 @@ export type GitHubRelease = {
  */
 export type DocsPlan = {
   action: "deploy" | "skip" | "stale" | "wait";
-  /** The highest release's branch, such as `3.4.x`. */
-  branch: string;
   message: string;
 };
 
@@ -69,27 +67,23 @@ export function planDocsDeploy(
   if (branchHead === null) {
     return {
       action: "wait",
-      branch,
       message: `${tag} has no ${branch} branch yet, so the site keeps its current docs. Push ${branch} from ${tag} to deploy them.`,
     };
   }
   if (ref !== `refs/heads/${branch}`) {
     return {
       action: "skip",
-      branch,
       message: `${tag} is the highest release, so only a run on ${branch} deploys the docs.`,
     };
   }
   if (sha !== branchHead) {
     return {
       action: "stale",
-      branch,
       message: `${branch} has moved past ${sha}, so the run on its head commit deploys the docs.`,
     };
   }
   return {
     action: "deploy",
-    branch,
     message: `Deploying the docs from ${branch} at ${sha}, for ${tag}.`,
   };
 }

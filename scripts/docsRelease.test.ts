@@ -101,7 +101,6 @@ describe("planDocsDeploy", () => {
       planDocsDeploy("v3.4.0", "abc123", "refs/heads/3.4.x", "abc123"),
     ).toStrictEqual({
       action: "deploy",
-      branch: "3.4.x",
       message: "Deploying the docs from 3.4.x at abc123, for v3.4.0.",
     });
   });
@@ -111,7 +110,6 @@ describe("planDocsDeploy", () => {
       planDocsDeploy("v3.4.0", "def456", "refs/heads/3.4.x", "abc123"),
     ).toStrictEqual({
       action: "stale",
-      branch: "3.4.x",
       message:
         "3.4.x has moved past abc123, so the run on its head commit deploys the docs.",
     });
@@ -122,7 +120,6 @@ describe("planDocsDeploy", () => {
     ref => {
       expect(planDocsDeploy("v3.4.0", "abc123", ref, "fff000")).toStrictEqual({
         action: "skip",
-        branch: "3.4.x",
         message:
           "v3.4.0 is the highest release, so only a run on 3.4.x deploys the docs.",
       });
@@ -134,7 +131,6 @@ describe("planDocsDeploy", () => {
     ref => {
       expect(planDocsDeploy("v3.5.0", null, ref, "abc123")).toStrictEqual({
         action: "wait",
-        branch: "3.5.x",
         message:
           "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
       });
@@ -144,9 +140,9 @@ describe("planDocsDeploy", () => {
 
 describe("planOutputs", () => {
   it("writes the action the workflow reads", () => {
-    expect(
-      planOutputs({ action: "skip", branch: "3.4.x", message: "unused" }),
-    ).toStrictEqual(["action=skip"]);
+    expect(planOutputs({ action: "skip", message: "unused" })).toStrictEqual([
+      "action=skip",
+    ]);
   });
 });
 
@@ -279,7 +275,6 @@ describe("findDocsPlan", () => {
       findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.5.x", "abc123"),
     ).resolves.toStrictEqual({
       action: "deploy",
-      branch: "3.5.x",
       message: "Deploying the docs from 3.5.x at abc123, for v3.5.0.",
     });
   });
@@ -295,7 +290,6 @@ describe("findDocsPlan", () => {
       findDocsPlan("aws/graph-explorer", "t0ken", "refs/heads/3.4.x", "abc123"),
     ).resolves.toStrictEqual({
       action: "wait",
-      branch: "3.5.x",
       message:
         "v3.5.0 has no 3.5.x branch yet, so the site keeps its current docs. Push 3.5.x from v3.5.0 to deploy them.",
     });
