@@ -41,6 +41,7 @@ describe("useVertexAttributesAsScalars", () => {
         displayValue: "30",
       },
     ] as DisplayAttribute[],
+    isHighlighted: false,
     isBlankNode: false,
     original: {
       types: ["Person"],
@@ -181,6 +182,7 @@ describe("useVertexAttributesAsScalars", () => {
       displayName: "John Doe",
       displayDescription: "A person",
       attributes: [],
+      isHighlighted: false,
       isBlankNode: false,
       original: { types: [] } as any,
     };

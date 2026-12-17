@@ -348,6 +348,7 @@ describe("LoadStylesButton", () => {
             displayLabel: "Airfield",
             displayNameAttribute: "code",
             longDisplayNameAttribute: "city",
+            highlightProperty: "enabled",
           },
         },
         edges: {},
@@ -359,6 +360,7 @@ describe("LoadStylesButton", () => {
     expect(screen.getAllByText("Airfield")).toHaveLength(2);
     expect(screen.getByText("code")).toBeInTheDocument();
     expect(screen.getByText("city")).toBeInTheDocument();
+    expect(screen.getByText("enabled is true")).toBeInTheDocument();
   });
 
   test("labels an unset incoming non-visual property 'Not present'", async () => {
@@ -375,7 +377,7 @@ describe("LoadStylesButton", () => {
     );
 
     await screen.findByRole("checkbox", { name: "Load Airport style" });
-    expect(screen.getAllByText("Not present")).toHaveLength(3);
+    expect(screen.getAllByText("Not present")).toHaveLength(4);
   });
 
   test("shows the incoming non-visual properties an edge style sets", async () => {

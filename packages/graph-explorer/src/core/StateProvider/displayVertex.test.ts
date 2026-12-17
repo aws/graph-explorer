@@ -17,6 +17,7 @@ import {
   createVertexId,
   createVertexType,
   type DisplayAttribute,
+  type EntityProperties,
   displayVertexSelector,
   getAppStore,
   getRawId,
@@ -28,6 +29,7 @@ import {
   useDisplayVerticesInCanvas,
   userVertexStylesAtom,
   type Vertex,
+  type VertexStyleStorage,
 } from "@/core";
 import {
   formatDate,
@@ -532,5 +534,74 @@ describe("useDisplayVerticesInCanvas", () => {
     const after = result.current.get(vertex.id);
     expect(after?.displayDescription).toBe(after?.displayId);
     expect(after?.displayDescription).not.toBe(after?.displayTypes);
+  });
+});
+
+describe("isHighlighted", () => {
+  const person = createVertexType("Person");
+
+  function isHighlighted(
+    attributes: EntityProperties,
+    style: Partial<VertexStyleStorage>,
+  ) {
+    const dbState = new DbState();
+    dbState.addVertexStyle(person, style);
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+      attributes,
+    });
+    const { result } = renderHookWithState(
+      () => useDisplayVertexFromVertex(vertex),
+      dbState,
+    );
+    return result.current.isHighlighted;
+  }
+
+  it.each([true, "true", "True", " TRUE "])(
+    "highlights a vertex whose property is %j by default",
+    value => {
+      expect(
+        isHighlighted({ enabled: value }, { highlightProperty: "enabled" }),
+      ).toBe(true);
+    },
+  );
+
+  it.each([false, "false", "", 0, 1])(
+    "does not highlight a vertex whose property is %j",
+    value => {
+      expect(
+        isHighlighted({ enabled: value }, { highlightProperty: "enabled" }),
+      ).toBe(false);
+    },
+  );
+
+  it("does not highlight a vertex without the property", () => {
+    expect(
+      isHighlighted({ other: true }, { highlightProperty: "enabled" }),
+    ).toBe(false);
+  });
+
+  it("does not highlight when the style names no property", () => {
+    expect(isHighlighted({ enabled: true }, {})).toBe(false);
+  });
+
+  it("does not read inherited object members as properties", () => {
+    expect(
+      isHighlighted(
+        {},
+        {
+          highlightProperty: "toString",
+          highlightValue: String(Object.prototype.toString),
+        },
+      ),
+    ).toBe(false);
+  });
+
+  it("compares against the chosen value", () => {
+    const style = { highlightProperty: "level", highlightValue: "3" };
+
+    expect(isHighlighted({ level: 3 }, style)).toBe(true);
+    expect(isHighlighted({ level: 30 }, style)).toBe(false);
   });
 });

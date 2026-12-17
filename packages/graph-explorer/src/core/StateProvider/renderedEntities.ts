@@ -150,6 +150,7 @@ function createRenderedVertex(vertex: DisplayVertex, neighborCount: number) {
       vertexId: vertex.id,
       displayName: vertex.displayName,
       displayTypes: vertex.displayTypes,
+      isHighlighted: vertex.isHighlighted,
       neighborCount,
     },
   };

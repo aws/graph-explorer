@@ -32,6 +32,8 @@ export type DisplayVertex = {
   displayName: string;
   displayDescription: string;
   attributes: DisplayAttribute[];
+  /** Whether the vertex holds the value its type's style highlights. */
+  isHighlighted: boolean;
   isBlankNode: boolean;
   original: Vertex;
 };
@@ -75,8 +77,38 @@ export function useSelectedDisplayVertices() {
 type DisplayVertexContext = {
   textTransform: TextTransformer;
   isSparql: boolean;
-  styleOf(type: VertexType): VertexTypeStyle;
+  styleOf(type: VertexType): VertexDisplayStyle;
 };
+
+/** The style fields a `DisplayVertex` is derived from. */
+type VertexDisplayStyle = Omit<VertexTypeStyle, "highlightColor">;
+
+/**
+ * Whether the vertex holds the value its type's style highlights. Compares as
+ * text and ignores case, because a flag can be stored as `true` or `"True"`.
+ */
+function matchesHighlight(
+  vertex: Vertex,
+  {
+    highlightProperty,
+    highlightValue,
+  }: Pick<VertexDisplayStyle, "highlightProperty" | "highlightValue">,
+): boolean {
+  if (
+    !highlightProperty ||
+    !Object.hasOwn(vertex.attributes, highlightProperty)
+  ) {
+    return false;
+  }
+  return (
+    normalizeHighlightValue(String(vertex.attributes[highlightProperty])) ===
+    normalizeHighlightValue(highlightValue)
+  );
+}
+
+function normalizeHighlightValue(value: string): string {
+  return value.trim().toLowerCase();
+}
 
 function toDisplayVertex(
   vertex: Vertex,
@@ -131,6 +163,7 @@ function toDisplayVertex(
     displayName,
     displayDescription,
     attributes: sortedAttributes,
+    isHighlighted: matchesHighlight(vertex, vertexStyle),
     isBlankNode: vertex.isBlankNode ?? false,
     original: vertex,
   };
