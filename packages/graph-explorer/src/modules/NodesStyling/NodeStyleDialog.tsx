@@ -96,9 +96,17 @@ export function NodeStyleDialog() {
   );
 }
 
+/** The select value for no highlight, since a select item cannot hold an empty value. */
+const NO_HIGHLIGHT = "~none";
+
 const vertexStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
   longDisplayNameAttribute: z.string(),
+  highlightProperty: z
+    .string()
+    .transform(name => (name === NO_HIGHLIGHT ? undefined : name)),
+  highlightValue: z.string(),
+  highlightColor: colorValueSchema,
   shape: z.enum(SHAPE_STYLES),
   iconUrl: z.string(),
   iconImageType: z.string(),
@@ -109,7 +117,7 @@ const vertexStyleDraftSchema = z.object({
   borderStyle: z.enum(LINE_STYLES),
 }) satisfies z.ZodType<Omit<VertexStyle, "type" | "displayLabel">>;
 
-type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
+type VertexStyleDraft = z.input<typeof vertexStyleDraftSchema>;
 
 /** The fields the dialog edits. Numbers are `undefined` while their input is empty. */
 type VertexStyleDraftValues = Omit<
@@ -122,7 +130,10 @@ type VertexStyleDraftValues = Omit<
 
 function toDraft(style: VertexStyle): VertexStyleDraftValues {
   const { type: _type, displayLabel: _displayLabel, ...draft } = style;
-  return draft;
+  return {
+    ...draft,
+    highlightProperty: draft.highlightProperty ?? NO_HIGHLIGHT,
+  };
 }
 
 function Content({
@@ -159,11 +170,29 @@ function Content({
     }
   }
 
+  const propertyOptions = displayConfig.attributes.map(attr => ({
+    label: attr.displayLabel,
+    value: attr.name,
+  }));
+
+  const highlightOptions = (() => {
+    const { highlightProperty } = vertexStyle;
+    const options = [
+      { label: "None", value: NO_HIGHLIGHT },
+      ...propertyOptions,
+    ];
+    // A loaded style can name a property the schema has not discovered.
+    if (
+      highlightProperty &&
+      !options.some(option => option.value === highlightProperty)
+    ) {
+      options.push({ label: highlightProperty, value: highlightProperty });
+    }
+    return options;
+  })();
+
   const selectOptions = (() => {
-    const options = displayConfig.attributes.map(attr => ({
-      label: attr.displayLabel,
-      value: attr.name,
-    }));
+    const options = [...propertyOptions];
 
     options.unshift({
       label: t("node-type"),
@@ -398,6 +427,55 @@ function Content({
                         </field.Wrapper>
                       )}
                     </form.AppField>
+                  </div>
+                </FieldGroup>
+                <FieldGroup>
+                  <div className="grid grid-cols-3 gap-4">
+                    <form.AppField name="highlightProperty">
+                      {field => (
+                        <field.Wrapper>
+                          <field.Label>Highlight {t("property")}</field.Label>
+                          <field.Select placeholder="Choose property">
+                            {highlightOptions.map(option => (
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                              >
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </field.Select>
+                        </field.Wrapper>
+                      )}
+                    </form.AppField>
+                    <form.Subscribe
+                      selector={state =>
+                        state.values.highlightProperty !== NO_HIGHLIGHT
+                      }
+                    >
+                      {hasHighlight =>
+                        hasHighlight && (
+                          <>
+                            <form.AppField name="highlightValue">
+                              {field => (
+                                <field.Wrapper>
+                                  <field.Label>Highlight Value</field.Label>
+                                  <field.Input />
+                                </field.Wrapper>
+                              )}
+                            </form.AppField>
+                            <form.AppField name="highlightColor">
+                              {field => (
+                                <field.Wrapper>
+                                  <field.Label>Highlight Color</field.Label>
+                                  <field.ColorPopover />
+                                </field.Wrapper>
+                              )}
+                            </form.AppField>
+                          </>
+                        )
+                      }
+                    </form.Subscribe>
                   </div>
                 </FieldGroup>
               </FieldSet>

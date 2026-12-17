@@ -53,6 +53,12 @@ type VertexTypeValues = {
   shape: ShapeStyle;
 };
 
+/** A vertex type's values for a vertex that does not match its highlight, and for one that does. */
+type VertexTypeVariants = {
+  normal: VertexTypeValues;
+  highlighted: VertexTypeValues;
+};
+
 type EdgeTypeValues = {
   color: string;
   "line-color": string;
@@ -101,7 +107,7 @@ type TypeStyleCache = {
 function createTypeStyleCache(store: AppStore): TypeStyleCache {
   const vertexEntries = new Map<
     VertexType,
-    TypeStyleEntry<VertexStyle, VertexTypeValues>
+    TypeStyleEntry<VertexStyle, VertexTypeVariants>
   >();
   const edgeEntries = new Map<
     EdgeType,
@@ -166,14 +172,26 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
   function createVertexEntry(
     type: VertexType,
     style: VertexStyle,
-  ): TypeStyleEntry<VertexStyle, VertexTypeValues> {
+  ): TypeStyleEntry<VertexStyle, VertexTypeVariants> {
     const backgroundImage = canvasBackgroundImage(style);
     if (backgroundImage === null) {
       typesAwaitingIcon.set(type, style);
     }
+    const normal = toVertexTypeValues(style, backgroundImage ?? "none");
+    if (!style.highlightProperty) {
+      return { style, values: { normal, highlighted: normal } };
+    }
+    const highlightedStyle = { ...style, color: style.highlightColor };
     return {
       style,
-      values: toVertexTypeValues(style, backgroundImage ?? "none"),
+      values: {
+        normal,
+        // Both variants draw the same icon, so it resolves for both at once.
+        highlighted: toVertexTypeValues(
+          highlightedStyle,
+          canvasBackgroundImage(highlightedStyle) ?? "none",
+        ),
+      },
     };
   }
 
@@ -185,7 +203,7 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
   function resolveNewVertexTypes(
     cy: cytoscape.Core,
     type: VertexType,
-  ): TypeStyleEntry<VertexStyle, VertexTypeValues> {
+  ): TypeStyleEntry<VertexStyle, VertexTypeVariants> {
     const typeStyle = vertexStyleOf(type);
     const otherStyles = new Map<VertexType, VertexStyle>();
     cy.nodes("[type]").forEach(node => {
@@ -210,9 +228,10 @@ function createTypeStyleCache(store: AppStore): TypeStyleCache {
   return {
     vertexValues(vertex) {
       const type: VertexType = vertex.data("type");
-      return (
+      const { normal, highlighted } = (
         vertexEntries.get(type) ?? resolveNewVertexTypes(vertex.cy(), type)
       ).values;
+      return vertex.data("isHighlighted") ? highlighted : normal;
     },
     edgeValues(edge) {
       const type: EdgeType = edge.data("type");

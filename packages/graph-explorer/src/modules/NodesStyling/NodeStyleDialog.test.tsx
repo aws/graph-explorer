@@ -96,6 +96,45 @@ describe("NodeStyleDialog", () => {
     });
   });
 
+  test("edits an existing highlight", async () => {
+    const user = userEvent.setup();
+    const { store } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { highlightProperty: "enabled" }),
+    );
+
+    await open(user);
+    const value = screen.getByRole("textbox", { name: "Highlight Value" });
+    expect(value).toHaveValue("true");
+    await user.clear(value);
+    await user.type(value, "yes");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      highlightProperty: "enabled",
+      highlightValue: "yes",
+    });
+  });
+
+  test("hides the highlight value and color until a property is chosen", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+
+    // The label names a property in the words of the query language, which is random here.
+    expect(
+      screen.getByRole("combobox", { name: /^Highlight .*Property$/ }),
+    ).toHaveTextContent("None");
+    expect(
+      screen.queryByRole("textbox", { name: "Highlight Value" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Highlight Color" }),
+    ).toBeNull();
+  });
+
   test("Cancel writes nothing", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog();

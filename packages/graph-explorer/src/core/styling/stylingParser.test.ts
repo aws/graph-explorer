@@ -7,6 +7,7 @@ import {
   parseStylingPayload,
   parseStylingPayloadForVersion,
   StylingParseError,
+  toVertexFileEntry,
 } from "./stylingParser";
 
 /** Parses, asserting failure, and returns the thrown issues for inspection. */
@@ -876,5 +877,61 @@ describe("parseStylingPayloadForVersion", () => {
     ).toThrow(
       new FileEnvelopeError("No styling parser for format generation 2"),
     );
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — STYLING FILES
+ *
+ * Files saved before highlights existed have none of the highlight fields, and
+ * must load with no highlight. DO NOT delete without a migration.
+ */
+describe("backward compatibility: vertex highlights", () => {
+  const person = createVertexType("Person");
+
+  test("loads a file without highlight fields", () => {
+    const result = parseStylingPayload({
+      vertices: { Person: { color: "#ff0000" } },
+      edges: {},
+    });
+
+    expect(result.droppedFields).toStrictEqual([]);
+    expect(result.vertexStyles.get(person)).toStrictEqual({
+      type: person,
+      color: "#ff0000",
+    });
+  });
+
+  test("round-trips the highlight fields", () => {
+    const style = {
+      type: person,
+      highlightProperty: "enabled",
+      highlightValue: "true",
+      highlightColor: "#ff0000",
+    };
+
+    const result = parseStylingPayload({
+      vertices: { Person: toVertexFileEntry(style) },
+      edges: {},
+    });
+
+    expect(result.vertexStyles.get(person)).toStrictEqual(style);
+  });
+
+  test("leaves out only an invalid highlight color", () => {
+    const result = parseStylingPayload({
+      vertices: {
+        Person: { highlightProperty: "enabled", highlightColor: "url(x)" },
+      },
+      edges: {},
+    });
+
+    expect(result.droppedFields.map(({ field }) => field)).toStrictEqual([
+      "highlightColor",
+    ]);
+    expect(result.vertexStyles.get(person)).toStrictEqual({
+      type: person,
+      highlightProperty: "enabled",
+    });
   });
 });

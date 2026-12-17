@@ -141,6 +141,48 @@ describe("useGraphStyles", () => {
     dbState.activeSchema.edges = [];
   });
 
+  describe("highlighted vertices", () => {
+    const BLUE = "#0000ff";
+    const RED = "#ff0000";
+
+    function drawPeople() {
+      withVertexType("Person", {
+        color: BLUE,
+        highlightProperty: "enabled",
+        highlightColor: RED,
+      });
+      const { result } = renderStyles();
+      const element = (id: string, isHighlighted: boolean) => ({
+        group: "nodes" as const,
+        data: { id, type: "Person", isHighlighted },
+      });
+      const cy = createHeadlessGraph(getStyles(result), [
+        element("enabled", true),
+        element("plain", false),
+      ]);
+      const colorOf = (id: string) =>
+        String(cy.getElementById(id).style("background-color"));
+      return { cy, colorOf };
+    }
+
+    it("draws only a highlighted vertex in the highlight color", () => {
+      const { colorOf } = drawPeople();
+
+      expect(colorOf("enabled")).toBe("rgb(255,0,0)");
+      expect(colorOf("plain")).toBe("rgb(0,0,255)");
+    });
+
+    it("recolors a vertex when its highlight changes", () => {
+      const { cy, colorOf } = drawPeople();
+
+      cy.getElementById("enabled").data({ isHighlighted: false });
+      cy.getElementById("plain").data({ isHighlighted: true });
+
+      expect(colorOf("enabled")).toBe("rgb(0,0,255)");
+      expect(colorOf("plain")).toBe("rgb(255,0,0)");
+    });
+  });
+
   it("serves every type through one node rule and one edge rule", () => {
     withVertexType("Person", {});
     withVertexType("Company", {});
