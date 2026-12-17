@@ -87,7 +87,7 @@ export function planDocsDeploy(
   if (!containsTag) {
     return {
       action: "wait",
-      message: `${branch} at ${sha} doesn't contain ${tag}, so the site keeps its current docs. Merge ${tag} into ${branch} to deploy them.`,
+      message: `${branch} at ${sha} doesn't contain ${tag}, so the site keeps its current docs. Tag each release on a ${branch} commit. To recover, publish a patch release tagged on ${branch}.`,
     };
   }
   return {

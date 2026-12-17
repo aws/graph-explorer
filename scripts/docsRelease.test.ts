@@ -124,7 +124,7 @@ describe("planDocsDeploy", () => {
     ).toStrictEqual({
       action: "wait",
       message:
-        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Merge v3.5.1 into 3.5.x to deploy them.",
+        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Tag each release on a 3.5.x commit. To recover, publish a patch release tagged on 3.5.x.",
     });
   });
 
@@ -340,7 +340,7 @@ describe("findDocsPlan", () => {
     ).resolves.toStrictEqual({
       action: "wait",
       message:
-        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Merge v3.5.1 into 3.5.x to deploy them.",
+        "3.5.x at abc123 doesn't contain v3.5.1, so the site keeps its current docs. Tag each release on a 3.5.x commit. To recover, publish a patch release tagged on 3.5.x.",
     });
   });
 
