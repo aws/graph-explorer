@@ -212,7 +212,7 @@ The site updates when the second pull request merges.
 
 When you publish a release that becomes the highest release, push its `X.Y.x` branch from the release tag after you publish. The push deploys the site. Publishing a release doesn't run the workflow, so if the branch already existed, make sure it contains the release tag's commit, then run `gh workflow run deploy-docs.yml --ref X.Y.x`. Until the branch exists, the site keeps the docs of the previous release, and any run of the workflow warns that the branch is missing. A patch for an older minor leaves the site as it was.
 
-A run on another ref skips, a run on an older commit of the highest release's branch stops, and every run waits while that branch is missing or its head doesn't contain the release tag's commit. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
+A run on another ref skips, a run on an older commit of the highest release's branch stops, and every run waits while that branch is missing or its head doesn't contain the release tag's commit. So tag each patch release on a commit of its `X.Y.x` branch. A squash merge doesn't bring a tag's commit into the branch's history, so if a release was tagged elsewhere, publish a patch release tagged on the branch to deploy again. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
 
 ## Managing dependencies
 
