@@ -68,13 +68,14 @@ export function recordRestyles(cy: cytoscape.Core): string[] {
 }
 
 /**
- * Gives a headless `cy` a container, a viewport of 800 by 600, a zoom range that draws badges, and a stand-in for the `cytoscape-canvas` layer, which needs a real canvas.
+ * Gives a headless `cy` a container, a viewport of 800 by 600, and a stand-in for the `cytoscape-canvas` layer, which needs a real canvas.
  */
-export function createBadgeLayer(cy: CytoscapeType) {
+export function stubBadgeLayer(cy: CytoscapeType) {
   const { context } = createRecordingCanvasContext();
   let clears = 0;
   let layers = 0;
-  const canvas = { getContext: () => context } as unknown as HTMLCanvasElement;
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "getContext").mockImplementation(() => context);
   const layer: CytoscapeCanvas = {
     cyCanvas: () => layer,
     getCanvas: () => canvas,
@@ -84,8 +85,6 @@ export function createBadgeLayer(cy: CytoscapeType) {
     resetTransform: () => {},
     setTransform: () => {},
   };
-  cy.minZoom(0.01);
-  cy.maxZoom(5);
   vi.spyOn(cy, "width").mockReturnValue(800);
   vi.spyOn(cy, "height").mockReturnValue(600);
   vi.spyOn(cy, "container").mockReturnValue(document.createElement("div"));

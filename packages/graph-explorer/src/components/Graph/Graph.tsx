@@ -10,6 +10,7 @@ import {
 import { DEFAULT_LAYOUT_NAME, type LayoutName } from "@/core/graphLayout";
 import { cn } from "@/utils";
 
+import type { BadgeRenderer } from "./canvas/canvasBadges";
 import type { CanvasEventHandlers } from "./canvas/canvasEvents";
 import type {
   Config,
@@ -20,14 +21,12 @@ import type {
   Selection,
 } from "./Graph.model";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
-import type { BadgeRenderer } from "./hooks/useRenderBadges";
 import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
 import useInitCytoscape from "./hooks/useInitCytoscape";
 import useManageStyles from "./hooks/useManageStyles";
-import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
 import {
   type GraphLayoutHandle,
@@ -87,18 +86,6 @@ export interface GraphProps<
    */
   getNodeBadges?: BadgeRenderer;
   /**
-   * Allows to define as many group badges as needed
-   * @param group - node data
-   * @param boundingBox - actual node bounding box.
-   *                    - (x, y) coordinates are the top-left corner of square that contains the node
-   * @param context - CanvasRenderingContext2D allows to draw any figure into the badge canvas
-   */
-  getGroupBadges?: BadgeRenderer;
-  /**
-   * (Optional) Node Id set as primary
-   */
-  primaryNodeId?: string;
-  /**
    * By default, if clicking on graph, nodes, or edges, the selection
    * state change. If "disableSelectionEvents" is true, the selection is
    * only managed by changes in "selectedNodesIds", "selectedEdgesIds", and
@@ -118,7 +105,6 @@ export interface GraphProps<
 const DEFAULT_LAYOUT_CONFIG = {};
 
 export const Graph = ({
-  primaryNodeId,
   nodes,
   edges,
   selectedNodesIds,
@@ -160,7 +146,6 @@ export const Graph = ({
   outOfFocusNodesIds = EMPTY_SET,
   outOfFocusEdgesIds = EMPTY_SET,
   getNodeBadges,
-  getGroupBadges,
   onGroupClick,
   onGroupDoubleClick,
   onNodeMouseDown,
@@ -198,8 +183,19 @@ export const Graph = ({
     userZoomingEnabled,
   });
 
-  const mounted = !!cy;
   const runner = useLayoutRunner(cy);
+
+  // Sets the stylesheet before the canvas attaches, so the first badge draw reads the graph's styles.
+  useManageStyles({
+    cy,
+    styles,
+    layout,
+    badgesEnabled,
+    defaultNodeLabelAttribute,
+    hideDefaultNodeLabels,
+    defaultEdgeLabelAttribute,
+    hideDefaultEdgeLabels,
+  });
 
   const canvas = useGraphCanvas({
     cy,
@@ -213,6 +209,7 @@ export const Graph = ({
     autounselectify,
     disableSelectionEvents,
     subscribeStyles,
+    getNodeBadges,
     onSelectedElementIdsChange,
     onSelectedEdgesIdsChange,
     onSelectedNodesIdsChange,
@@ -232,26 +229,6 @@ export const Graph = ({
     onNodeMouseOut,
     onEdgeMouseOut,
     onEdgeMouseOver,
-  });
-
-  useManageStyles({
-    cy,
-    styles,
-    layout,
-    badgesEnabled,
-    defaultNodeLabelAttribute,
-    hideDefaultNodeLabels,
-    defaultEdgeLabelAttribute,
-    hideDefaultEdgeLabels,
-  });
-
-  useRenderBadges({
-    cy,
-    badgesEnabled,
-    mounted,
-    getNodeBadges,
-    getGroupBadges,
-    primaryNodeId,
   });
 
   useUpdateLayout({

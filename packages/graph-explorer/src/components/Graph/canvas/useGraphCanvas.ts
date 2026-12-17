@@ -7,6 +7,7 @@ import type {
   Selection,
 } from "../Graph.model";
 import type { StyleSubscriber } from "../hooks/useManageStyles";
+import type { BadgeRenderer } from "./canvasBadges";
 
 import { type CanvasHandlers, GraphCanvas } from "./GraphCanvas";
 
@@ -24,6 +25,8 @@ export type UseGraphCanvasProps = CanvasHandlers &
     disableSelectionEvents?: boolean;
     /** Lets function mappers in the styles signal that their values changed, so the canvas restyles in place. */
     subscribeStyles?: StyleSubscriber;
+    /** Draws each node's badges on an overlay canvas. */
+    getNodeBadges?: BadgeRenderer;
   };
 
 const NO_IDS: string[] = [];
@@ -41,6 +44,7 @@ export function useGraphCanvas({
   autounselectify = false,
   disableSelectionEvents = false,
   subscribeStyles,
+  getNodeBadges,
   ...handlers
 }: UseGraphCanvasProps): GraphCanvas {
   const [canvas] = useState(() => new GraphCanvas());
@@ -69,6 +73,10 @@ export function useGraphCanvas({
   useEffect(() => {
     canvas.setStyleSubscriber(subscribeStyles);
   }, [canvas, subscribeStyles]);
+
+  useEffect(() => {
+    canvas.setBadgeRenderer(getNodeBadges);
+  }, [canvas, getNodeBadges]);
 
   useEffect(() => {
     if (cy) {
