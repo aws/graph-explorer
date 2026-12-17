@@ -63,9 +63,9 @@ type CytoscapeCore = {
 };
 
 const graphPlacement: Placement = {
-  "(num)48": [0.549, 0.2],
-  "(num)8": [0.354, 0.7],
-  "(num)22": [0.624, 0.8],
+  "vn:48": [0.549, 0.2],
+  "vn:8": [0.354, 0.7],
+  "vn:22": [0.624, 0.8],
 };
 
 const schemaPlacement: Placement = {
