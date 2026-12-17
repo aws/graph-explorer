@@ -40,6 +40,15 @@ The cases below are Important.
 - A default the doc marks as an accepted risk is not a guarantee. Raise one as a Nit, naming the control the doc offers, when the change touches or relies on that default. A change that widens it is Important.
 - Graph Explorer owns untrusted input: database data, imported files, and connection links.
 
+## Merge risk
+
+Merge-risk scoring reads this section to find where a wrong change costs the most. A change in one of these areas gets a close read, and the score names the area.
+
+- **Saved and exported data:** persisted atoms and their migrations in `packages/graph-explorer/src/core/StateProvider/`, connection files and the default connection in `packages/graph-explorer/src/connections/`, and the file formats in `packages/graph-explorer/src/core/fileEnvelope/`, `packages/graph-explorer/src/core/styling/`, and `packages/graph-explorer/src/core/connectionLink/`. A change to what these write is a one-way door when an older release can't read the new shape.
+- **Queries:** `packages/graph-explorer/src/connector/`, above all `queryFragment.ts` and the shared code in `connector/queries/`. A change here can send a query the user's database can't run, and a change to shared code reaches every query language.
+- **The proxy server:** `packages/graph-explorer-proxy-server/src/`. It holds the guarantees in the security model, so any change here is a security surface.
+- **Configuration and startup:** environment variables, `Dockerfile`, and `docker-entrypoint.sh`. A rename or a new default changes running deployments on upgrade.
+
 ## Verification bar
 
 - Every Important finding names its evidence. Without it, post the finding as a Nit or drop it.

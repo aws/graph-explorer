@@ -106,6 +106,55 @@ describe("backward compatibility: schemaViewLayout layoutAlgorithm", () => {
   });
 });
 
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Versions before the minimap stored no `showMinimap`, and the minimap shows
+ * when the key is absent. Those versions parse the layout with a non-strict
+ * object schema, which drops keys it does not know instead of rejecting the
+ * layout, so an older version still reads a layout this version wrote, minus
+ * `showMinimap`.
+ *
+ * DO NOT delete or weaken these tests without confirming that all persisted
+ * data has been transformed or that the old values are no longer in the wild.
+ */
+describe("backward compatibility: schemaViewLayout showMinimap", () => {
+  const storedWithout: SchemaViewLayout = {
+    activeSidebarItem: "styles",
+    sidebar: { width: 420 },
+    detailsAutoOpenOnSelection: false,
+    layoutAlgorithm: "DAGRE_LR",
+  };
+  const storedWith: SchemaViewLayout = { ...storedWithout, showMinimap: false };
+  const parsers = [
+    {
+      name: "parseStored",
+      parse: (stored: unknown) => schemaViewLayoutCodec.parseStored(stored),
+    },
+    {
+      name: "deserialize",
+      parse: (stored: unknown) =>
+        schemaViewLayoutCodec.deserialize(JSON.stringify(stored)),
+    },
+  ];
+
+  describe.each(parsers)("$name", ({ parse }) => {
+    it("reads a layout without showMinimap unchanged", () => {
+      expect(parse(storedWithout)).toStrictEqual(storedWithout);
+    });
+
+    it("reads a layout with showMinimap", () => {
+      expect(parse(storedWith)).toStrictEqual(storedWith);
+    });
+
+    it("drops a key it does not know, as an older version drops showMinimap", () => {
+      expect(
+        parse({ ...storedWithout, keyFromNewerVersion: true }),
+      ).toStrictEqual(storedWithout);
+    });
+  });
+});
+
 describe("schemaViewLayoutCodec", () => {
   test("round-trips a layout through serialize/deserialize", () => {
     const layout: SchemaViewLayout = {

@@ -3,7 +3,7 @@
 # .node-version and the pnpm in packageManager, and hands vp run to the
 # project's installed vite-plus. So the tag can differ from the vite-plus
 # catalog version. Pinned by digest.
-FROM ghcr.io/voidzero-dev/vite-plus:1.10.0@sha256:957b6ca9cd859e902b1f7ad41fc280dfeb9b7756f7c994fc7e75474cfa7c69bc AS toolchain
+FROM ghcr.io/voidzero-dev/vite-plus:1.11.0@sha256:de9062a69cb8f919a906a0aa0d8644add6f245f492308ac3875c74f7446c979f AS toolchain
 WORKDIR /app
 
 FROM toolchain AS build
@@ -34,7 +34,7 @@ RUN vp install --prod --frozen-lockfile --ignore-scripts --filter graph-explorer
 # nothing newer to install.
 # openssl generates the self-signed certificate at startup. yum, dnf, and
 # python3 come with the base image and are stripped.
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261211.0@sha256:9de81335e303741c2ec502a073ab4a4f8c81f0fca8c9e69331c60f93960d9072 AS runtime
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261215.0@sha256:e21d9648cbc2158506b0f7568656266afcdc76d9cc2d122b4161ac5f3c549f89 AS runtime
 RUN yum install -y openssl && \
     yum clean all && \
     rpm -qa 'python3*' | while read pkg; do rpm -e --nodeps "$pkg"; done && \

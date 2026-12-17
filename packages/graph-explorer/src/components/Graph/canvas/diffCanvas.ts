@@ -53,8 +53,13 @@ export type EdgeMove = { id: string; source: string; target: string };
 
 export type FocusChange = { id: string; outOfFocus: boolean };
 
+/** An element to add, whose id is always set. */
+export type AddedElement = cytoscape.ElementDefinition & {
+  data: { id: string };
+};
+
 export type ElementsDiff = {
-  added: cytoscape.ElementDefinition[];
+  added: AddedElement[];
   removed: string[];
   changed: DataPatch[];
 };

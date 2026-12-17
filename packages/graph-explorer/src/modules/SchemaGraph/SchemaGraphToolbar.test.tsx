@@ -63,4 +63,40 @@ describe("SchemaGraphToolbar", () => {
       layoutAlgorithm: "KLAY_TB",
     });
   });
+
+  test("the Minimap button shows the minimap when the stored layout has no value", () => {
+    const { showMinimap: _, ...layout } = createRandomSchemaViewLayout();
+    renderToolbar(layout);
+
+    expect(screen.getByRole("button", { name: "Minimap" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("the Minimap button hides and shows the minimap in the stored layout", async () => {
+    const user = userEvent.setup();
+    const layout: SchemaViewLayout = {
+      ...createRandomSchemaViewLayout(),
+      showMinimap: true,
+    };
+    const store = renderToolbar(layout);
+    const button = screen.getByRole("button", { name: "Minimap" });
+
+    await user.click(button);
+
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(store.get(schemaViewLayoutAtom)).toStrictEqual({
+      ...layout,
+      showMinimap: false,
+    });
+
+    await user.click(button);
+
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(store.get(schemaViewLayoutAtom)).toStrictEqual({
+      ...layout,
+      showMinimap: true,
+    });
+  });
 });

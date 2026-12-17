@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-
 import type { DrawBoxWithAdornmentOptions } from "@/components/utils";
 import type {
   AutoBoundingBox,
@@ -29,15 +27,6 @@ export type BadgeRenderer = (
     zoomLevel: "medium" | "large";
   },
 ) => Array<Badge | undefined>;
-
-export interface UseRenderBadgesProps {
-  cy?: CytoscapeType;
-  badgesEnabled: boolean;
-  mounted: boolean;
-  getNodeBadges?: BadgeRenderer;
-  getGroupBadges?: BadgeRenderer;
-  primaryNodeId?: string;
-}
 
 // Model units past the viewport edge that still draw badges: culling tests node centers, and a badge reaches about 45 units from its node's center.
 const VIEWPORT_MARGIN = 60;
@@ -108,73 +97,48 @@ export function drawNodeBadges(
   });
 }
 
-const useRenderBadges = ({
-  cy,
-  badgesEnabled,
-  mounted,
-  getNodeBadges,
-  getGroupBadges,
-}: UseRenderBadgesProps) => {
-  const layerRef = useRef<CytoscapeCanvas | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+/** Creates the overlay canvas that badges draw on, or returns null for a headless instance or when the `cytoscape-canvas` plugin is missing. */
+export function createBadgeLayer(cy: CytoscapeType): CytoscapeCanvas | null {
+  if (!cy.cyCanvas || !cy.container()) {
+    return null;
+  }
+  try {
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore - zIndex is allowed
+    return cy.cyCanvas({ zIndex: 20 });
+  } catch (e) {
+    if (env.DEV)
+      console.error(
+        "If you want to render badges you need to install the " +
+          "cytoscape-canvas plugin first, see the documentation " +
+          "for more information",
+        e,
+      );
+    return null;
+  }
+}
 
-  useEffect(() => {
-    if (cy && cy.cyCanvas) {
-      try {
-        // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore - zIndex is allowed
-        layerRef.current = cy.cyCanvas({ zIndex: 20 });
-        canvasRef.current = layerRef.current.getCanvas() ?? null;
-      } catch (e) {
-        if (env.DEV)
-          console.error(
-            "If you want to render badges you need to install the " +
-              "cytoscape-canvas plugin first, see the documentation " +
-              "for more information",
-            e,
-          );
-        return;
-      }
-    } else {
-      layerRef.current = canvasRef.current = null;
-    }
-  }, [cy]);
-
-  useEffect(() => {
-    if (!cy) {
+/** Draws the node badges on `layer` now and after each Cytoscape render, until the returned function is called. */
+export function drawBadgesOnRender(
+  cy: CytoscapeType,
+  layer: CytoscapeCanvas,
+  getNodeBadges: BadgeRenderer,
+): () => void {
+  const context = layer.getCanvas().getContext("2d");
+  const draw = () => {
+    if (!context) {
       return;
     }
+    layer.resetTransform(context);
+    layer.clear(context);
+    layer.setTransform(context);
 
-    const container = cy.container();
-    if (!container || !mounted || !getNodeBadges) {
-      return;
-    }
-    if (layerRef.current && canvasRef.current) {
-      const canvas = canvasRef.current;
-      const layer = layerRef.current;
-      const context = canvas.getContext("2d");
-      const onCanvasResize = () => {
-        if (!context) {
-          return;
-        }
-        layer.resetTransform(context);
-        layer.clear(context);
-        layer.setTransform(context);
+    drawNodeBadges(cy, context, getNodeBadges);
+  };
 
-        drawNodeBadges(cy, context, getNodeBadges);
-      };
-
-      // Run once to render the initial badges and when the dependencies change
-      onCanvasResize();
-
-      // Wire up the resize event to re-render the badges
-      cy.on("render", onCanvasResize);
-
-      return () => {
-        cy.off("render", onCanvasResize);
-      };
-    }
-  }, [cy, badgesEnabled, mounted, getNodeBadges, getGroupBadges]);
-};
-
-export default useRenderBadges;
+  draw();
+  cy.on("render", draw);
+  return () => {
+    cy.off("render", draw);
+  };
+}

@@ -4,16 +4,9 @@ import { useLayer, useMousePositionAsTrigger } from "react-laag";
 import type {
   ElementEventCallback,
   GraphEventCallback,
-} from "@/components/Graph/hooks/useAddClickEvents";
+} from "@/components/Graph/canvas/canvasEvents";
+import type { EdgeId, RenderedEdge, RenderedVertex, VertexId } from "@/core";
 
-import {
-  type EdgeId,
-  getEdgeIdFromRenderedEdgeId,
-  getVertexIdFromRenderedVertexId,
-  type RenderedEdge,
-  type RenderedVertex,
-  type VertexId,
-} from "@/core";
 import { useClickOutside } from "@/utils";
 
 function useContextMenu() {
@@ -75,7 +68,7 @@ function useContextMenu() {
       clientY: parentBounds.top + bounds.top + bounds.height / 2,
       clientX: parentBounds.left + bounds.left + bounds.width,
     });
-    setContextNodeId(getVertexIdFromRenderedVertexId(node.id));
+    setContextNodeId(node.vertexId);
   };
 
   const onEdgeRightClick: ElementEventCallback<RenderedEdge["data"]> = (
@@ -95,7 +88,7 @@ function useContextMenu() {
       clientY: event.renderedPosition.y + parentBounds.top,
       clientX: event.renderedPosition.x + parentBounds.left,
     });
-    setContextEdgeId(getEdgeIdFromRenderedEdgeId(edge.id));
+    setContextEdgeId(edge.edgeId);
     event.preventDefault();
   };
 

@@ -3,7 +3,7 @@ import { onTestFinished } from "vite-plus/test";
 
 import type { GraphProps } from "@/components/Graph";
 
-import { getStyles } from "@/components/Graph/hooks/useManageStyles";
+import { getStyles } from "@/components/Graph/canvas/canvasStyles";
 
 /** Applies the app's full stylesheet to headless Cytoscape elements so a test reads the style a user sees. */
 export function createHeadlessGraph(

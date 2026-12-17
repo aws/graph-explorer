@@ -226,6 +226,20 @@ pnpm add react --filter graph-explorer
 pnpm add -D supertest --filter graph-explorer-proxy-server
 ```
 
+### Share one pnpm store across worktrees
+
+pnpm's [global virtual store](https://pnpm.io/git-worktrees) lets every checkout link to one shared copy of each package instead of its own copy in `node_modules`. It is optional, and the Docker build uses the default layout. Use it only when every worktree that shares the store is code you trust.
+
+To opt in, set the environment variable in your shell profile:
+
+```bash
+export pnpm_config_virtual_store_type=global
+```
+
+Then run `pnpm install` in each checkout. Set the variable for every pnpm command. When it is missing, pnpm reinstalls the default layout before commands such as `pnpm exec`.
+
+The global store has no hidden hoisting, so TypeScript finds only the packages that each dependency declares. When a dependency's types import a package that it doesn't declare, `vp check` fails only in this layout. CI runs `pnpm checks` in both layouts to catch it. To fix it, add the missing package to `packageExtensions` in `pnpm-workspace.yaml`, as the existing entries do: an optional `peerDependencies` entry for a package the app already depends on, such as `@types/react`, or a `dependencies` entry otherwise. Then run `pnpm install` and commit `pnpm-lock.yaml`.
+
 ## Releases
 
 ### Preparation of a release

@@ -1,10 +1,8 @@
 import type cytoscape from "cytoscape";
 
-import { useEffect } from "react";
-
 import type { CytoscapeType } from "../Graph.model";
+import type { StaleTypes } from "./restyleTypes";
 
-import { restyleTypes, type StaleTypes } from "../canvas/restyleTypes";
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
 import defaultNodeStyle from "../styles/defaultNodeStyle";
 import defaultSubwayEdgeStyles from "../styles/defaultSubwayEdgeStyles";
@@ -24,9 +22,7 @@ export const getStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy" | "subscribeStyles" | "layout"> & {
-  isSubwayLayout: boolean;
-}) => {
+}: StylesheetOptions): cytoscape.StylesheetStyle[] => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
 
   if (!hideDefaultNodeLabels) {
@@ -105,11 +101,6 @@ export const getStyles = ({
 
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
-  addDefault(
-    "node.blast-radius-filter-out",
-    toCyNodeStyle(outOfFocusNodeStyle),
-  );
-  addDefault("node.connections-filter-out", toCyNodeStyle(outOfFocusNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
 
   if (isSubwayLayout) {
@@ -117,11 +108,6 @@ export const getStyles = ({
   } else {
     addDefault("edge:selected", toCyEdgeStyle(selectedEdgeStyle));
   }
-  addDefault(
-    "edge.blast-radius-filter-out",
-    toCyEdgeStyle(outOfFocusEdgeStyle),
-  );
-  addDefault("edge.connections-filter-out", toCyEdgeStyle(outOfFocusEdgeStyle));
   addDefault("edge.out-of-focus", toCyEdgeStyle(outOfFocusEdgeStyle));
 
   rootStyles.push({
@@ -170,64 +156,15 @@ export function drawnTypesOn(cy: CytoscapeType): () => ReadonlySet<string> {
   };
 }
 
-export type UseManageStylesProps = {
-  cy?: CytoscapeType;
+/** What the canvas stylesheet is built from. */
+export type StylesheetOptions = {
   styles?: {
     [selector: string]: StyleSelector;
   };
-  subscribeStyles?: StyleSubscriber;
-  layout: string;
+  isSubwayLayout: boolean;
   badgesEnabled?: boolean;
   hideDefaultNodeLabels?: boolean;
   defaultNodeLabelAttribute?: string;
   hideDefaultEdgeLabels?: boolean;
   defaultEdgeLabelAttribute?: string;
 };
-
-const useManageStyles = ({
-  cy,
-  styles,
-  subscribeStyles,
-  layout,
-  badgesEnabled,
-  hideDefaultEdgeLabels,
-  defaultNodeLabelAttribute,
-  hideDefaultNodeLabels,
-  defaultEdgeLabelAttribute,
-}: UseManageStylesProps) => {
-  // The stylesheet only reads whether the layout is Subway, so other layout switches keep it.
-  const isSubwayLayout = layout.includes("SUBWAY_");
-  useEffect(() => {
-    if (cy) {
-      const newStyles = getStyles({
-        styles,
-        isSubwayLayout,
-        badgesEnabled,
-        defaultNodeLabelAttribute,
-        hideDefaultEdgeLabels,
-        defaultEdgeLabelAttribute,
-        hideDefaultNodeLabels,
-      });
-      cy.style(newStyles);
-    }
-  }, [
-    cy,
-    styles,
-    isSubwayLayout,
-    hideDefaultEdgeLabels,
-    hideDefaultNodeLabels,
-    badgesEnabled,
-    defaultNodeLabelAttribute,
-    defaultEdgeLabelAttribute,
-  ]);
-
-  useEffect(() => {
-    if (!cy || !subscribeStyles) {
-      return;
-    }
-    // Re-runs the stale types' mappers without rebuilding the stylesheet.
-    return subscribeStyles(stale => restyleTypes(cy, stale), drawnTypesOn(cy));
-  }, [cy, subscribeStyles]);
-};
-
-export default useManageStyles;

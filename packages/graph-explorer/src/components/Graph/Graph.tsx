@@ -1,9 +1,5 @@
 import cytoscape from "cytoscape";
 import cyCanvas from "cytoscape-canvas";
-import d3Force from "cytoscape-d3-force";
-import dagre from "cytoscape-dagre";
-import fcose from "cytoscape-fcose";
-import klay from "cytoscape-klay";
 import {
   type ComponentPropsWithoutRef,
   memo,
@@ -14,6 +10,9 @@ import {
 import { DEFAULT_LAYOUT_NAME, type LayoutName } from "@/core/graphLayout";
 import { cn } from "@/utils";
 
+import type { BadgeRenderer } from "./canvas/canvasBadges";
+import type { CanvasEventHandlers } from "./canvas/canvasEvents";
+import type { StyleSelector, StyleSubscriber } from "./canvas/canvasStyles";
 import type {
   Config,
   CytoscapeType,
@@ -22,34 +21,24 @@ import type {
   GraphNode,
   Selection,
 } from "./Graph.model";
-import type { UseAddClickEvents } from "./hooks/useAddClickEvents";
-import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
-import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
-import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
-import type { BadgeRenderer } from "./hooks/useRenderBadges";
+import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import { createLayout, type LayoutsConfig } from "./helpers/layout";
-import useAddClickEvents from "./hooks/useAddClickEvents";
-import useBlastRadius from "./hooks/useBlastRadius";
-import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
-import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
-import useManageElementsSelection from "./hooks/useManageElementsSelection";
-import useManageStyles from "./hooks/useManageStyles";
-import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
+import {
+  type GraphLayoutHandle,
+  useGraphLayoutHandle,
+} from "./layout/useGraphLayoutHandle";
+import { useLayoutRunner } from "./layout/useLayoutRunner";
+import { GraphMinimap } from "./minimap/GraphMinimap";
 
-cytoscape.use(klay);
-cytoscape.use(dagre);
-cytoscape.use(d3Force);
-cytoscape.use(fcose);
 cyCanvas(cytoscape);
 
 const EMPTY_SET = new Set<string>();
 
-export type GraphRef = { cytoscape?: CytoscapeType; runLayout(): void };
+export type GraphRef = { cytoscape?: CytoscapeType } & GraphLayoutHandle;
 
 export interface GraphProps<
   TNode extends object = any,
@@ -58,7 +47,7 @@ export interface GraphProps<
   extends
     Config,
     Selection,
-    Omit<UseAddClickEvents<TNode, TEdge>, "cy">,
+    CanvasEventHandlers<TNode, TEdge>,
     Omit<ComponentPropsWithoutRef<"div">, "children" | "styles"> {
   //Data inputs
   nodes: GraphNode[];
@@ -72,6 +61,7 @@ export interface GraphProps<
   useAnimation?: boolean;
   // internal state of the graph
   layout?: LayoutName;
+  /** Per-layout Cytoscape option overrides. Layouts run in a worker, so values must be serializable data; a function option throws a `LayoutError`. */
   additionalLayoutsConfig?: LayoutsConfig;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
@@ -79,29 +69,12 @@ export interface GraphProps<
   //callbacks
   // TODO: Update callbacks type
   onGraphClick?: (...args: any) => any;
-  onLayoutRunningChanged?: (...args: any) => any;
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;
   //property getters
-  /**
-   * Blast Radius Config will configure how the graph will visualize elements near a reference node (inside the blast
-   * radius) or far from any reference nodes (outside the blast radius).
-   * Elements inside the blast radius will get the "blast-radius-filter-in" class
-   * Elements outside the blast radius will get the "blast-radius-filter-out" class.
-   */
-  blastRadiusConfig?: BlastRadiusConfig;
-  /**
-   * Connection Filters will configure how the graph will visualize elements
-   * connected to a reference node.
-   * Elements with connections greater than or equal to the startValue
-   * or less than or equal to the endValue will get the "connections-filter-in" class
-   * Elements with connections less than or equal to the startValue
-   * or greater than or equal to the endValue will get the "connections-filter-out" class.
-   */
-  connectionsFilterConfig?: ConnectionsFilterConfig;
   badgesEnabled?: boolean;
   /**
    * Allows to define as many node badges as needed
@@ -111,18 +84,6 @@ export interface GraphProps<
    * @param context - CanvasRenderingContext2D allows to draw any figure into the badge canvas
    */
   getNodeBadges?: BadgeRenderer;
-  /**
-   * Allows to define as many group badges as needed
-   * @param group - node data
-   * @param boundingBox - actual node bounding box.
-   *                    - (x, y) coordinates are the top-left corner of square that contains the node
-   * @param context - CanvasRenderingContext2D allows to draw any figure into the badge canvas
-   */
-  getGroupBadges?: BadgeRenderer;
-  /**
-   * (Optional) Node Id set as primary
-   */
-  primaryNodeId?: string;
   /**
    * By default, if clicking on graph, nodes, or edges, the selection
    * state change. If "disableSelectionEvents" is true, the selection is
@@ -136,12 +97,13 @@ export interface GraphProps<
   defaultNodeLabelAttribute?: string;
   hideDefaultEdgeLabels?: boolean;
   defaultEdgeLabelAttribute?: string;
+  /** Shows an overview of the whole graph in a corner, with the current view marked. */
+  showMinimap?: boolean;
 }
 
 const DEFAULT_LAYOUT_CONFIG = {};
 
 export const Graph = ({
-  primaryNodeId,
   nodes,
   edges,
   selectedNodesIds,
@@ -167,9 +129,6 @@ export const Graph = ({
   useAnimation = true,
   pan,
   additionalLayoutsConfig = DEFAULT_LAYOUT_CONFIG,
-  blastRadiusConfig,
-  connectionsFilterConfig,
-  onLayoutRunningChanged,
   onLayoutUpdated,
   minZoom = 0.01,
   maxZoom = 5,
@@ -186,7 +145,6 @@ export const Graph = ({
   outOfFocusNodesIds = EMPTY_SET,
   outOfFocusEdgesIds = EMPTY_SET,
   getNodeBadges,
-  getGroupBadges,
   onGroupClick,
   onGroupDoubleClick,
   onNodeMouseDown,
@@ -200,6 +158,7 @@ export const Graph = ({
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels = false,
   expandBehavior,
+  showMinimap = false,
   ...props
 }: GraphProps) => {
   // capture wrapper via callbackRef so it triggers a re-render (and thus our cy mounting effect)
@@ -208,7 +167,6 @@ export const Graph = ({
   // init cytoscape instance and attach some events listeners
   const cy = useInitCytoscape({
     wrapper,
-    onLayoutRunningChanged,
     onPanChanged,
     onZoomChanged,
     zoom,
@@ -224,64 +182,32 @@ export const Graph = ({
     userZoomingEnabled,
   });
 
-  const mounted = !!cy;
+  const runner = useLayoutRunner(cy);
 
-  useManageConfigChanges(
-    {
-      minZoom,
-      maxZoom,
-      boxSelectionEnabled,
-      zoom,
-      autounselectify,
-      autolock,
-      autoungrabify,
-      selectionType,
-      userPanningEnabled,
-      userZoomingEnabled,
-    },
-    cy,
-  );
-
-  const graphStructureVersion = useGraphCanvas({
+  const canvas = useGraphCanvas({
     cy,
     nodes,
     edges,
     outOfFocusNodesIds,
     outOfFocusEdgesIds,
-  });
-
-  useManageElementsSelection(
-    {
-      cy,
-      selectedEdgesIds,
-      selectedNodesIds,
-      selectedGroupsIds,
-      onSelectedElementIdsChange,
-      onSelectedEdgesIdsChange,
-      onSelectedNodesIdsChange,
-      onSelectedGroupsIdsChange,
-      graphStructureVersion,
-    },
-    {
-      autounselectify,
-      disableSelectionEvents,
-    },
-  );
-
-  useManageStyles({
-    cy,
-    styles,
-    subscribeStyles,
     layout,
+    styles,
     badgesEnabled,
     defaultNodeLabelAttribute,
     hideDefaultNodeLabels,
     defaultEdgeLabelAttribute,
     hideDefaultEdgeLabels,
-  });
-
-  useAddClickEvents({
-    cy,
+    selectedEdgesIds,
+    selectedNodesIds,
+    selectedGroupsIds,
+    autounselectify,
+    disableSelectionEvents,
+    subscribeStyles,
+    getNodeBadges,
+    onSelectedElementIdsChange,
+    onSelectedEdgesIdsChange,
+    onSelectedNodesIdsChange,
+    onSelectedGroupsIdsChange,
     onEdgeClick,
     onEdgeDoubleClick,
     onGraphClick,
@@ -299,57 +225,46 @@ export const Graph = ({
     onEdgeMouseOver,
   });
 
-  useRenderBadges({
-    cy,
-    badgesEnabled,
-    mounted,
-    getNodeBadges,
-    getGroupBadges,
-    primaryNodeId,
-  });
-
-  useBlastRadius(graphStructureVersion, cy, blastRadiusConfig);
-  useConnectionsFilter(graphStructureVersion, cy, connectionsFilterConfig);
-
   useUpdateLayout({
     cy,
+    runner,
     layout,
-    onLayoutUpdated,
-    useAnimation,
     additionalLayoutsConfig,
-    graphStructureVersion,
-    mounted,
+    useAnimation,
+    onLayoutUpdated,
+    onStructureChange: canvas.onStructureChange,
     expandBehavior,
   });
 
   // Set the graphRef context value so that the GraphContextProvider can access the graphRef
   const graphRef = useGraphRef();
-  useImperativeHandle(
-    graphRef,
-    () => ({
-      cytoscape: cy,
-      runLayout: () => {
-        if (!cy) {
-          return;
-        }
-        createLayout(cy, layout, additionalLayoutsConfig, {
-          animate: useAnimation,
-          fit: true,
-        }).run();
-      },
-    }),
-    [additionalLayoutsConfig, cy, layout, useAnimation],
-  );
+  const layoutHandle = useGraphLayoutHandle({
+    runner,
+    layout,
+    additionalLayoutsConfig,
+    useAnimation,
+  });
+  useImperativeHandle(graphRef, () => ({ cytoscape: cy, ...layoutHandle }), [
+    cy,
+    layoutHandle,
+  ]);
 
   const isEmpty = !nodes.length && !edges.length;
 
+  // The minimap stays outside the Cytoscape container, since the screenshot
+  // copies every canvas inside it. `isolate` keeps the badge canvas's z-index
+  // inside the container, below the minimap. The container is sized with
+  // `size-full`, not `absolute`, because Cytoscape's own stylesheet sets
+  // `position: relative` on it.
   return (
     <div
       className={cn("relative size-full overflow-hidden", className)}
-      ref={setWrapper}
       inert={isEmpty}
       {...props}
-    />
+    >
+      <div className="isolate size-full" ref={setWrapper} />
+      {showMinimap && cy && !isEmpty ? <GraphMinimap cy={cy} /> : null}
+    </div>
   );
 };
 

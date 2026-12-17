@@ -135,13 +135,13 @@ describe("restyleTypes", () => {
     const nodeColors = { A: "#ff0000" };
     const cy = createStyledGraph(nodeColors);
     const canvas = new GraphCanvas();
-    canvas.update(cy, elements({ nodes: [node("a1", { type: "A" })] }));
+    canvas.attach(cy);
+    canvas.update(elements({ nodes: [node("a1", { type: "A" })] }));
     backgroundColor(cy, "a1");
 
     nodeColors.A = "#00ff00";
     restyleTypes(cy, stale({ vertexTypes: ["A"] }));
     canvas.update(
-      cy,
       elements({
         nodes: [node("a1", { type: "A" }), node("a2", { type: "A" })],
       }),

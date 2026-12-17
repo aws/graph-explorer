@@ -60,6 +60,19 @@ export function useHighlightOnExpand() {
   return [highlightOnExpand, setHighlightOnExpand] as const;
 }
 
+/** Whether the Graph View shows its minimap. */
+export function useGraphViewMinimap() {
+  const [layout, setLayout] = useAtom(graphViewLayoutAtom);
+
+  const showMinimap = layout.showMinimap ?? true;
+
+  function setShowMinimap(show: boolean) {
+    setLayout(prev => ({ ...prev, showMinimap: show }));
+  }
+
+  return [showMinimap, setShowMinimap] as const;
+}
+
 export function useTableViewSize() {
   const [layout, setLayout] = useAtom(graphViewLayoutAtom);
 

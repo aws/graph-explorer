@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import type { ElementEventCallback } from "@/components/Graph/hooks/useAddClickEvents";
+import type { ElementEventCallback } from "@/components/Graph/canvas/canvasEvents";
 
 import {
   Button,
@@ -26,6 +26,7 @@ import {
   Graph,
   GraphOptionsButton,
   GraphProvider,
+  MinimapToggleButton,
   RerunLayoutButton,
   type SelectedElements,
   SelectLayout,
@@ -43,6 +44,7 @@ import {
   type RenderedVertex,
   type RenderedVertexId,
   useDisplayVertexTypeConfigs,
+  useGraphViewMinimap,
   useHighlightOnExpand,
   useRenderedEntities,
 } from "@/core";
@@ -142,16 +144,15 @@ function GraphViewerContent({
     _,
     vertex,
   ) => {
-    const vertexId = getVertexIdFromRenderedVertexId(vertex.id);
-
     expandNode({
-      vertexId,
+      vertexId: vertex.vertexId,
       limit: defaultNeighborExpansionLimit ?? undefined,
     });
   };
 
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
   const [highlightOnExpand] = useHighlightOnExpand();
+  const [showMinimap, setShowMinimap] = useGraphViewMinimap();
   useForgetNodesOutsideSession(graphViewKnownNodeIds);
 
   const { vertices: nodes, edges } = useRenderedEntities();
@@ -170,6 +171,10 @@ function GraphViewerContent({
             />
             <RerunLayoutButton />
             <ZoomToFitButton />
+            <MinimapToggleButton
+              pressed={showMinimap}
+              onPressedChange={setShowMinimap}
+            />
             <GraphOptionsButton>
               <HighlightOnExpandSetting />
             </GraphOptionsButton>
@@ -214,6 +219,7 @@ function GraphViewerContent({
               knownNodeIds: graphViewKnownNodeIds,
               highlight: highlightOnExpand,
             }}
+            showMinimap={showMinimap}
             className="col-start-1 row-start-1 min-h-0 min-w-0"
             onContextMenu={onContextMenu}
           />
