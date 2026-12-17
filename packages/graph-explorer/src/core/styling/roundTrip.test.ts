@@ -118,6 +118,33 @@ describe("round-trip: export then import", () => {
     });
   });
 
+  test("a palette color survives round-trip with its hex", async () => {
+    const type = createVertexType("airport");
+    const style: VertexStyleStorage = {
+      type,
+      colorToken: "blue-strong",
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
+    };
+    getAppStore().set(userVertexStylesAtom, new Map([[type, style]]));
+
+    const { result: exportResult } = renderHookWithJotai(() =>
+      useExportStylingFile(),
+    );
+    const payload = exportResult.current.getExportPayload();
+
+    expect(payload.vertices["airport"]).toStrictEqual({
+      colorToken: "blue-strong",
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
+    });
+
+    const parseOut = await parseStylingFile(envelopeToFile(payload));
+
+    expect(parseOut.vertexStyles.get(type)).toStrictEqual(style);
+    expect(parseOut.droppedFields).toStrictEqual([]);
+  });
+
   test("RDF URI vertex types survive round-trip", async () => {
     const store = getAppStore();
     store.set(

@@ -8,7 +8,11 @@ import { logger } from "@/utils";
 import type { ShapeStyle, VertexStyleStorage } from "./graphStyles";
 
 import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
-import { appDefaultVertexStyle, resolveVertexStyle } from "./graphStyles";
+import {
+  appDefaultVertexStyle,
+  resolveVertexColors,
+  resolveVertexStyle,
+} from "./graphStyles";
 import { loadPersistedAtom } from "./persistedAtomRegistry";
 import {
   coerceBrokenShape,
@@ -254,6 +258,105 @@ describe("backward compatibility: icon values outside the allowlist", () => {
     ]);
 
     expect(transformVertexStyles(styles)).toBe(styles);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Old shape: a stored vertex style held its colors only as hex strings in
+ * `color` and `borderColor`, with no `colorToken`, as in
+ * `{ type, color: "#e66412", borderColor: "#e66412" }`. Since the palette
+ * picker, a style can also store a `colorToken`, such as `"blue-strong"`, and
+ * keeps the token's light-theme hex in `color` and `borderColor`. A newer
+ * build can store a token this build doesn't know, such as a hue it added, so
+ * the load drops that token and the type draws its saved hex.
+ *
+ * DO NOT delete these tests without a migration that rewrites stored styles.
+ */
+describe("backward compatibility: vertex colors stored without a known palette color", () => {
+  beforeEach(async () => {
+    await localforage.clear();
+  });
+
+  it("loads hex-only colors unchanged and draws them", () => {
+    const type = createVertexType("Airport");
+    const styles = vertexMap([
+      ["Airport", { color: "#e66412", borderColor: "#0c4a6e" }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result).toBe(styles);
+    expect(
+      resolveVertexColors(resolveVertexStyle(type, result.get(type)), "light"),
+    ).toStrictEqual({ color: "#e66412", borderColor: "#0c4a6e" });
+  });
+
+  it("keeps a palette color this build knows", () => {
+    const styles = vertexMap([
+      [
+        "Airport",
+        { colorToken: "blue-strong", color: "#1d5fa1", borderColor: "#1d5fa1" },
+      ],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
+  });
+
+  it("drops a palette color this build doesn't know, keeps the rest, and draws the saved hex", async () => {
+    const store = createStore();
+    const key = "test-vertex-styles-unknown-token";
+    const airport = createVertexType("Airport");
+    const city = createVertexType("City");
+    await localforage.setItem(
+      key,
+      new Map([
+        [
+          airport,
+          {
+            type: airport,
+            colorToken: "mauve",
+            color: "#b0649a",
+            borderColor: "#b0649a",
+            shape: "star",
+          },
+        ],
+        [city, { type: city, colorToken: "teal", color: "#009c83" }],
+      ]),
+    );
+
+    const atom = await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
+    );
+
+    const loaded = store.get(atom);
+    expect(loaded).toStrictEqual(
+      new Map([
+        [
+          airport,
+          {
+            type: airport,
+            color: "#b0649a",
+            borderColor: "#b0649a",
+            shape: "star",
+          },
+        ],
+        [city, { type: city, colorToken: "teal", color: "#009c83" }],
+      ]),
+    );
+    expect(
+      resolveVertexColors(
+        resolveVertexStyle(airport, loaded.get(airport)),
+        "light",
+      ),
+    ).toStrictEqual({ color: "#b0649a", borderColor: "#b0649a" });
+    expect(logger.warn).toBeCalledWith(
+      '[vertex-styles] Unknown palette color "mauve" for type "Airport", using its saved color',
+    );
   });
 });
 

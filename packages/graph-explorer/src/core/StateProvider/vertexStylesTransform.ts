@@ -1,4 +1,5 @@
 import { isAllowedIconValue } from "@/core/icons";
+import { paletteTokenSchema } from "@/core/palette";
 import { logger, omitFields } from "@/utils";
 
 import type { VertexType } from "../entities";
@@ -67,10 +68,30 @@ function findDisallowedIconFields(
 }
 
 /**
+ * The palette color to drop when this build doesn't know it, such as a hue a
+ * newer build added, so the type draws its saved `color` and `borderColor`.
+ */
+function findUnknownColorToken(
+  type: VertexType,
+  entry: VertexStyleStorage,
+): readonly "colorToken"[] {
+  if (
+    entry.colorToken === undefined ||
+    paletteTokenSchema.safeParse(entry.colorToken).success
+  ) {
+    return [];
+  }
+  logger.warn(
+    `[vertex-styles] Unknown palette color "${String(entry.colorToken).slice(0, 100)}" for type "${type}", using its saved color`,
+  );
+  return ["colorToken"];
+}
+
+/**
  * ReadTransform for vertex style maps: coerces broken round-polygon shapes to
  * their non-round counterpart, clamps numbers into their style dialog ranges, trims
- * padded colors, and drops colors that are not colors and icons outside the
- * allowlist at load time.
+ * padded colors, and drops colors that are not colors, palette colors this
+ * build doesn't know, and icons outside the allowlist at load time.
  * Returns the same reference when nothing needed changing.
  */
 export function transformVertexStyles(
@@ -92,6 +113,7 @@ export function transformVertexStyles(
     let updated = omitFields(trimmed, [
       ...unusableColors.map(c => c.field),
       ...findDisallowedIconFields(type, entry),
+      ...findUnknownColorToken(type, entry),
     ]);
 
     if (entry.shape !== undefined) {

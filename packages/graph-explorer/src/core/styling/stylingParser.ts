@@ -7,6 +7,7 @@ import type { EdgeType, VertexType } from "@/core/entities";
 import { createEdgeType, createVertexType } from "@/core/entities";
 import { FileEnvelopeError } from "@/core/fileEnvelope";
 import { isAllowedIconValue } from "@/core/icons";
+import { paletteTokenSchema } from "@/core/palette";
 import {
   ARROW_STYLES,
   type EdgeStyleStorage,
@@ -107,6 +108,9 @@ const vertexEntrySchema = z
     // raster image from its data url.
     iconImageType: z.string().optional(),
     color: colorValueSchema.optional(),
+    // A token this build doesn't know, such as a hue a newer build added, is
+    // left out and `color` still loads, so the type draws its saved hex.
+    colorToken: paletteTokenSchema.optional(),
     displayLabel: z.string().optional(),
     displayNameAttribute: z.string().optional(),
     longDisplayNameAttribute: z.string().optional(),
