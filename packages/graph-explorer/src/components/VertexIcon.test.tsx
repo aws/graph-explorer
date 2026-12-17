@@ -109,6 +109,30 @@ describe("VertexIcon", () => {
     expect(decodedSrc(image)).toContain("color:#FF0000");
   });
 
+  it("colors a lucide icon and a custom svg with the palette color", async () => {
+    const lucide = renderIcon({
+      iconUrl: "lucide:plane",
+      iconImageType: "image/svg+xml",
+      colorToken: "blue-strong",
+      color: "#FF0000",
+    });
+    await waitFor(() =>
+      expect(lucide.querySelector("svg.lucide-plane")).toBeTruthy(),
+    );
+    expect(
+      (lucide.querySelector("svg.lucide-plane") as SVGElement).style.color,
+    ).toBe("rgb(29, 95, 161)");
+
+    renderIcon({
+      iconUrl: createSvgIconDataUrl(CUSTOM_SVG),
+      iconImageType: "image/svg+xml",
+      colorToken: "blue-strong",
+      color: "#FF0000",
+    });
+    const image = await screen.findByRole("img", { name: "Person icon" });
+    expect(decodedSrc(image)).toContain("color:#1d5fa1");
+  });
+
   it("renders the default icon in the default color", async () => {
     renderIcon({});
 

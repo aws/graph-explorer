@@ -4,8 +4,14 @@
  */
 import { useId } from "react";
 
-import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
+import {
+  resolveVertexColors,
+  useVertexStyle,
+  type VertexStyle,
+  type VertexType,
+} from "@/core";
 import { ICON_BOX, ICON_INSET } from "@/core/icons";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 import { cn } from "@/utils";
 
 import { canvasStrokeDash } from "../canvasStrokeDash";
@@ -32,6 +38,10 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
   const strokeWidth = vertexStyle.borderWidth * PREVIEW_SCALE;
   const outerBorder = strokeWidth / 2;
   const geometry = resolveShapeGeometry(vertexStyle.shape, ICON_BOX);
+  const { color, borderColor } = resolveVertexColors(
+    vertexStyle,
+    GRAPH_PALETTE_THEME,
+  );
 
   const { size: iconSize, offset: iconOffset } = ICON_INSET;
 
@@ -52,7 +62,7 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
       <defs>
         <clipPath id={clipId}>{shapeEl}</clipPath>
       </defs>
-      <g fill={vertexStyle.color} fillOpacity={vertexStyle.backgroundOpacity}>
+      <g fill={color} fillOpacity={vertexStyle.backgroundOpacity}>
         {shapeEl}
       </g>
       <g clipPath={`url(#${clipId})`}>
@@ -67,7 +77,7 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
       {strokeWidth > 0 && (
         <g
           fill="none"
-          stroke={vertexStyle.borderColor}
+          stroke={borderColor}
           strokeWidth={strokeWidth}
           strokeDasharray={canvasStrokeDash(
             vertexStyle.borderStyle,

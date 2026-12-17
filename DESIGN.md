@@ -57,6 +57,10 @@ Roles: `primary`, `danger`, `warning`, `success`, `neutral`.
 
 - `CollapsibleSidebar` tab buttons: `active:bg-brand-300`, `hover:data-[state=active]:bg-brand-400` — pressed/hover-on-active interaction shades that fall between the semantic slots.
 
+### Graph palette colors
+
+The colors a style draws on the graph canvas, and in the previews of it such as the vertex symbol and the style dialog's swatches, come from the graph palette in `packages/graph-explorer/src/core/palette/`, not from `index.css`. A stored style keeps a palette token, such as `blue-strong`, and the canvas renderer needs a resolved hex for each theme, which a CSS variable can't give it. Draw these colors through the palette's resolver, never with a Tailwind class or a hex literal. UI chrome still uses the `@theme` tokens.
+
 ### Text on colored surfaces
 
 - On solid role surfaces (`bg-primary`, `bg-danger`): use `text-white`.
@@ -138,4 +142,4 @@ The `tw-animate-css` library is imported and provides enter/exit animation utili
 
 ## Source of Truth
 
-All styling tokens, utilities, and theme values live in one file: `packages/graph-explorer/src/index.css`. There is no separate JS config file.
+All styling tokens, utilities, and theme values live in one file: `packages/graph-explorer/src/index.css`. There is no separate JS config file. The graph palette is the one exception (see Graph palette colors above).

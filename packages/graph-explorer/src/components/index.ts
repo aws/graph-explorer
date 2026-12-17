@@ -52,6 +52,7 @@ export * from "./icons";
 export * from "./Input";
 export * from "./InputGroup";
 export * from "./NumberInput";
+export * from "./PaletteColorPicker";
 export * from "./LabelledSetting";
 export * from "./LabelPreview";
 export * from "./PreviewSurface";
