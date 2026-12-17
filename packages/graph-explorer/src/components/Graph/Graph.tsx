@@ -26,7 +26,6 @@ import type { LayoutsConfig } from "./layout/layoutRequest";
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
 import useInitCytoscape from "./hooks/useInitCytoscape";
-import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
@@ -201,22 +200,6 @@ export const Graph = ({
 
   const mounted = !!cy;
   const runner = useLayoutRunner(cy);
-
-  useManageConfigChanges(
-    {
-      minZoom,
-      maxZoom,
-      boxSelectionEnabled,
-      zoom,
-      autounselectify,
-      autolock,
-      autoungrabify,
-      selectionType,
-      userPanningEnabled,
-      userZoomingEnabled,
-    },
-    cy,
-  );
 
   const canvas = useGraphCanvas({
     cy,

@@ -4,6 +4,8 @@ import type cytoscape from "cytoscape";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, test, vi } from "vite-plus/test";
 
+import type { CytoscapeType } from "../Graph.model";
+
 import useInitCytoscape, {
   type UseInitCytoscapeProps,
 } from "./useInitCytoscape";
@@ -21,7 +23,7 @@ const CONFIG: Omit<UseInitCytoscapeProps, "wrapper"> = {
   userZoomingEnabled: true,
 };
 
-function readConfig(cy: NonNullable<ReturnType<typeof useInitCytoscape>>) {
+function readConfig(cy: CytoscapeType) {
   return {
     zoom: cy.zoom(),
     minZoom: cy.minZoom(),
@@ -97,4 +99,20 @@ describe("useInitCytoscape", () => {
       },
     });
   });
+
+  test.each([
+    { zoom: 0.5, expected: 1 },
+    { zoom: 9, expected: 5 },
+  ])(
+    "starts a zoom of $zoom at $expected, inside the bounds",
+    ({ zoom, expected }) => {
+      const wrapper = document.createElement("div");
+
+      const { result } = renderHook(() =>
+        useInitCytoscape({ wrapper, ...CONFIG, zoom, minZoom: 1, maxZoom: 5 }),
+      );
+
+      expect(result.current?.zoom()).toBe(expected);
+    },
+  );
 });
