@@ -112,11 +112,7 @@ const vertexStyleDraftSchema = z.object({
 type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
 
 /** The fields the dialog edits. Numbers are `undefined` while their input is empty. */
-type VertexStyleDraftValues = Omit<
-  VertexStyleDraft,
-  "backgroundOpacity" | "borderWidth"
-> & {
-  backgroundOpacity: number | undefined;
+type VertexStyleDraftValues = Omit<VertexStyleDraft, "borderWidth"> & {
   borderWidth: number | undefined;
 };
 
@@ -347,18 +343,6 @@ function Content({
                         </field.Wrapper>
                       )}
                     </form.AppField>
-                    <form.AppField name="backgroundOpacity">
-                      {field => (
-                        <field.Wrapper>
-                          <field.Label>Background Opacity</field.Label>
-                          <field.NumberInput
-                            {...styleNumberInputBounds("backgroundOpacity")}
-                            step={0.1}
-                          />
-                          <field.Error />
-                        </field.Wrapper>
-                      )}
-                    </form.AppField>
                   </div>
                   <div className="grid grid-cols-3 gap-4">
                     <form.AppField name="borderColor">
@@ -440,7 +424,6 @@ function previewStyle(
   return {
     ...saved,
     ...draft,
-    backgroundOpacity: draft.backgroundOpacity ?? saved.backgroundOpacity,
     borderWidth: draft.borderWidth ?? saved.borderWidth,
   };
 }
