@@ -4,7 +4,7 @@
 
 - Don't hard-wrap Markdown prose. Let it soft-wrap.
 - Before changing the toolchain or the pinned pnpm or Node version, read `docs/development.md`.
-- TypeScript: parse boundaries with Zod. Use a named type, such as `AppStore`, over `ReturnType<typeof ...>`, `any`, `unknown`, casts, or `Record<string, unknown>`.
+- TypeScript: parse boundaries with Zod. A script a workflow runs before any install, such as `scripts/releaseImage.ts` or `scripts/docsRelease.ts`, has no dependencies and checks its JSON by hand. Use a named type, such as `AppStore`, over `ReturnType<typeof ...>`, `any`, `unknown`, casts, or `Record<string, unknown>`.
 
 ## Hard constraints
 
@@ -46,6 +46,7 @@
 - User docs document `PROXY_SERVER_HTTPS_CONNECTION`, `PROXY_SERVER_PORT`, and `LOG_STYLE`, never `NEPTUNE_NOTEBOOK`.
 - A change to the proxy server's routes, headers, or limits updates `packages/docs/src/content/docs/references/security.mdx#reference-for-access-control-layers`. A change to a `CertificateError` message updates `packages/docs/src/content/docs/guides/troubleshooting.mdx`, which quotes each one word for word.
 - A new deployment guide carries the access control `[!IMPORTANT]` alert, worded as in the existing guides, and adds a row to the deployment table in `packages/docs/src/content/docs/references/security.mdx#access-control`.
+- The docs site deploys from the branch of the highest release, such as `3.4.x` for `v3.4.0`, not `main`. A docs fix for shipped behavior also gets a cherry-pick pull request to that branch, by "Publish the documentation site" in `docs/development.md`.
 - After a UI change that shows in the docs landing page screenshots, retake all three with `packages/docs/screenshots/capture.ts`.
 
 ## Reviews

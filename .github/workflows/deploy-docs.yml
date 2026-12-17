@@ -1,59 +1,121 @@
 name: Deploy the docs site to GitHub Pages
 
+# The site describes the highest published release, so it deploys from that
+# release's branch, such as 3.4.x for v3.4.0, and never from main. Every run
+# builds only its own commit. scripts/docsRelease.ts plans each run, by the
+# version rule of scripts/releaseImage.ts:
+#
+# - A run on the head commit of the highest release's branch builds and
+#   deploys. A run on an older commit of that branch stops.
+# - A run on any other ref, such as an older release branch or main, skips.
+# - While that branch is missing, or its head doesn't contain the release
+#   tag's commit, the run warns and the site keeps its docs.
+#
+# Deploy jobs wait in one queue, and each checks the plan again before it
+# publishes, so a slow run for an older release can't replace a newer one.
+#
+# A push to a release branch, including the push that creates it, runs this.
+# The github-pages environment must accept the release branches. To redeploy
+# by hand, name the branch:
+#
+#   gh workflow run deploy-docs.yml --ref 3.4.x
+#
+# A push triggers this only when its commit has this version of the file.
+# See "Publish the documentation site" in docs/development.md.
+
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
-    paths:
-      - "packages/docs/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "package.json"
-      - ".github/workflows/deploy-docs.yml"
+      - "[0-9]*.[0-9]*.x"
 
 permissions:
   contents: read
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      # The steps after this one run only when the plan says deploy, so a run
+      # that skips ends without installing dependencies.
+      - name: Plan the deploy for the highest release
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/docsRelease.ts
 
       - name: Set up Vite+ and install dependencies
+        if: steps.plan.outputs.action == 'deploy'
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
           run-install: |
             - args: ['--frozen-lockfile']
 
       - name: Build the docs site and check its links
+        if: steps.plan.outputs.action == 'deploy'
         env:
           ASTRO_TELEMETRY_DISABLED: 1
         run: pnpm docs:build
 
       - name: Upload the Pages artifact
+        if: steps.plan.outputs.action == 'deploy'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: packages/docs/dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.action == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # Older copies of this file use the workflow-level pages group, so their
+    # runs don't wait in this queue.
+    concurrency:
+      group: docs-pages
+      cancel-in-progress: false
+      queue: max
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      # A skipped publish still records a successful github-pages
+      # deployment. The Pages deployment is the record that counts.
+      - name: Check the plan again before publishing
+        id: recheck
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/docsRelease.ts
+
       - name: Deploy to GitHub Pages
+        if: steps.recheck.outputs.action == 'deploy'
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

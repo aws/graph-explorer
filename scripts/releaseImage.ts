@@ -41,6 +41,11 @@ type ReleasePlan = {
   publishedDigest: string | null;
 };
 
+/** Whether `version` is a release version: `X.Y.Z`, with no leading zeros. */
+export function isReleaseVersion(version: string): boolean {
+  return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version);
+}
+
 function versionTags(version: string): string[] {
   return [`sagemaker-${version}`, version];
 }
@@ -66,7 +71,7 @@ export function planRelease({
   publishedTags: readonly string[];
   digests: ReadonlyMap<string, string | null>;
 }): ReleasePlan {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+  if (!isReleaseVersion(version)) {
     throw new Error(`The package.json version "${version}" is not X.Y.Z.`);
   }
   if (ref !== `refs/tags/v${version}`) {

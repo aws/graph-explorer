@@ -192,6 +192,28 @@ pnpm docs:dev
 
 `pnpm docs:build` builds the site into `packages/docs/dist` and checks that every internal link and anchor resolves and that every alert renders. CI runs it on every pull request.
 
+### Publish the documentation site
+
+The site describes the highest published release, not `main`. `.github/workflows/deploy-docs.yml` builds it from that release's branch, such as `3.4.x` for `v3.4.0`. A merge to `main` doesn't change the site.
+
+The workflow runs when one of these happens:
+
+- Someone pushes to a release branch, including the push that creates it.
+- Someone runs `gh workflow run deploy-docs.yml --ref <branch>`, such as `--ref 3.4.x`.
+
+Only a run on the head commit of the highest release's branch builds and deploys, so a push to an older release branch leaves the site as it was. A push triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
+
+Docs for a new feature merge to `main` with the feature and go live with the release that ships it. To fix the docs for behavior that has already shipped, such as a wrong step or a typo:
+
+1. Merge the fix to `main`.
+2. Cherry-pick the commit onto the branch of the highest release, such as `3.4.x`, and open a pull request against that branch.
+
+The site updates when the second pull request merges.
+
+When you publish a release that becomes the highest release, push its `X.Y.x` branch from the release tag after you publish. The push deploys the site. Publishing a release doesn't run the workflow, so if the branch already existed, make sure it contains the release tag's commit, then run `gh workflow run deploy-docs.yml --ref X.Y.x`. Until the branch exists, the site keeps the docs of the previous release, and any run of the workflow warns that the branch is missing. A patch for an older minor leaves the site as it was.
+
+A run on another ref skips, a run on an older commit of the highest release's branch stops, and every run waits while that branch is missing or its head doesn't contain the release tag's commit. So tag each patch release on a commit of its `X.Y.x` branch. A squash merge doesn't bring a tag's commit into the branch's history, so if a release was tagged elsewhere, publish a patch release tagged on the branch to deploy again. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
+
 ## Managing dependencies
 
 If you need to add, remove, or update a dependency you can easily do so from the root folder in the CLI:
