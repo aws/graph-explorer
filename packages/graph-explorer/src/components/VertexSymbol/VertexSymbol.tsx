@@ -6,7 +6,7 @@ import { useId } from "react";
 
 import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
 import { ICON_BOX, ICON_INSET } from "@/core/icons";
-import { cn } from "@/utils";
+import { cn, lightenColor } from "@/utils";
 
 import { canvasStrokeDash } from "../canvasStrokeDash";
 import { resolveShapeGeometry } from "./nodeShapes";
@@ -51,9 +51,7 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
       <defs>
         <clipPath id={clipId}>{shapeEl}</clipPath>
       </defs>
-      <g fill={vertexStyle.color} fillOpacity={vertexStyle.backgroundOpacity}>
-        {shapeEl}
-      </g>
+      <g fill={lightenColor(vertexStyle.color)}>{shapeEl}</g>
       <g clipPath={`url(#${clipId})`}>
         <VertexSymbolIcon
           vertexStyle={vertexStyle}

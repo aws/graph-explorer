@@ -28,6 +28,7 @@ export * from "./numbers";
 export * from "./omitFields";
 export * from "./isCancellationError";
 export * from "./isVisible";
+export * from "./lightenColor";
 export * from "./parseNumberSafely";
 export * from "./setHelpers";
 export * from "./typedEntries";
