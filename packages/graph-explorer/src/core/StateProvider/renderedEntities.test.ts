@@ -28,8 +28,6 @@ import {
   createRenderedVertexId,
   getEdgeIdFromRenderedEdgeId,
   getVertexIdFromRenderedVertexId,
-  type RenderedEdgeId,
-  type RenderedVertexId,
   useRenderedEntities,
 } from "./renderedEntities";
 import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
@@ -37,66 +35,64 @@ import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 describe("createRenderedVertexId", () => {
   it("should create a rendered vertex id out of a string", () => {
     const id = createRenderedVertexId(createVertexId("123"));
-    expect(id).toBe("(str)123");
+    expect(id).toBe("vs:123");
   });
 
   it("should create a rendered vertex id out of a number", () => {
     const id = createRenderedVertexId(createVertexId(123));
-    expect(id).toBe("(num)123");
+    expect(id).toBe("vn:123");
   });
 });
 
 describe("createRenderedEdgeId", () => {
   it("should create a rendered edge id out of a string", () => {
     const id = createRenderedEdgeId(createEdgeId("123"));
-    expect(id).toBe("(str)123");
+    expect(id).toBe("es:123");
   });
 
   it("should create a rendered edge id out of a number", () => {
     const id = createRenderedEdgeId(createEdgeId(123));
-    expect(id).toBe("(num)123");
+    expect(id).toBe("en:123");
+  });
+
+  it("should not match the rendered id of a vertex with the same id", () => {
+    expect(createRenderedEdgeId(createEdgeId("1"))).not.toBe(
+      createRenderedVertexId(createVertexId("1")),
+    );
+    expect(createRenderedEdgeId(createEdgeId(1))).not.toBe(
+      createRenderedVertexId(createVertexId(1)),
+    );
   });
 });
 
+const roundTripIds = [
+  "123",
+  123,
+  "",
+  "vn:1",
+  "a:b:c",
+  "(num)1",
+  -3,
+  1.5,
+  1e21,
+  Number.MAX_SAFE_INTEGER,
+];
+
 describe("getVertexIdFromRenderedVertexId", () => {
-  it("should return the raw string id without the prefix", () => {
-    const id = getVertexIdFromRenderedVertexId(
-      createRenderedVertexId(createVertexId("123")),
-    );
-    expect(id).toBe("123");
-  });
-
-  it("should return the raw number id without the prefix", () => {
-    const id = getVertexIdFromRenderedVertexId(
-      createRenderedVertexId(createVertexId(123)),
-    );
-    expect(id).toBe(123);
-  });
-
-  it("should return the id as is if it is not marked as a string or number", () => {
-    const id = getVertexIdFromRenderedVertexId("123" as RenderedVertexId);
-    expect(id).toBe("123");
+  it.each(roundTripIds)("should return the original id %j", raw => {
+    const vertexId = createVertexId(raw);
+    expect(
+      getVertexIdFromRenderedVertexId(createRenderedVertexId(vertexId)),
+    ).toBe(vertexId);
   });
 });
 
 describe("getEdgeIdFromRenderedEdgeId", () => {
-  it("should return the raw string id without the prefix", () => {
-    const id = getEdgeIdFromRenderedEdgeId(
-      createRenderedEdgeId(createEdgeId("123")),
+  it.each(roundTripIds)("should return the original id %j", raw => {
+    const edgeId = createEdgeId(raw);
+    expect(getEdgeIdFromRenderedEdgeId(createRenderedEdgeId(edgeId))).toBe(
+      edgeId,
     );
-    expect(id).toBe("123");
-  });
-
-  it("should return the raw number id without the prefix", () => {
-    const id = getEdgeIdFromRenderedEdgeId(
-      createRenderedEdgeId(createEdgeId(123)),
-    );
-    expect(id).toBe(123);
-  });
-
-  it("should return the id as is if it is not marked as a string or number", () => {
-    const id = getEdgeIdFromRenderedEdgeId("123" as RenderedEdgeId);
-    expect(id).toBe("123");
   });
 });
 

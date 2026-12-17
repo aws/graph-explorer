@@ -144,10 +144,8 @@ function GraphViewerContent({
     _,
     vertex,
   ) => {
-    const vertexId = getVertexIdFromRenderedVertexId(vertex.id);
-
     expandNode({
-      vertexId,
+      vertexId: vertex.vertexId,
       limit: defaultNeighborExpansionLimit ?? undefined,
     });
   };
