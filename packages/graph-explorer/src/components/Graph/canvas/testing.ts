@@ -1,6 +1,9 @@
 import cytoscape from "cytoscape";
-import { onTestFinished } from "vite-plus/test";
+import { onTestFinished, vi } from "vite-plus/test";
 
+import { createRecordingCanvasContext } from "@/utils/testing";
+
+import type { CytoscapeCanvas, CytoscapeType } from "../Graph.model";
 import type { GraphEdge, GraphNode } from "../Graph.model";
 
 import {
@@ -62,4 +65,37 @@ export function recordRestyles(cy: cytoscape.Core): string[] {
     restyled.push(element.id());
   });
   return restyled;
+}
+
+/**
+ * Gives a headless `cy` a container, a viewport of 800 by 600, and a stand-in for the `cytoscape-canvas` layer, which needs a real canvas.
+ */
+export function stubBadgeLayer(cy: CytoscapeType) {
+  const { context } = createRecordingCanvasContext();
+  let clears = 0;
+  let layers = 0;
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "getContext").mockImplementation(() => context);
+  const layer: CytoscapeCanvas = {
+    cyCanvas: () => layer,
+    getCanvas: () => canvas,
+    clear: () => {
+      clears += 1;
+    },
+    resetTransform: () => {},
+    setTransform: () => {},
+  };
+  vi.spyOn(cy, "width").mockReturnValue(800);
+  vi.spyOn(cy, "height").mockReturnValue(600);
+  vi.spyOn(cy, "container").mockReturnValue(document.createElement("div"));
+  cy.cyCanvas = () => {
+    layers += 1;
+    return layer;
+  };
+  return {
+    /** Times the layer was cleared, once per draw. */
+    clears: () => clears,
+    /** Badge layers created on `cy`. */
+    layers: () => layers,
+  };
 }

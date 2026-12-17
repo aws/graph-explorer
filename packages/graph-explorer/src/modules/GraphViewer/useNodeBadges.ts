@@ -1,7 +1,7 @@
 import type {
   Badge,
   BadgeRenderer,
-} from "@/components/Graph/hooks/useRenderBadges";
+} from "@/components/Graph/canvas/canvasBadges";
 import type { RenderedVertexId } from "@/core";
 
 const useNodeBadges = () => {

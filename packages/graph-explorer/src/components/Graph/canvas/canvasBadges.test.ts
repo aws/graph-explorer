@@ -10,7 +10,7 @@ import {
 
 import { createRecordingCanvasContext } from "@/utils/testing";
 
-import { type BadgeRenderer, drawNodeBadges } from "./useRenderBadges";
+import { type BadgeRenderer, drawNodeBadges } from "./canvasBadges";
 
 function createViewport(
   nodes: Array<{ id: string; x: number; y: number }>,

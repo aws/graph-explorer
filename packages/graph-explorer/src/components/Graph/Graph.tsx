@@ -10,7 +10,9 @@ import {
 import { DEFAULT_LAYOUT_NAME, type LayoutName } from "@/core/graphLayout";
 import { cn } from "@/utils";
 
+import type { BadgeRenderer } from "./canvas/canvasBadges";
 import type { CanvasEventHandlers } from "./canvas/canvasEvents";
+import type { StyleSelector, StyleSubscriber } from "./canvas/canvasStyles";
 import type {
   Config,
   CytoscapeType,
@@ -19,20 +21,11 @@ import type {
   GraphNode,
   Selection,
 } from "./Graph.model";
-import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
-import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
-import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
-import type { BadgeRenderer } from "./hooks/useRenderBadges";
 import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import useBlastRadius from "./hooks/useBlastRadius";
-import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
-import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
-import useManageStyles from "./hooks/useManageStyles";
-import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
 import {
   type GraphLayoutHandle,
@@ -82,22 +75,6 @@ export interface GraphProps<
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;
   //property getters
-  /**
-   * Blast Radius Config will configure how the graph will visualize elements near a reference node (inside the blast
-   * radius) or far from any reference nodes (outside the blast radius).
-   * Elements inside the blast radius will get the "blast-radius-filter-in" class
-   * Elements outside the blast radius will get the "blast-radius-filter-out" class.
-   */
-  blastRadiusConfig?: BlastRadiusConfig;
-  /**
-   * Connection Filters will configure how the graph will visualize elements
-   * connected to a reference node.
-   * Elements with connections greater than or equal to the startValue
-   * or less than or equal to the endValue will get the "connections-filter-in" class
-   * Elements with connections less than or equal to the startValue
-   * or greater than or equal to the endValue will get the "connections-filter-out" class.
-   */
-  connectionsFilterConfig?: ConnectionsFilterConfig;
   badgesEnabled?: boolean;
   /**
    * Allows to define as many node badges as needed
@@ -107,18 +84,6 @@ export interface GraphProps<
    * @param context - CanvasRenderingContext2D allows to draw any figure into the badge canvas
    */
   getNodeBadges?: BadgeRenderer;
-  /**
-   * Allows to define as many group badges as needed
-   * @param group - node data
-   * @param boundingBox - actual node bounding box.
-   *                    - (x, y) coordinates are the top-left corner of square that contains the node
-   * @param context - CanvasRenderingContext2D allows to draw any figure into the badge canvas
-   */
-  getGroupBadges?: BadgeRenderer;
-  /**
-   * (Optional) Node Id set as primary
-   */
-  primaryNodeId?: string;
   /**
    * By default, if clicking on graph, nodes, or edges, the selection
    * state change. If "disableSelectionEvents" is true, the selection is
@@ -139,7 +104,6 @@ export interface GraphProps<
 const DEFAULT_LAYOUT_CONFIG = {};
 
 export const Graph = ({
-  primaryNodeId,
   nodes,
   edges,
   selectedNodesIds,
@@ -165,8 +129,6 @@ export const Graph = ({
   useAnimation = true,
   pan,
   additionalLayoutsConfig = DEFAULT_LAYOUT_CONFIG,
-  blastRadiusConfig,
-  connectionsFilterConfig,
   onLayoutUpdated,
   minZoom = 0.01,
   maxZoom = 5,
@@ -183,7 +145,6 @@ export const Graph = ({
   outOfFocusNodesIds = EMPTY_SET,
   outOfFocusEdgesIds = EMPTY_SET,
   getNodeBadges,
-  getGroupBadges,
   onGroupClick,
   onGroupDoubleClick,
   onNodeMouseDown,
@@ -221,24 +182,7 @@ export const Graph = ({
     userZoomingEnabled,
   });
 
-  const mounted = !!cy;
   const runner = useLayoutRunner(cy);
-
-  useManageConfigChanges(
-    {
-      minZoom,
-      maxZoom,
-      boxSelectionEnabled,
-      zoom,
-      autounselectify,
-      autolock,
-      autoungrabify,
-      selectionType,
-      userPanningEnabled,
-      userZoomingEnabled,
-    },
-    cy,
-  );
 
   const canvas = useGraphCanvas({
     cy,
@@ -246,12 +190,20 @@ export const Graph = ({
     edges,
     outOfFocusNodesIds,
     outOfFocusEdgesIds,
+    layout,
+    styles,
+    badgesEnabled,
+    defaultNodeLabelAttribute,
+    hideDefaultNodeLabels,
+    defaultEdgeLabelAttribute,
+    hideDefaultEdgeLabels,
     selectedEdgesIds,
     selectedNodesIds,
     selectedGroupsIds,
     autounselectify,
     disableSelectionEvents,
     subscribeStyles,
+    getNodeBadges,
     onSelectedElementIdsChange,
     onSelectedEdgesIdsChange,
     onSelectedNodesIdsChange,
@@ -272,29 +224,6 @@ export const Graph = ({
     onEdgeMouseOut,
     onEdgeMouseOver,
   });
-
-  useManageStyles({
-    cy,
-    styles,
-    layout,
-    badgesEnabled,
-    defaultNodeLabelAttribute,
-    hideDefaultNodeLabels,
-    defaultEdgeLabelAttribute,
-    hideDefaultEdgeLabels,
-  });
-
-  useRenderBadges({
-    cy,
-    badgesEnabled,
-    mounted,
-    getNodeBadges,
-    getGroupBadges,
-    primaryNodeId,
-  });
-
-  useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
-  useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
 
   useUpdateLayout({
     cy,

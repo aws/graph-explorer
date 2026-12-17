@@ -15,30 +15,31 @@ import type {
   GraphNode,
   Selection,
 } from "../Graph.model";
-import type { BlastRadiusConfig } from "../hooks/useBlastRadius";
-import type { ConnectionsFilterConfig } from "../hooks/useConnectionsFilter";
+import type { BadgeRenderer } from "./canvasBadges";
 
-import useBlastRadius from "../hooks/useBlastRadius";
-import useConnectionsFilter from "../hooks/useConnectionsFilter";
 import useUpdateLayout from "../hooks/useRunLayout";
 import { LayoutRunner } from "../layout/LayoutRunner";
 import { seedViewportSize } from "../layout/seedViewportSize";
-import { createGraph, edge, node } from "./testing";
+import { GraphCanvas } from "./GraphCanvas";
+import { createGraph, edge, node, stubBadgeLayer } from "./testing";
 import { useGraphCanvas } from "./useGraphCanvas";
 
 type WiringProps = Selection & {
   nodes: GraphNode[];
   edges: GraphEdge[];
   disableSelectionEvents?: boolean;
-  blastRadiusConfig?: BlastRadiusConfig;
-  connectionsFilterConfig?: ConnectionsFilterConfig;
   layout?: LayoutName;
   expandBehavior?: ExpandBehavior;
+  getNodeBadges?: BadgeRenderer;
 };
 
 /** Wires the canvas hooks in the order `Graph` calls them, and counts its renders. */
 function renderWiring(initial: WiringProps) {
   const cy = createGraph();
+  const badgeLayer = stubBadgeLayer(cy);
+  // The zoom range `Graph` builds Cytoscape with, where zoom 1 draws badges.
+  cy.minZoom(0.01);
+  cy.maxZoom(5);
   seedViewportSize(cy, { width: 800, height: 600 });
   const { createTransport, transports } = createFakeLayoutTransport();
   const runner = new LayoutRunner({
@@ -48,16 +49,15 @@ function renderWiring(initial: WiringProps) {
   });
   let props = initial;
   let renders = 0;
-  const { rerender } = renderHookWithState(() => {
+  const { rerender, unmount } = renderHookWithState(() => {
     renders += 1;
     const {
       nodes,
       edges,
       disableSelectionEvents = false,
-      blastRadiusConfig,
-      connectionsFilterConfig,
       layout = "F_COSE",
       expandBehavior,
+      getNodeBadges,
       ...selection
     } = props;
     const canvas = useGraphCanvas({
@@ -69,9 +69,9 @@ function renderWiring(initial: WiringProps) {
       ...selection,
       autounselectify: false,
       disableSelectionEvents,
+      getNodeBadges,
+      layout,
     });
-    useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
-    useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
     useUpdateLayout({
       cy,
       runner,
@@ -84,6 +84,8 @@ function renderWiring(initial: WiringProps) {
   });
   return {
     cy,
+    badgeLayer,
+    unmount,
     /** Layout runs started so far. */
     layoutRuns: () => transports.flatMap(t => t.commands).length,
     /** Answers the latest layout run with each node `spacing` apart, and lets it apply. */
@@ -295,37 +297,6 @@ describe("canvas wiring: selection", () => {
 });
 
 describe("canvas wiring: structure changes", () => {
-  test("marks a node an update adds outside the blast radius", () => {
-    const { cy, update } = renderWiring({
-      nodes,
-      edges,
-      blastRadiusConfig: { referenceNodeIds: ["a"], numHops: 1 },
-    });
-
-    update({ nodes: [...nodes, node("d")] });
-
-    expect({
-      d: cy.$id("d").hasClass("blast-radius-filter-out"),
-      a: cy.$id("a").hasClass("blast-radius-filter-in"),
-    }).toStrictEqual({ d: true, a: true });
-  });
-
-  test("marks a node whose degree an added edge brings into range", () => {
-    const { cy, update } = renderWiring({
-      nodes,
-      edges,
-      connectionsFilterConfig: { isActive: true, numConnections: [2, 100] },
-    });
-    const before = cy.$id("a").hasClass("connections-filter-in");
-
-    update({ edges: [...edges, edge("ac", "a", "c")] });
-
-    expect({
-      before,
-      after: cy.$id("a").hasClass("connections-filter-in"),
-    }).toStrictEqual({ before: false, after: true });
-  });
-
   test("runs the layout once when the first elements arrive", () => {
     const { layoutRuns, update } = renderWiring({ nodes: [], edges: [] });
 
@@ -403,5 +374,116 @@ describe("canvas wiring: structure changes", () => {
     await finishLastRun(1000);
 
     expect({ zoom: cy.zoom(), pan: cy.pan() }).not.toStrictEqual(camera);
+  });
+});
+
+describe("canvas wiring: badges", () => {
+  function drawnIds(getNodeBadges: {
+    mock: { calls: Parameters<BadgeRenderer>[] };
+  }) {
+    return getNodeBadges.mock.calls.map(([data]) => data.id);
+  }
+
+  test("draws the badges of each node once the canvas fills", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+
+    const { badgeLayer } = renderWiring({ nodes, edges, getNodeBadges });
+
+    expect({
+      drawn: drawnIds(getNodeBadges),
+      clears: badgeLayer.clears(),
+    }).toStrictEqual({ drawn: ["a", "b", "c"], clears: 1 });
+  });
+
+  test("draws again on each Cytoscape render", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+    const { cy } = renderWiring({ nodes, edges, getNodeBadges });
+    getNodeBadges.mockClear();
+
+    cy.emit("render");
+
+    expect(drawnIds(getNodeBadges)).toStrictEqual(["a", "b", "c"]);
+  });
+
+  test("draws with a new renderer at once, and stops calling the old one", () => {
+    const first = vi.fn<BadgeRenderer>(() => []);
+    const second = vi.fn<BadgeRenderer>(() => []);
+    const { cy, update } = renderWiring({
+      nodes,
+      edges,
+      getNodeBadges: first,
+    });
+    first.mockClear();
+
+    update({ getNodeBadges: second });
+    cy.emit("render");
+
+    expect({
+      first: drawnIds(first),
+      second: drawnIds(second),
+    }).toStrictEqual({ first: [], second: ["a", "b", "c", "a", "b", "c"] });
+  });
+
+  test("creates one badge layer for an instance the canvas attaches to again", () => {
+    const cy = createGraph();
+    const badgeLayer = stubBadgeLayer(cy);
+    // The zoom range `Graph` builds Cytoscape with, where zoom 1 draws badges.
+    cy.minZoom(0.01);
+    cy.maxZoom(5);
+    const canvas = new GraphCanvas();
+    canvas.setBadgeRenderer(() => []);
+
+    canvas.attach(cy)();
+    canvas.attach(cy);
+
+    expect(badgeLayer.layers()).toBe(1);
+  });
+
+  test("styles a new Cytoscape instance and draws on its own badge layer", () => {
+    const canvas = new GraphCanvas();
+    canvas.setStylesheet([{ selector: "node", style: { width: 50 } }]);
+    canvas.setBadgeRenderer(() => []);
+    canvas.update({
+      nodes,
+      edges,
+      outOfFocusNodesIds: EMPTY,
+      outOfFocusEdgesIds: EMPTY,
+    });
+    const first = createGraph();
+    const firstLayer = stubBadgeLayer(first);
+    canvas.attach(first)();
+    const next = createGraph();
+    const nextLayer = stubBadgeLayer(next);
+
+    canvas.attach(next);
+
+    expect({
+      width: next.$id("a").style("width"),
+      layers: [firstLayer.layers(), nextLayer.layers()],
+      clears: [firstLayer.clears(), nextLayer.clears()],
+    }).toStrictEqual({ width: "50px", layers: [1, 1], clears: [1, 1] });
+  });
+
+  test("stops drawing once the renderer is gone or the graph unmounts", () => {
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+    const { cy, update, unmount } = renderWiring({
+      nodes,
+      edges,
+      getNodeBadges,
+    });
+    getNodeBadges.mockClear();
+
+    update({ getNodeBadges: undefined });
+    cy.emit("render");
+    const afterRemoval = drawnIds(getNodeBadges);
+    update({ getNodeBadges });
+    getNodeBadges.mockClear();
+    unmount();
+    cy.emit("render");
+
+    expect({
+      afterRemoval,
+      afterUnmount: drawnIds(getNodeBadges),
+    }).toStrictEqual({ afterRemoval: [], afterUnmount: [] });
   });
 });

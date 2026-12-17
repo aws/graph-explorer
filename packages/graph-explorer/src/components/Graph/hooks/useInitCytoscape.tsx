@@ -1,4 +1,5 @@
 import cytoscape from "cytoscape";
+import clamp from "lodash/clamp";
 import debounce from "lodash/debounce";
 import { useEffect, useRef, useState } from "react";
 
@@ -62,6 +63,12 @@ const useInitCytoscape = ({
         container: wrapper,
         style: [],
         ...memoizedConfig,
+        // Cytoscape keeps a starting zoom outside its bounds.
+        zoom: clamp(
+          memoizedConfig.zoom,
+          memoizedConfig.minZoom ?? -Infinity,
+          memoizedConfig.maxZoom ?? Infinity,
+        ),
       });
 
       cy.on("layoutstart", () => {

@@ -1,7 +1,17 @@
-import type { CytoscapeType, SelectedElements } from "../Graph.model";
+import type cytoscape from "cytoscape";
 
-import { drawnTypesOn, type StyleSubscriber } from "../hooks/useManageStyles";
+import type {
+  CytoscapeCanvas,
+  CytoscapeType,
+  SelectedElements,
+} from "../Graph.model";
+
 import { applyCanvasDiff } from "./applyCanvasDiff";
+import {
+  type BadgeRenderer,
+  createBadgeLayer,
+  drawBadgesOnRender,
+} from "./canvasBadges";
 import { type CanvasEventHandlers, listenForEvents } from "./canvasEvents";
 import {
   applySelection,
@@ -11,6 +21,7 @@ import {
   type SelectionIds,
   type SelectionKind,
 } from "./canvasSelection";
+import { drawnTypesOn, type StyleSubscriber } from "./canvasStyles";
 import {
   type CanvasElements,
   type CanvasSnapshot,
@@ -40,7 +51,7 @@ export type SelectionOptions = {
 };
 
 /**
- * Owns the writes to a Cytoscape instance: elements and their out-of-focus state, touching only what changed since the last update, the selection in both directions, the pointer event callbacks, and in-place restyles.
+ * Owns the writes to a Cytoscape instance: the stylesheet, elements and their out-of-focus state, touching only what changed since the last update, the selection in both directions, the pointer event callbacks, in-place restyles, and the node badges.
  *
  * Each setter keeps its value while no instance is attached, and `attach` writes them all to the instance in that order.
  */
@@ -69,8 +80,16 @@ export class GraphCanvas {
     disableSelectionEvents: false,
   };
 
+  #stylesheet: cytoscape.StylesheetStyle[] | null = null;
+  /** The instance `#stylesheet` was last written to. */
+  #styled: CytoscapeType | null = null;
   #subscribeStyles: StyleSubscriber | undefined;
   #unsubscribeStyles: (() => void) | null = null;
+
+  #getNodeBadges: BadgeRenderer | undefined;
+  /** The badge layer of `#filled`, created once per instance. */
+  #badgeLayer: CytoscapeCanvas | null = null;
+  #stopBadges: (() => void) | null = null;
 
   readonly onStructureChange: SubscribeToStructure = listener => {
     this.#structureListeners.add(listener);
@@ -80,14 +99,17 @@ export class GraphCanvas {
   };
 
   /**
-   * Writes the elements, selection, and style subscription to `cy`, and listens for its selection and pointer events. A new instance is filled from scratch. Returns the detach function.
+   * Writes the stylesheet, elements, selection, and style subscription to `cy`, listens for its selection and pointer events, and draws the badges. A new instance is filled from scratch. Returns the detach function.
    */
   attach(cy: CytoscapeType): () => void {
     this.#cy = cy;
     if (cy !== this.#filled) {
       this.#filled = cy;
       this.#previous = EMPTY_CANVAS_SNAPSHOT;
+      this.#badgeLayer = createBadgeLayer(cy);
     }
+    // Before the elements, so each one is styled once, and before the badges, which measure the styled nodes.
+    this.#writeStylesheet(cy);
     this.#writeElements(cy);
 
     const stopSelection = listenForSelection(
@@ -101,8 +123,10 @@ export class GraphCanvas {
     }
     this.#watchStyles(cy);
     const stopEvents = listenForEvents(cy, () => this.#handlers);
+    this.#drawBadges(cy);
 
     return () => {
+      this.#stopDrawingBadges();
       stopEvents();
       this.#unwatchStyles();
       stopSelection();
@@ -148,6 +172,15 @@ export class GraphCanvas {
     }
   }
 
+  /** Replaces the stylesheet, which restyles every element. */
+  setStylesheet(stylesheet: cytoscape.StylesheetStyle[]): void {
+    this.#stylesheet = stylesheet;
+    this.#styled = null;
+    if (this.#cy) {
+      this.#writeStylesheet(this.#cy);
+    }
+  }
+
   /** Restyles the stale types in place whenever `subscribe` reports them. */
   setStyleSubscriber(subscribe: StyleSubscriber | undefined): void {
     if (subscribe === this.#subscribeStyles) {
@@ -157,6 +190,25 @@ export class GraphCanvas {
     this.#unwatchStyles();
     if (this.#cy) {
       this.#watchStyles(this.#cy);
+    }
+  }
+
+  /** Draws the node badges with `getNodeBadges` now and after each Cytoscape render. */
+  setBadgeRenderer(getNodeBadges: BadgeRenderer | undefined): void {
+    if (getNodeBadges === this.#getNodeBadges) {
+      return;
+    }
+    this.#getNodeBadges = getNodeBadges;
+    this.#stopDrawingBadges();
+    if (this.#cy) {
+      this.#drawBadges(this.#cy);
+    }
+  }
+
+  #writeStylesheet(cy: CytoscapeType) {
+    if (this.#stylesheet && this.#styled !== cy) {
+      cy.style(this.#stylesheet);
+      this.#styled = cy;
     }
   }
 
@@ -211,6 +263,21 @@ export class GraphCanvas {
         drawnTypesOn(cy),
       );
     }
+  }
+
+  #drawBadges(cy: CytoscapeType) {
+    if (this.#badgeLayer && this.#getNodeBadges) {
+      this.#stopBadges = drawBadgesOnRender(
+        cy,
+        this.#badgeLayer,
+        this.#getNodeBadges,
+      );
+    }
+  }
+
+  #stopDrawingBadges() {
+    this.#stopBadges?.();
+    this.#stopBadges = null;
   }
 
   #unwatchStyles() {
