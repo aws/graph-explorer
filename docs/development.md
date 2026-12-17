@@ -210,7 +210,7 @@ Docs for a new feature merge to `main` with the feature and go live with the rel
 
 The site updates when the second pull request merges.
 
-When you publish a release that becomes the highest release, push its `X.Y.x` branch from the release tag after you publish. The push deploys the site. Publishing a release doesn't run the workflow, so if the branch already existed, run `gh workflow run deploy-docs.yml --ref X.Y.x` instead. Until the branch exists, the site keeps the docs of the previous release, and any run of the workflow warns that the branch is missing. A patch for an older minor leaves the site as it was.
+When you publish a release that becomes the highest release, push its `X.Y.x` branch from the release tag after you publish. The push deploys the site. Publishing a release doesn't run the workflow, so if the branch already existed, make sure it contains the release tag's commit, then run `gh workflow run deploy-docs.yml --ref X.Y.x`. Until the branch exists, the site keeps the docs of the previous release, and any run of the workflow warns that the branch is missing. A patch for an older minor leaves the site as it was.
 
 A run on another ref skips, a run on an older commit of the highest release's branch stops, and every run waits while that branch is missing. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
 
