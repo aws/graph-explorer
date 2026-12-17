@@ -118,13 +118,13 @@ describe("planDocsDeploy", () => {
   });
 
   it.each(["refs/heads/main", "refs/heads/3.3.x", "refs/tags/v3.4.0"])(
-    "hands a run on %s to the branch",
+    "skips a run on %s",
     ref => {
       expect(planDocsDeploy("v3.4.0", "abc123", ref, "fff000")).toStrictEqual({
-        action: "handoff",
+        action: "skip",
         branch: "3.4.x",
         message:
-          "v3.4.0 is the highest release, so a run on 3.4.x deploys the docs.",
+          "v3.4.0 is the highest release, so only a run on 3.4.x deploys the docs.",
       });
     },
   );
@@ -145,8 +145,8 @@ describe("planDocsDeploy", () => {
 describe("planOutputs", () => {
   it("writes the action and branch the workflow reads", () => {
     expect(
-      planOutputs({ action: "handoff", branch: "3.4.x", message: "unused" }),
-    ).toStrictEqual(["action=handoff", "branch=3.4.x"]);
+      planOutputs({ action: "skip", branch: "3.4.x", message: "unused" }),
+    ).toStrictEqual(["action=skip", "branch=3.4.x"]);
   });
 });
 

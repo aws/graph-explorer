@@ -7,27 +7,23 @@ name: Deploy the docs site to GitHub Pages
 #
 # - A run on the head commit of the highest release's branch builds and
 #   deploys. A run on an older commit of that branch stops.
-# - Any other run, such as a release, a dispatch on main, or a push to an
-#   older release branch, dispatches a run on that branch.
+# - A run on any other ref, such as an older release branch or main, skips.
 # - While that branch is missing, the run warns and the site keeps its docs.
 #
 # Deploy jobs wait in one queue, and each checks the plan again before it
 # publishes, so a slow run for an older release can't replace a newer one.
 #
+# A push to a release branch, including the push that creates it, runs this.
 # The github-pages environment must accept the release branches. To redeploy
-# by hand:
+# by hand, name the branch:
 #
-#   gh workflow run deploy-docs.yml
+#   gh workflow run deploy-docs.yml --ref 3.4.x
 #
-# A push or a release triggers this only when its commit has this version
-# of the file. See "Publish the documentation site" in docs/development.md.
+# A push triggers this only when its commit has this version of the file.
+# See "Publish the documentation site" in docs/development.md.
 
 on:
   workflow_dispatch:
-  release:
-    # released covers a new release and a prerelease promoted to one.
-    types:
-      - released
   push:
     branches:
       - "[0-9]*.[0-9]*.x"
@@ -39,9 +35,6 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write
     outputs:
       action: ${{ steps.plan.outputs.action }}
     steps:
@@ -61,13 +54,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/docsRelease.ts
-
-      - name: Hand the deploy to the release branch
-        if: steps.plan.outputs.action == 'handoff'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.plan.outputs.branch }}
-        run: gh workflow run deploy-docs.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
   build:
     needs: plan
