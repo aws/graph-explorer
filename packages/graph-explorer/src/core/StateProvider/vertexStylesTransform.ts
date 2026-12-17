@@ -1,5 +1,5 @@
 import { isAllowedIconValue } from "@/core/icons";
-import { paletteTokenSchema } from "@/core/palette";
+import { paletteTokenSchema, resolvePaletteColor } from "@/core/palette";
 import { logger, omitFields } from "@/utils";
 
 import type { VertexType } from "../entities";
@@ -75,11 +75,22 @@ function findUnknownColorToken(
   type: VertexType,
   entry: VertexStyleStorage,
 ): readonly "colorToken"[] {
-  if (
-    entry.colorToken === undefined ||
-    paletteTokenSchema.safeParse(entry.colorToken).success
-  ) {
+  if (entry.colorToken === undefined) {
     return [];
+  }
+  const token = paletteTokenSchema.safeParse(entry.colorToken);
+  if (token.success) {
+    // The dialog saves the token's light hex in both colors. An older build
+    // keeps the token when it edits them, so a hex that differs is newer.
+    const hex = resolvePaletteColor(token.data, "light");
+    const savedColors = [entry.color, entry.borderColor];
+    if (savedColors.every(saved => saved?.trim().toLowerCase() === hex)) {
+      return [];
+    }
+    logger.warn(
+      `[vertex-styles] Palette color "${token.data}" for type "${type}" no longer matches its saved color, using its saved color`,
+    );
+    return ["colorToken"];
   }
   logger.warn(
     `[vertex-styles] Unknown palette color "${String(entry.colorToken).slice(0, 100)}" for type "${type}", using its saved color`,

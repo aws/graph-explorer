@@ -270,7 +270,9 @@ describe("backward compatibility: icon values outside the allowlist", () => {
  * picker, a style can also store a `colorToken`, such as `"blue-strong"`, and
  * keeps the token's light-theme hex in `color` and `borderColor`. A newer
  * build can store a token this build doesn't know, such as a hue it added, so
- * the load drops that token and the type draws its saved hex.
+ * the load drops that token and the type draws its saved hex. An older build
+ * keeps a stored token when it saves a new hex, so the load also drops a token
+ * whose light-theme hex no longer matches both saved colors.
  *
  * DO NOT delete these tests without a migration that rewrites stored styles.
  */
@@ -322,7 +324,15 @@ describe("backward compatibility: vertex colors stored without a known palette c
             shape: "star",
           },
         ],
-        [city, { type: city, colorToken: "teal", color: "#009c83" }],
+        [
+          city,
+          {
+            type: city,
+            colorToken: "teal",
+            color: "#009c83",
+            borderColor: "#009c83",
+          },
+        ],
       ]),
     );
 
@@ -345,7 +355,15 @@ describe("backward compatibility: vertex colors stored without a known palette c
             shape: "star",
           },
         ],
-        [city, { type: city, colorToken: "teal", color: "#009c83" }],
+        [
+          city,
+          {
+            type: city,
+            colorToken: "teal",
+            color: "#009c83",
+            borderColor: "#009c83",
+          },
+        ],
       ]),
     );
     expect(
@@ -357,6 +375,66 @@ describe("backward compatibility: vertex colors stored without a known palette c
     expect(logger.warn).toBeCalledWith(
       '[vertex-styles] Unknown palette color "mauve" for type "Airport", using its saved color',
     );
+  });
+
+  // An older build keeps a stored token it doesn't know when its dialog saves,
+  // so a hex edit there leaves the token beside a hex it no longer matches.
+  it("drops a palette color whose saved hex an older build changed, and draws that hex", async () => {
+    const store = createStore();
+    const key = "test-vertex-styles-stale-token";
+    const airport = createVertexType("Airport");
+    await localforage.setItem(
+      key,
+      new Map([
+        [
+          airport,
+          {
+            type: airport,
+            colorToken: "red",
+            color: "#00ff00",
+            borderColor: "#000000",
+          },
+        ],
+      ]),
+    );
+
+    const atom = await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
+    );
+
+    const loaded = store.get(atom);
+    expect(loaded).toStrictEqual(
+      new Map([
+        [airport, { type: airport, color: "#00ff00", borderColor: "#000000" }],
+      ]),
+    );
+    expect(
+      resolveVertexColors(
+        resolveVertexStyle(airport, loaded.get(airport)),
+        "light",
+      ),
+    ).toStrictEqual({ color: "#00ff00", borderColor: "#000000" });
+    expect(logger.warn).toBeCalledWith(
+      '[vertex-styles] Palette color "red" for type "Airport" no longer matches its saved color, using its saved color',
+    );
+  });
+
+  it("drops a palette color left alone by an older build's reset, so the default draws", () => {
+    const type = createVertexType("Airport");
+    const styles = vertexMap([["Airport", { colorToken: "red" }]]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(type)).toStrictEqual({ type });
+    expect(
+      resolveVertexColors(resolveVertexStyle(type, result.get(type)), "light"),
+    ).toStrictEqual({
+      color: appDefaultVertexStyle.color,
+      borderColor: appDefaultVertexStyle.borderColor,
+    });
   });
 });
 
