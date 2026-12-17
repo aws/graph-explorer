@@ -21,7 +21,8 @@ export type GitHubRelease = {
  * What a deploy-docs.yml run does. Only a run on the head commit of the
  * highest release's branch deploys, so every build is of its own run's
  * commit. A run on another ref skips, a run on an older commit of that
- * branch stops, and every run waits while the branch is missing.
+ * branch stops, and every run waits while the branch is missing or its head
+ * doesn't contain the release tag.
  */
 export type DocsPlan = {
   action: "deploy" | "skip" | "stale" | "wait";
@@ -54,14 +55,15 @@ export function releaseBranch(tag: string): string {
 
 /**
  * Plans a run on `ref` and `sha`, the run's `GITHUB_REF` and `GITHUB_SHA`,
- * given the highest release's `tag` and the head commit of its branch, or
- * `null` when the branch is missing.
+ * given the highest release's `tag`, the head commit of its branch, or
+ * `null` when the branch is missing, and whether `sha` contains `tag`.
  */
 export function planDocsDeploy(
   tag: string,
   branchHead: string | null,
   ref: string,
   sha: string,
+  containsTag: boolean,
 ): DocsPlan {
   const branch = releaseBranch(tag);
   if (branchHead === null) {
@@ -82,6 +84,12 @@ export function planDocsDeploy(
       message: `${branch} has moved past ${sha}, so the run on its head commit deploys the docs.`,
     };
   }
+  if (!containsTag) {
+    return {
+      action: "wait",
+      message: `${branch} at ${sha} doesn't contain ${tag}, so the site keeps its current docs. Merge ${tag} into ${branch} to deploy them.`,
+    };
+  }
   return {
     action: "deploy",
     message: `Deploying the docs from ${branch} at ${sha}, for ${tag}.`,
@@ -96,12 +104,13 @@ export async function findDocsPlan(
   sha: string,
 ): Promise<DocsPlan> {
   const tag = highestReleaseTag(await fetchReleases(repository, token));
-  return planDocsDeploy(
-    tag,
-    await fetchBranchHead(repository, releaseBranch(tag), token),
-    ref,
-    sha,
-  );
+  const branch = releaseBranch(tag);
+  const branchHead = await fetchBranchHead(repository, branch, token);
+  const onHead = ref === `refs/heads/${branch}` && sha === branchHead;
+  const containsTag = onHead
+    ? await fetchContainsTag(repository, tag, sha, token)
+    : false;
+  return planDocsDeploy(tag, branchHead, ref, sha, containsTag);
 }
 
 const api = "https://api.github.com";
@@ -144,6 +153,21 @@ export async function fetchBranchHead(
     );
   }
   return name === branch ? sha : null;
+}
+
+/** Whether the commit `sha` has the commit of `tag` in its history. */
+export async function fetchContainsTag(
+  repository: string,
+  tag: string,
+  sha: string,
+  token: string,
+): Promise<boolean> {
+  const url = `${api}/repos/${repository}/compare/${tag}...${sha}`;
+  const status = field(await (await request(url, token)).json(), "status");
+  if (typeof status !== "string") {
+    throw new Error(`GitHub returned a comparison of ${tag} without status.`);
+  }
+  return status === "ahead" || status === "identical";
 }
 
 async function request(
