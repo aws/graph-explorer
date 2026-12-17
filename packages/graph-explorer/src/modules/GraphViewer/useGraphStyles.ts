@@ -20,6 +20,7 @@ import {
   type EdgeType,
   type EdgeVisualStyle,
   type LineStyle,
+  resolveVertexColors,
   type ShapeStyle,
   userEdgeStylesAtom,
   userVertexStylesAtom,
@@ -29,6 +30,7 @@ import {
   type VertexVisualStyle,
 } from "@/core";
 import { iconRegistry } from "@/core/icons";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 
 import {
   canvasBackgroundImage,
@@ -324,14 +326,15 @@ function toVertexTypeValues(
   style: VertexVisualStyle,
   backgroundImage: string,
 ): VertexTypeValues {
+  const { color, borderColor } = resolveVertexColors(
+    style,
+    GRAPH_PALETTE_THEME,
+  );
   return {
     "background-image": backgroundImage,
-    "background-color": canvasColor(style.color, appDefaultVertexStyle.color),
+    "background-color": canvasColor(color, appDefaultVertexStyle.color),
     "background-opacity": style.backgroundOpacity,
-    "border-color": canvasColor(
-      style.borderColor,
-      appDefaultVertexStyle.borderColor,
-    ),
+    "border-color": canvasColor(borderColor, appDefaultVertexStyle.borderColor),
     "border-width": style.borderWidth,
     "border-opacity": style.borderWidth > 0 ? 1 : 0,
     "border-style": style.borderStyle,

@@ -433,6 +433,57 @@ describe("useGraphStyles", () => {
     });
   });
 
+  it("draws a vertex type's palette color for its fill and border", () => {
+    withVertexType("Person", {
+      colorToken: "blue-strong",
+      color: "#ff0000",
+      borderColor: "#00ff00",
+    });
+
+    const { result } = renderStyles();
+
+    expect(
+      styleOfVertex(getStyles(result), "Person", [
+        "background-color",
+        "border-color",
+      ]),
+    ).toStrictEqual({
+      // blue-strong is #1d5fa1 in the light theme.
+      "background-color": "rgb(29,95,161)",
+      "border-color": "rgb(29,95,161)",
+    });
+  });
+
+  it("restyles elements when a type's palette color changes", () => {
+    withVertexType("Person", { colorToken: "red", color: "#e24947" });
+
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("v", "Person"),
+    ]);
+    onTestFinished(
+      result.current.subscribeStyles(
+        stale => restyleTypes(cy, stale),
+        drawnTypesOn(cy),
+      ),
+    );
+
+    const type = createVertexType("Person");
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(type, {
+          type,
+          colorToken: "teal",
+          color: "#009c83",
+        }),
+      );
+    });
+
+    expect(
+      resolvedStyle(cy.getElementById("v"), ["background-color"]),
+    ).toStrictEqual({ "background-color": "rgb(0,156,131)" });
+  });
+
   it("styles types whose names contain selector characters", () => {
     const vertexType = String.raw`Person "VIP"] \ x`;
     const edgeType = String.raw`KNOWS "well"] \ y`;

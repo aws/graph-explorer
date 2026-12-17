@@ -41,7 +41,10 @@ vi.mock("@/core", async () => {
       displayLabel: vertexType,
       attributes: [],
     }),
-    useVertexStyle: () => ({ color: "#000000" }),
+    useVertexStyle: (vertexType: string) =>
+      vertexType === "Company"
+        ? { colorToken: "teal", color: "#000000", borderColor: "#000000" }
+        : { color: "#000000", borderColor: "#000000" },
   };
 });
 
@@ -128,6 +131,22 @@ describe("EdgeConnectionRow", () => {
     expect(screen.getByRole("button", { name: "Person" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Company" })).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
+  test("underlines each vertex type in its color, a palette color over the stored one", () => {
+    renderWithTooltips(
+      <EdgeConnectionRow
+        edgeConnection={createEdgeConnection()}
+        onSelectionChange={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Person" }).style.textDecorationColor,
+    ).toBe("#000000");
+    expect(
+      screen.getByRole("button", { name: "Company" }).style.textDecorationColor,
+    ).toBe("#009c83");
   });
 
   test("does not make the selected vertex type clickable", () => {
