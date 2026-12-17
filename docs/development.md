@@ -196,13 +196,12 @@ pnpm docs:dev
 
 The site describes the highest published release, not `main`. `.github/workflows/deploy-docs.yml` builds it from that release's branch, such as `3.4.x` for `v3.4.0`. A merge to `main` doesn't change the site.
 
-The workflow deploys when one of these happens:
+The workflow runs when one of these happens:
 
-- Someone pushes to a release branch.
-- A release is published, or a prerelease becomes a release.
-- Someone runs `gh workflow run deploy-docs.yml`.
+- Someone pushes to a release branch, including the push that creates it.
+- Someone runs `gh workflow run deploy-docs.yml --ref <branch>`, such as `--ref 3.4.x`.
 
-Each of these deploys the branch of the highest release, so a push to an older release branch or a patch release for an older version leaves the site as it was. A push or a release triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
+Only a run on the head commit of the highest release's branch builds and deploys, so a push to an older release branch leaves the site as it was. A push triggers the workflow only when its commit has the version of the workflow file that builds release branches. A release branch cut from `main` has it.
 
 Docs for a new feature merge to `main` with the feature and go live with the release that ships it. To fix the docs for behavior that has already shipped, such as a wrong step or a typo:
 
@@ -211,9 +210,9 @@ Docs for a new feature merge to `main` with the feature and go live with the rel
 
 The site updates when the second pull request merges.
 
-When you publish a release, push its `X.Y.x` branch from the release tag. The push deploys the site. Until the branch exists, the site keeps the docs of the previous release, and the workflow warns.
+When you publish a release, push its `X.Y.x` branch from the release tag. The push deploys the site. Until the branch exists, the site keeps the docs of the previous release, and the workflow warns. Publishing a release doesn't run the workflow, so if the branch already existed, run `gh workflow run deploy-docs.yml --ref X.Y.x` after you publish.
 
-Only a run on the head commit of the highest release's branch deploys, and it builds its own commit. A run on another branch or a tag dispatches a run on that branch. A run on an older commit of that branch stops, and every run waits while the branch is missing. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`, and only maintainers can create those branches.
+A run on another ref skips, a run on an older commit of the highest release's branch stops, and every run waits while that branch is missing. Deploys wait in one queue and check the plan again before they publish. The `github-pages` environment accepts deploys from branches that match `[0-9]*.[0-9]*.x`.
 
 ## Managing dependencies
 

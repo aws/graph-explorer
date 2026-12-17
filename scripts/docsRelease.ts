@@ -20,11 +20,11 @@ export type GitHubRelease = {
 /**
  * What a deploy-docs.yml run does. Only a run on the head commit of the
  * highest release's branch deploys, so every build is of its own run's
- * commit. A run elsewhere hands the deploy to that branch, a run on an older
- * commit of it stops, and every run waits while the branch is missing.
+ * commit. A run on another ref skips, a run on an older commit of that
+ * branch stops, and every run waits while the branch is missing.
  */
 export type DocsPlan = {
-  action: "deploy" | "handoff" | "stale" | "wait";
+  action: "deploy" | "skip" | "stale" | "wait";
   /** The highest release's branch, such as `3.4.x`. */
   branch: string;
   message: string;
@@ -75,9 +75,9 @@ export function planDocsDeploy(
   }
   if (ref !== `refs/heads/${branch}`) {
     return {
-      action: "handoff",
+      action: "skip",
       branch,
-      message: `${tag} is the highest release, so a run on ${branch} deploys the docs.`,
+      message: `${tag} is the highest release, so only a run on ${branch} deploys the docs.`,
     };
   }
   if (sha !== branchHead) {
