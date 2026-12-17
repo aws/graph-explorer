@@ -1,37 +1,80 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
-import type { CytoscapeType, GraphEdge, GraphNode } from "../Graph.model";
+import type {
+  CytoscapeType,
+  GraphEdge,
+  GraphNode,
+  Selection,
+} from "../Graph.model";
+import type { StyleSubscriber } from "../hooks/useManageStyles";
 
-import { GraphCanvas } from "./GraphCanvas";
+import { type CanvasHandlers, GraphCanvas } from "./GraphCanvas";
 
-export type UseGraphCanvasProps = {
-  cy?: CytoscapeType;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  outOfFocusNodesIds: Set<string>;
-  outOfFocusEdgesIds: Set<string>;
-};
+export type UseGraphCanvasProps = CanvasHandlers &
+  Pick<
+    Selection,
+    "selectedNodesIds" | "selectedEdgesIds" | "selectedGroupsIds"
+  > & {
+    cy?: CytoscapeType;
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+    outOfFocusNodesIds: Set<string>;
+    outOfFocusEdgesIds: Set<string>;
+    autounselectify?: boolean;
+    disableSelectionEvents?: boolean;
+    /** Lets function mappers in the styles signal that their values changed, so the canvas restyles in place. */
+    subscribeStyles?: StyleSubscriber;
+  };
 
-/** Keeps the Cytoscape elements and their out-of-focus state in line with the props, and returns a structure version that bumps when an element id is added or removed. */
+const NO_IDS: string[] = [];
+
+/** Keeps a `GraphCanvas` in line with the props and attached to `cy`, and returns it. */
 export function useGraphCanvas({
   cy,
   nodes,
   edges,
   outOfFocusNodesIds,
   outOfFocusEdgesIds,
-}: UseGraphCanvasProps): number {
+  selectedNodesIds = NO_IDS,
+  selectedEdgesIds = NO_IDS,
+  selectedGroupsIds = NO_IDS,
+  autounselectify = false,
+  disableSelectionEvents = false,
+  subscribeStyles,
+  ...handlers
+}: UseGraphCanvasProps): GraphCanvas {
   const [canvas] = useState(() => new GraphCanvas());
 
   useEffect(() => {
-    if (cy) {
-      canvas.update(cy, {
-        nodes,
-        edges,
-        outOfFocusNodesIds,
-        outOfFocusEdgesIds,
-      });
-    }
-  }, [canvas, cy, nodes, edges, outOfFocusNodesIds, outOfFocusEdgesIds]);
+    canvas.setHandlers(handlers);
+  });
 
-  return useSyncExternalStore(canvas.subscribe, canvas.getStructureVersion);
+  useEffect(() => {
+    canvas.update({ nodes, edges, outOfFocusNodesIds, outOfFocusEdgesIds });
+  }, [canvas, nodes, edges, outOfFocusNodesIds, outOfFocusEdgesIds]);
+
+  useEffect(() => {
+    canvas.setSelectionOptions({ autounselectify, disableSelectionEvents });
+  }, [canvas, autounselectify, disableSelectionEvents]);
+  useEffect(() => {
+    canvas.select("nodes", selectedNodesIds);
+  }, [canvas, selectedNodesIds]);
+  useEffect(() => {
+    canvas.select("groups", selectedGroupsIds);
+  }, [canvas, selectedGroupsIds]);
+  useEffect(() => {
+    canvas.select("edges", selectedEdgesIds);
+  }, [canvas, selectedEdgesIds]);
+
+  useEffect(() => {
+    canvas.setStyleSubscriber(subscribeStyles);
+  }, [canvas, subscribeStyles]);
+
+  useEffect(() => {
+    if (cy) {
+      return canvas.attach(cy);
+    }
+  }, [canvas, cy]);
+
+  return canvas;
 }

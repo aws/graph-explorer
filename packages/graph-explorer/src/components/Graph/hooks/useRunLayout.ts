@@ -1,9 +1,10 @@
 import type cytoscape from "cytoscape";
 
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import type { LayoutName } from "@/core/graphLayout";
 
+import type { SubscribeToStructure } from "../canvas/GraphCanvas";
 import type { CytoscapeType, ExpandBehavior } from "../Graph.model";
 import type { LayoutsConfig } from "../layout/layoutRequest";
 import type { LayoutRunner } from "../layout/LayoutRunner";
@@ -29,6 +30,15 @@ type ExpandMarks = {
   glide?: cytoscape.AnimationManipulation;
 };
 
+/** The inputs a layout run reads, other than the graph. */
+type LayoutInputs = {
+  cy: CytoscapeType;
+  runner: LayoutRunner;
+  layout: LayoutName;
+  additionalLayoutsConfig: LayoutsConfig;
+  useAnimation: boolean;
+};
+
 interface UseUpdateLayout {
   cy?: CytoscapeType;
   runner?: LayoutRunner;
@@ -36,7 +46,7 @@ interface UseUpdateLayout {
   additionalLayoutsConfig: LayoutsConfig;
   useAnimation: boolean;
   onLayoutUpdated?: (cy: CytoscapeType, layout: string) => void;
-  graphStructureVersion: number;
+  onStructureChange: SubscribeToStructure;
   expandBehavior?: ExpandBehavior;
 }
 
@@ -56,13 +66,16 @@ function useUpdateLayout({
   additionalLayoutsConfig,
   onLayoutUpdated,
   useAnimation,
-  graphStructureVersion,
+  onStructureChange,
   expandBehavior,
 }: UseUpdateLayout) {
   const previousNodesRef = useRef(new Set<string>());
   const previousEdgesRef = useRef(new Set<string>());
   const previousLayoutRef = useRef(layout);
-  const previousGraphStructureVersionRef = useRef(graphStructureVersion);
+  /** Whether the canvas has had an element, and whether one was added or removed since the last run. */
+  const structureRef = useRef({ shown: false, changed: false });
+  /** What the last run ran with, so a commit that changed the graph and the layout runs once. */
+  const lastRunRef = useRef<LayoutInputs | null>(null);
   /**
    * The marks of the latest expand whose run hasn't settled, or only what it
    * reveals and the glide revealing it once it settles.
@@ -95,14 +108,30 @@ function useUpdateLayout({
     });
   });
 
-  useEffect(() => {
-    // Skip the first graph structure version
-    if (!cy || !runner || !layout || graphStructureVersion === 0) {
+  const runLayout = useEffectEvent(() => {
+    // Skip until the canvas has an element
+    if (!cy || !runner || !layout || !structureRef.current.shown) {
       return;
     }
 
-    const graphChanged =
-      previousGraphStructureVersionRef.current !== graphStructureVersion;
+    const graphChanged = structureRef.current.changed;
+    structureRef.current.changed = false;
+    // A commit that changed the graph and the layout once ran two layouts, the
+    // second as an expand that kept the camera, so with expand behavior this
+    // one run keeps it too.
+    const keepsCamera =
+      graphChanged &&
+      lastRunRef.current !== null &&
+      previousLayoutRef.current !== layout &&
+      expandBehavior !== undefined &&
+      cy.nodes().nonempty();
+    lastRunRef.current = {
+      cy,
+      runner,
+      layout,
+      additionalLayoutsConfig,
+      useAnimation,
+    };
 
     // Hold the nodes the last applied run placed only when the graph changed,
     // that run used this layout, and this layout holds them. A new layout
@@ -177,7 +206,8 @@ function useUpdateLayout({
       .run({
         layoutName: layout,
         // An expand moves the camera only as far as it needs, so it never fits.
-        overrides: change ? { ...overrides, fit: false } : overrides,
+        overrides:
+          change || keepsCamera ? { ...overrides, fit: false } : overrides,
         animate: useAnimation,
         fixedNodeIds,
         onPlace: revealIds.length
@@ -217,15 +247,32 @@ function useUpdateLayout({
     previousLayoutRef.current = layout;
     previousNodesRef.current = new Set(cy.nodes().map(node => node.id()));
     previousEdgesRef.current = new Set(cy.edges().map(edge => edge.id()));
-    previousGraphStructureVersionRef.current = graphStructureVersion;
-  }, [
-    cy,
-    runner,
-    layout,
-    additionalLayoutsConfig,
-    useAnimation,
-    graphStructureVersion,
-  ]);
+  });
+
+  // Subscribes before the canvas attaches, which it does in a passive effect.
+  useLayoutEffect(
+    () =>
+      onStructureChange(() => {
+        structureRef.current = { shown: true, changed: true };
+        runLayout();
+      }),
+    [onStructureChange],
+  );
+
+  useEffect(() => {
+    const last = lastRunRef.current;
+    if (
+      last &&
+      last.cy === cy &&
+      last.runner === runner &&
+      last.layout === layout &&
+      last.additionalLayoutsConfig === additionalLayoutsConfig &&
+      last.useAnimation === useAnimation
+    ) {
+      return;
+    }
+    runLayout();
+  }, [cy, runner, layout, additionalLayoutsConfig, useAnimation]);
 }
 
 export default useUpdateLayout;

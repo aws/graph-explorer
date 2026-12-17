@@ -10,6 +10,7 @@ import {
 import { DEFAULT_LAYOUT_NAME, type LayoutName } from "@/core/graphLayout";
 import { cn } from "@/utils";
 
+import type { CanvasEventHandlers } from "./canvas/canvasEvents";
 import type {
   Config,
   CytoscapeType,
@@ -18,7 +19,6 @@ import type {
   GraphNode,
   Selection,
 } from "./Graph.model";
-import type { UseAddClickEvents } from "./hooks/useAddClickEvents";
 import type { BlastRadiusConfig } from "./hooks/useBlastRadius";
 import type { ConnectionsFilterConfig } from "./hooks/useConnectionsFilter";
 import type { StyleSelector, StyleSubscriber } from "./hooks/useManageStyles";
@@ -27,12 +27,10 @@ import type { LayoutsConfig } from "./layout/layoutRequest";
 
 import { useGraphCanvas } from "./canvas/useGraphCanvas";
 import { useGraphRef } from "./GraphContext";
-import useAddClickEvents from "./hooks/useAddClickEvents";
 import useBlastRadius from "./hooks/useBlastRadius";
 import useConnectionsFilter from "./hooks/useConnectionsFilter";
 import useInitCytoscape from "./hooks/useInitCytoscape";
 import { useManageConfigChanges } from "./hooks/useManageConfigChanges";
-import useManageElementsSelection from "./hooks/useManageElementsSelection";
 import useManageStyles from "./hooks/useManageStyles";
 import useRenderBadges from "./hooks/useRenderBadges";
 import useUpdateLayout from "./hooks/useRunLayout";
@@ -56,7 +54,7 @@ export interface GraphProps<
   extends
     Config,
     Selection,
-    Omit<UseAddClickEvents<TNode, TEdge>, "cy">,
+    CanvasEventHandlers<TNode, TEdge>,
     Omit<ComponentPropsWithoutRef<"div">, "children" | "styles"> {
   //Data inputs
   nodes: GraphNode[];
@@ -242,46 +240,22 @@ export const Graph = ({
     cy,
   );
 
-  const graphStructureVersion = useGraphCanvas({
+  const canvas = useGraphCanvas({
     cy,
     nodes,
     edges,
     outOfFocusNodesIds,
     outOfFocusEdgesIds,
-  });
-
-  useManageElementsSelection(
-    {
-      cy,
-      selectedEdgesIds,
-      selectedNodesIds,
-      selectedGroupsIds,
-      onSelectedElementIdsChange,
-      onSelectedEdgesIdsChange,
-      onSelectedNodesIdsChange,
-      onSelectedGroupsIdsChange,
-      graphStructureVersion,
-    },
-    {
-      autounselectify,
-      disableSelectionEvents,
-    },
-  );
-
-  useManageStyles({
-    cy,
-    styles,
+    selectedEdgesIds,
+    selectedNodesIds,
+    selectedGroupsIds,
+    autounselectify,
+    disableSelectionEvents,
     subscribeStyles,
-    layout,
-    badgesEnabled,
-    defaultNodeLabelAttribute,
-    hideDefaultNodeLabels,
-    defaultEdgeLabelAttribute,
-    hideDefaultEdgeLabels,
-  });
-
-  useAddClickEvents({
-    cy,
+    onSelectedElementIdsChange,
+    onSelectedEdgesIdsChange,
+    onSelectedNodesIdsChange,
+    onSelectedGroupsIdsChange,
     onEdgeClick,
     onEdgeDoubleClick,
     onGraphClick,
@@ -299,6 +273,17 @@ export const Graph = ({
     onEdgeMouseOver,
   });
 
+  useManageStyles({
+    cy,
+    styles,
+    layout,
+    badgesEnabled,
+    defaultNodeLabelAttribute,
+    hideDefaultNodeLabels,
+    defaultEdgeLabelAttribute,
+    hideDefaultEdgeLabels,
+  });
+
   useRenderBadges({
     cy,
     badgesEnabled,
@@ -308,8 +293,8 @@ export const Graph = ({
     primaryNodeId,
   });
 
-  useBlastRadius(graphStructureVersion, cy, blastRadiusConfig);
-  useConnectionsFilter(graphStructureVersion, cy, connectionsFilterConfig);
+  useBlastRadius(canvas.onStructureChange, cy, blastRadiusConfig);
+  useConnectionsFilter(canvas.onStructureChange, cy, connectionsFilterConfig);
 
   useUpdateLayout({
     cy,
@@ -318,7 +303,7 @@ export const Graph = ({
     additionalLayoutsConfig,
     useAnimation,
     onLayoutUpdated,
-    graphStructureVersion,
+    onStructureChange: canvas.onStructureChange,
     expandBehavior,
   });
 

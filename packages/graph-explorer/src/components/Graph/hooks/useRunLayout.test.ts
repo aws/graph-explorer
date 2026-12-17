@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type cytoscape from "cytoscape";
 
+import { act } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -15,6 +16,10 @@ import {
   lastCommand,
 } from "@/utils/testing/layoutTesting";
 
+import type {
+  StructureListener,
+  SubscribeToStructure,
+} from "../canvas/GraphCanvas";
 import type { ExpandBehavior } from "../Graph.model";
 import type { CreateLayoutTransport } from "../layout/layoutTransport";
 
@@ -66,7 +71,7 @@ function setup({
   const { createTransport, transports } = createFakeLayoutTransport();
   const { runner, lastRunId } = createRunner(cy, createTransport);
   const onLayoutUpdated = vi.fn();
-  let version = 1;
+  const structure = createStructureEmitter();
   let layout = initialLayout;
   const { rerender } = renderHookWithState(() =>
     useUpdateLayout({
@@ -76,12 +81,12 @@ function setup({
       additionalLayoutsConfig: {},
       useAnimation,
       onLayoutUpdated,
-      graphStructureVersion: version,
+      onStructureChange: structure.subscribe,
     }),
   );
+  structure.emit();
   function changeGraph() {
-    version += 1;
-    rerender();
+    structure.emit();
   }
   function changeLayout(next: LayoutName) {
     layout = next;
@@ -95,6 +100,24 @@ function setup({
     onLayoutUpdated,
     changeGraph,
     changeLayout,
+  };
+}
+
+/** Stands in for the canvas, telling its subscribers the graph changed. */
+function createStructureEmitter() {
+  const listeners = new Set<StructureListener>();
+  const subscribe: SubscribeToStructure = listener => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  return {
+    subscribe,
+    emit() {
+      const change = { addedNodeIds: [], addedEdgeIds: [], removedIds: [] };
+      act(() => listeners.forEach(listener => listener(change)));
+    },
   };
 }
 
@@ -408,7 +431,7 @@ describe("useUpdateLayout expand", () => {
     const { createTransport, transports } = createFakeLayoutTransport();
     const { runner, lastRunId } = createRunner(cy, createTransport);
     const behavior: ExpandBehavior = { knownNodeIds: new Set(), highlight };
-    let version = 1;
+    const structure = createStructureEmitter();
     let layout = initialLayout;
     const { rerender } = renderHookWithState(() =>
       useUpdateLayout({
@@ -417,13 +440,13 @@ describe("useUpdateLayout expand", () => {
         layout,
         additionalLayoutsConfig: {},
         useAnimation,
-        graphStructureVersion: version,
+        onStructureChange: structure.subscribe,
         expandBehavior: expandBehavior ? behavior : undefined,
       }),
     );
+    structure.emit();
     function changeGraph() {
-      version += 1;
-      rerender();
+      structure.emit();
     }
     function changeLayout(next: LayoutName) {
       layout = next;

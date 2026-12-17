@@ -1,7 +1,8 @@
 import type cytoscape from "cytoscape";
 
-import { useEffect } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect } from "react";
 
+import type { SubscribeToStructure } from "../canvas/GraphCanvas";
 import type { CytoscapeType } from "../Graph.model";
 
 export type UseFilterOptions = {
@@ -10,9 +11,9 @@ export type UseFilterOptions = {
    */
   cy: CytoscapeType | undefined;
   /**
-   * A version number changed every time the set of graph elements changes.
+   * Subscribes to the updates that add or remove an element, after each of which the filter applies again.
    */
-  graphStructureVersion: number;
+  onStructureChange: SubscribeToStructure;
   /**
    * Enabled or disable the filter.
    */
@@ -34,10 +35,10 @@ export default function useFilter({
   cy,
   isFilterActive,
   filterClassPrefix,
-  graphStructureVersion,
+  onStructureChange,
   applyFilter,
 }: UseFilterOptions) {
-  useEffect(() => {
+  const filter = useEffectEvent(() => {
     const inClass = `${filterClassPrefix}-in`;
     const outClass = `${filterClassPrefix}-out`;
 
@@ -83,11 +84,11 @@ export default function useFilter({
       includedElements.addClass(inClass);
       excludedElements.addClass(outClass);
     });
-  }, [
-    cy,
-    graphStructureVersion,
-    filterClassPrefix,
-    applyFilter,
-    isFilterActive,
-  ]);
+  });
+
+  // Subscribes before the canvas attaches, which it does in a passive effect.
+  useLayoutEffect(() => onStructureChange(() => filter()), [onStructureChange]);
+  useEffect(() => {
+    filter();
+  }, [cy, filterClassPrefix, applyFilter, isFilterActive]);
 }

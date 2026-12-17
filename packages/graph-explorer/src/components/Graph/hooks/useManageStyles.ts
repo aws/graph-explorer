@@ -2,9 +2,9 @@ import type cytoscape from "cytoscape";
 
 import { useEffect } from "react";
 
+import type { StaleTypes } from "../canvas/restyleTypes";
 import type { CytoscapeType } from "../Graph.model";
 
-import { restyleTypes, type StaleTypes } from "../canvas/restyleTypes";
 import defaultEdgeStyle from "../styles/defaultEdgeStyle";
 import defaultNodeStyle from "../styles/defaultNodeStyle";
 import defaultSubwayEdgeStyles from "../styles/defaultSubwayEdgeStyles";
@@ -24,7 +24,7 @@ export const getStyles = ({
   hideDefaultNodeLabels,
   defaultEdgeLabelAttribute,
   hideDefaultEdgeLabels,
-}: Omit<UseManageStylesProps, "cy" | "subscribeStyles" | "layout"> & {
+}: Omit<UseManageStylesProps, "cy" | "layout"> & {
   isSubwayLayout: boolean;
 }) => {
   const rootStyles: cytoscape.StylesheetStyle[] = [];
@@ -175,7 +175,6 @@ export type UseManageStylesProps = {
   styles?: {
     [selector: string]: StyleSelector;
   };
-  subscribeStyles?: StyleSubscriber;
   layout: string;
   badgesEnabled?: boolean;
   hideDefaultNodeLabels?: boolean;
@@ -187,7 +186,6 @@ export type UseManageStylesProps = {
 const useManageStyles = ({
   cy,
   styles,
-  subscribeStyles,
   layout,
   badgesEnabled,
   hideDefaultEdgeLabels,
@@ -220,14 +218,6 @@ const useManageStyles = ({
     defaultNodeLabelAttribute,
     defaultEdgeLabelAttribute,
   ]);
-
-  useEffect(() => {
-    if (!cy || !subscribeStyles) {
-      return;
-    }
-    // Re-runs the stale types' mappers without rebuilding the stylesheet.
-    return subscribeStyles(stale => restyleTypes(cy, stale), drawnTypesOn(cy));
-  }, [cy, subscribeStyles]);
 };
 
 export default useManageStyles;

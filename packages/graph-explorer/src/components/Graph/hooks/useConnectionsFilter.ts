@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 
+import type { SubscribeToStructure } from "../canvas/GraphCanvas";
 import type { CytoscapeType } from "../Graph.model";
 
 import useFilter from "./useFilter";
@@ -14,7 +15,7 @@ export type ConnectionsFilterConfig = {
 const DEFAULT_VALUE = [3, 100] as [number, number];
 
 const useConnectionsFilter = (
-  graphStructureVersion: number,
+  onStructureChange: SubscribeToStructure,
   cy?: CytoscapeType,
   {
     numConnections = DEFAULT_VALUE,
@@ -51,7 +52,7 @@ const useConnectionsFilter = (
   );
 
   useFilter({
-    graphStructureVersion,
+    onStructureChange,
     cy,
     isFilterActive: isActive,
     applyFilter,

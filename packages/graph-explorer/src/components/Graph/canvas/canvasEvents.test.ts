@@ -1,15 +1,13 @@
-// @vitest-environment happy-dom
-
 import cytoscape from "cytoscape";
 import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 
-import { renderHookWithState } from "@/utils/testing";
+import type { CanvasEventHandlers } from "./canvasEvents";
 
-import useAddClickEvents, { type UseAddClickEvents } from "./useAddClickEvents";
+import { GraphCanvas } from "./GraphCanvas";
 
 type ElementCallbackName = Exclude<
-  keyof UseAddClickEvents,
-  "cy" | "onGraphClick" | "onGraphRightClick"
+  keyof CanvasEventHandlers,
+  "onGraphClick" | "onGraphRightClick"
 >;
 
 function createGraph() {
@@ -46,20 +44,20 @@ const elementEvents: Array<{
   { callback: "onGroupDoubleClick", event: "doubleTap", target: "group" },
 ];
 
-describe("useAddClickEvents", () => {
+describe("GraphCanvas events", () => {
   test.each(elementEvents)(
-    "removes the $event listener for $callback on unmount",
+    "calls $callback on $event until detached",
     ({ callback, event, target }) => {
       const cy = createGraph();
       const handler = vi.fn();
-      const { unmount } = renderHookWithState(() =>
-        useAddClickEvents({ cy, [callback]: handler }),
-      );
+      const canvas = new GraphCanvas();
+      canvas.setHandlers({ [callback]: handler });
+      const detach = canvas.attach(cy);
 
       cy.$id(target).emit(event);
       expect(handler).toHaveBeenCalledOnce();
 
-      unmount();
+      detach();
       cy.$id(target).emit(event);
 
       expect(handler).toHaveBeenCalledOnce();
@@ -70,16 +68,31 @@ describe("useAddClickEvents", () => {
     const cy = createGraph();
     const first = vi.fn();
     const second = vi.fn();
-    let onEdgeMouseOut = first;
-    const { rerender } = renderHookWithState(() =>
-      useAddClickEvents({ cy, onEdgeMouseOut }),
-    );
+    const canvas = new GraphCanvas();
+    canvas.setHandlers({ onEdgeMouseOut: first });
+    canvas.attach(cy);
 
-    onEdgeMouseOut = second;
-    rerender();
+    canvas.setHandlers({ onEdgeMouseOut: second });
     cy.$id("edge").emit("mouseout");
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
+  });
+
+  test("turns two taps on one node into a double click", () => {
+    const cy = createGraph();
+    const onNodeClick = vi.fn();
+    const onNodeDoubleClick = vi.fn();
+    const canvas = new GraphCanvas();
+    canvas.setHandlers({ onNodeClick, onNodeDoubleClick });
+    canvas.attach(cy);
+
+    cy.$id("a").emit("tap");
+    cy.$id("a").emit("tap");
+
+    expect({
+      clicks: onNodeClick.mock.calls.length,
+      doubleClicks: onNodeDoubleClick.mock.calls.length,
+    }).toStrictEqual({ clicks: 2, doubleClicks: 1 });
   });
 });

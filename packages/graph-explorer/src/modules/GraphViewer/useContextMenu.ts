@@ -4,7 +4,7 @@ import { useLayer, useMousePositionAsTrigger } from "react-laag";
 import type {
   ElementEventCallback,
   GraphEventCallback,
-} from "@/components/Graph/hooks/useAddClickEvents";
+} from "@/components/Graph/canvas/canvasEvents";
 
 import {
   type EdgeId,
