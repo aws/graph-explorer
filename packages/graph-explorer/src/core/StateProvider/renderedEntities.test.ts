@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 
 import { act, waitFor } from "@testing-library/react";
+import cytoscape from "cytoscape";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  createEdge,
   createEdgeId,
   createEdgeType,
   createVertex,
@@ -408,4 +410,48 @@ describe("useRenderedEntities", () => {
     expect(result.current.vertices).toBe(vertices);
     expect(result.current.edges).toBe(edges);
   });
+});
+
+describe("useRenderedEntities ids shared by a vertex and an edge", () => {
+  it.each([
+    { kind: "string", ids: ["1", "2"] as const },
+    { kind: "number", ids: [1, 2] as const },
+  ])(
+    "draws an edge whose $kind id matches a vertex id",
+    async ({ ids: [firstId, secondId] }) => {
+      const dbState = new DbState();
+      const first = createVertex({ id: firstId, types: ["person"] });
+      const second = createVertex({ id: secondId, types: ["person"] });
+      const edge = createEdge({
+        id: firstId,
+        type: "knows",
+        sourceId: firstId,
+        targetId: secondId,
+      });
+      dbState.addVertexToGraph(first);
+      dbState.addVertexToGraph(second);
+      dbState.addEdgeToGraph(edge);
+
+      const { result } = renderHookWithState(
+        () => useRenderedEntities(),
+        dbState,
+      );
+      await waitFor(() => {
+        expect(result.current.edges).toHaveLength(1);
+      });
+
+      const { vertices, edges } = result.current;
+      const cy = cytoscape({
+        headless: true,
+        elements: [...vertices, ...edges],
+      });
+      expect(cy.nodes().map(node => node.id())).toStrictEqual(
+        vertices.map(vertex => vertex.data.id),
+      );
+      expect(cy.edges().map(e => e.id())).toStrictEqual(
+        edges.map(e => e.data.id),
+      );
+      cy.destroy();
+    },
+  );
 });
