@@ -30,6 +30,21 @@ export const textTransformSelector = atom(get => {
   return result;
 });
 
+/**
+ * Transforms a query result value for display. A property graph value is
+ * data, such as a website URL, so only a SPARQL value shortens.
+ */
+export const valueTransformSelector = atom(get =>
+  get(queryEngineSelector) === "sparql"
+    ? get(textTransformSelector)
+    : identityTransform,
+);
+
+/** The transform for query result values. See `valueTransformSelector`. */
+export function useValueTransform() {
+  return useAtomValue(valueTransformSelector);
+}
+
 function useTextTransform() {
   return useAtomValue(textTransformSelector);
 }
