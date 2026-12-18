@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import { createContext, use } from "react";
 
-import { Divider, EdgeIcon, GraphIcon, StylingIcon } from "@/components";
+import {
+  Button,
+  Divider,
+  EdgeIcon,
+  GraphIcon,
+  StylingIcon,
+} from "@/components";
 import { useGraphGlobalActions } from "@/components/Graph";
 import {
   CenterGraphIcon,
@@ -365,9 +371,10 @@ function ContextMenuItem({
   };
 
   return (
-    <button
+    <Button
+      variant="ghost"
       className={cn(
-        "text-foreground [&_svg]:text-primary-foreground hover:bg-primary-subtle line-clamp-1 flex w-full flex-row items-center gap-3 rounded-sm px-3 py-2 hover:cursor-pointer [&_svg]:size-5",
+        "text-foreground [&_svg]:text-primary-foreground line-clamp-1 flex h-auto w-full justify-start gap-3 rounded-sm px-3 py-2 font-normal hover:cursor-pointer [&_svg]:size-5",
         className,
       )}
       onClick={handleClick}
