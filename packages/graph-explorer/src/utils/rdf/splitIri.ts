@@ -21,6 +21,12 @@ import type { IriLocalValue, IriNamespace, IriParts } from "./types";
  * or the local value contains invalid characters.
  */
 export function splitIri(iri: string): IriParts | null {
+  // An absolute URL needs a scheme colon. Checking first skips a thrown parse
+  // for every plain property graph label and property name.
+  if (!iri.includes(":")) {
+    return null;
+  }
+
   let url: URL;
   try {
     url = new URL(iri);
