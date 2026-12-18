@@ -314,7 +314,7 @@ export function Combobox({
               </BaseCombobox.Empty>
               <BaseCombobox.List
                 ref={handleScrollElementRef}
-                className="max-h-96 overflow-x-hidden overflow-y-auto"
+                className="max-h-96 overflow-x-hidden overflow-y-auto overscroll-contain"
               >
                 <VirtualizedOptions
                   virtualizerRef={virtualizerRef}
