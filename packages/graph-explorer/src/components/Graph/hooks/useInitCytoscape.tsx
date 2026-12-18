@@ -95,8 +95,7 @@ const useInitCytoscape = ({
       }, 100);
       cy.on("pan", debouncedPan);
 
-      // Cytoscape initialization is an external system; setCy synchronizes it.
-      // eslint-disable-next-line react/set-state-in-effect
+      // eslint-disable-next-line react/set-state-in-effect -- Cytoscape is an external system, and setCy hands its new instance to React
       setCy(cy);
 
       return () => {

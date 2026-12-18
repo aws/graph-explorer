@@ -13,8 +13,7 @@ function InputGroup({ className, ...props }: ComponentPropsWithRef<"div">) {
   return (
     <div
       data-slot="input-group"
-      // A fieldset would break the component's layout composition and add default styling.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset would break the layout composition and add default styling
       role="group"
       className={cn(
         "group/input-group border-input-border bg-input-background has-[[data-slot=input-group-control]:focus-visible]:focus-ring has-[[data-slot][aria-invalid=true]]:border-danger has-[[data-slot=input-group-control][aria-invalid=true]:focus-visible]:ring-danger/50 has-[[data-slot=input-group-control][aria-invalid=true]:focus-visible]:outline-danger relative flex h-10 w-full min-w-0 items-center rounded-md border shadow-xs transition-colors outline-none has-disabled:opacity-50 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
@@ -60,11 +59,9 @@ function InputGroupAddon({
   }
 
   return (
-    // Clicking the addon's text forwards focus to the control; the control stays the keyboard target.
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- clicking the addon's text forwards focus to the control, which stays the keyboard target
     <div
-      // A fieldset would break the component's layout composition and add default styling.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset would break the layout composition and add default styling
       role="group"
       data-slot="input-group-addon"
       data-align={align}

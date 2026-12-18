@@ -193,27 +193,27 @@ describe("scalar", () => {
       expect(getDisplayValueForScalar(1234567.0123456789)).toBe(
         "1,234,567.0123",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(12345678.00123456789)).toBe(
         "12,345,678.0012",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(123456789.000123456789)).toBe(
         "123,456,789.0001",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(1234567890.0000123456789)).toBe(
         "1.235E9",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(12345678901.00000123456789)).toBe(
         "1.235E10",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(123456789012.000000123456789)).toBe(
         "1.235E11",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(1234567890123.0000000123456789)).toBe(
         "1.235E12",
       );

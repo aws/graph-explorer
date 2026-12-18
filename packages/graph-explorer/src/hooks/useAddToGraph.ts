@@ -31,8 +31,7 @@ export function useAddToGraph() {
     useCallback(get => get(nodesAtom), []),
   );
 
-  // async is required because useMutation expects a Promise return type
-  // oxlint-disable-next-line @typescript-eslint/require-await
+  // oxlint-disable-next-line @typescript-eslint/require-await -- callers await the result, and useAddToGraphMutation passes it to useMutation, which expects a Promise
   return async (entities: Partial<Entities>) => {
     const newVerticesMap = toNodeMap(entities.vertices ?? []);
     const newEdgesMap = toEdgeMap(entities.edges ?? []);

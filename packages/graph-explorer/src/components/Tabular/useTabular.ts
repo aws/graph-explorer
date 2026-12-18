@@ -375,8 +375,7 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
               {} as Record<string, boolean>,
             ),
       }),
-      // selectedRowIds is necessary in deps to listen external updates
-      // oxlint-disable-next-line react/exhaustive-deps
+      // oxlint-disable-next-line react/exhaustive-deps -- selectedRowIds comes from useTabular's options, outside this nested hook, and listing it recomputes the state when the parent changes the selection
       [tableState, selectedRowIds],
     );
   };
@@ -425,7 +424,7 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
       autoResetSortBy: !skipPageResetRef.current,
       autoResetFilters: !skipPageResetRef.current,
       autoResetRowState: !skipPageResetRef.current,
-      /* eslint-enable react-hooks/refs */
+      /* oxlint-enable react-compiler/refs */
     },
     useColumnOrder,
     useResizeColumns,

@@ -187,7 +187,7 @@ export function useTabularInstance<T extends object>(
         initialColumnOrder,
         initialHiddenColumns,
       }),
-    // oxlint-disable-next-line react/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps -- react-table mutates the instance in place, so its state, data, and columns are listed to recompute when they change
     [
       tableInstance,
       tableInstance.state,

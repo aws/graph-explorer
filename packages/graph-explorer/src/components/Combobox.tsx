@@ -367,7 +367,7 @@ function VirtualizedOptions({
 }) {
   const filteredOptions = BaseCombobox.useFilteredItems<ComboboxOption>();
 
-  // eslint-disable-next-line react-compiler/incompatible-library
+  // eslint-disable-next-line react-compiler/incompatible-library -- TanStack Virtual's useVirtualizer returns functions the React Compiler can't memoize, so the compiler skips this component
   const virtualizer = useVirtualizer({
     count: filteredOptions.length,
     getScrollElement: () => scrollElementRef.current,

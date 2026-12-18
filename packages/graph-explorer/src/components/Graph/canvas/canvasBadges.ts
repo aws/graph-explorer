@@ -103,7 +103,7 @@ export function createBadgeLayer(cy: CytoscapeType): CytoscapeCanvas | null {
     return null;
   }
   try {
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- the CytoscapeCanvas type declares cyCanvas with no parameters, but the extension takes an options object with zIndex
     // @ts-ignore - zIndex is allowed
     return cy.cyCanvas({ zIndex: 20 });
   } catch (e) {

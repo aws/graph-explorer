@@ -1,4 +1,4 @@
-/* oxlint-disable @typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/require-await -- these methods implement the async Explorer interface and return without awaiting */
 import type { Explorer } from "./useGEFetchTypes";
 
 /**

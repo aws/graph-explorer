@@ -40,9 +40,7 @@ export function useGraphGlobalActions() {
         cy.off("zoom", updateFunction);
       };
     }
-    // graphRef is a reference that doesn't change but cytoscape can
-    // oxlint-disable-next-line react/exhaustive-deps
-    // oxlint-disable-next-line react-compiler/refs
+    // oxlint-disable-next-line react-compiler/refs -- graphRef never changes, so the deps read its cytoscape instance, which can change
   }, [graphRef?.current?.cytoscape]);
 
   const onFitSelectionToCanvas = () => {
