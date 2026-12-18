@@ -10,8 +10,12 @@ export type TextTransformer = (text: string) => string;
 /** A no-op transform: text passes through unchanged. */
 export const identityTransform: TextTransformer = text => text;
 
+/**
+ * Shortens an IRI to its prefixed name, such as `ex:Person`, for display.
+ * Runs for every query engine, since a property graph label or property name
+ * can be an IRI too. Text that is not an IRI passes through unchanged.
+ */
 export const textTransformSelector = atom(get => {
-  const queryEngine = get(queryEngineSelector);
   const prefixes = get(prefixesAtom);
 
   logger.debug("Creating text transform", prefixes);
@@ -21,11 +25,7 @@ export const textTransformSelector = atom(get => {
       return "";
     }
 
-    if (queryEngine === "sparql") {
-      return replacePrefixes(text, prefixes);
-    }
-
-    return text;
+    return replacePrefixes(text, prefixes);
   };
   return result;
 });
