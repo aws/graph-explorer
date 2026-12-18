@@ -44,6 +44,7 @@ Access control can live in one of two places:
 | [Amazon EC2](../../guides/deploy-to-ec2/) | No |
 | [ECS Fargate](../../guides/deploy-to-ecs-fargate/) | No |
 | [Amazon SageMaker](../../guides/deploy-to-sagemaker/) | Yes |
+| [Embed in a web app](../../guides/embed-in-a-web-app/) | No; provide authentication at the reverse proxy |
 
 SageMaker is the exception because the notebook's Jupyter proxy requires a signed-in AWS principal, and it reaches the Graph Explorer container over loopback.
 
