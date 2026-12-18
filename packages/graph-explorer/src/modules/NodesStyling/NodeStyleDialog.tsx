@@ -32,6 +32,7 @@ import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
 import {
+  appDefaultVertexStyle,
   LINE_STYLES,
   resolveVertexStyle,
   SHAPE_STYLES,
@@ -103,7 +104,11 @@ const vertexStyleDraftSchema = z.object({
   iconUrl: z.string(),
   iconImageType: z.string(),
   color: colorValueSchema,
-  backgroundOpacity: styleNumberSchema("backgroundOpacity"),
+  // The dialog has no input for it, so a stored value it can't save, such as
+  // an explicit undefined, falls back to the default instead of blocking Save.
+  backgroundOpacity: styleNumberSchema("backgroundOpacity").catch(
+    appDefaultVertexStyle.backgroundOpacity,
+  ),
   borderWidth: styleNumberSchema("borderWidth"),
   borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),

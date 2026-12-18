@@ -203,6 +203,27 @@ describe("NodeStyleDialog", () => {
     });
   });
 
+  test("Save works for a style stored with an undefined background opacity", async () => {
+    const user = userEvent.setup();
+    const { store } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { backgroundOpacity: undefined }),
+    );
+
+    await open(user);
+    const borderWidth = screen.getByRole("spinbutton", {
+      name: "Border Width",
+    });
+    await user.clear(borderWidth);
+    await user.type(borderWidth, "3");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      borderWidth: 3,
+    });
+  });
+
   test("Reset to Default and Save deletes an entry with a saved background opacity", async () => {
     const user = userEvent.setup();
     const { store, writes } = renderDialog(state =>
