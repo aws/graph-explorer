@@ -13,6 +13,7 @@ import {
   activeConnectionIdAtom,
   type AppStore,
   savedConnectionsAtom,
+  createEdgeId,
   createEdgeType,
   type Edge,
   edgesAtom,
@@ -189,6 +190,36 @@ describe("useDisplayEdgeFromEdge", () => {
       act(edge, withSchemaAndConnection(schema, "sparql")).displayTypes,
     ).toStrictEqual(`example-class:bar`);
   });
+
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "shortens an IRI type but keeps the IRI ID for %s",
+    queryEngine => {
+      const edge = createRandomEdge();
+      edge.id = createEdgeId("http://www.example.com/resources#e1");
+      edge.type = createEdgeType("http://www.example.com/class#bar");
+      const schema = createRandomSchema();
+      schema.prefixes = [
+        {
+          prefix: "example" as RdfPrefix,
+          uri: "http://www.example.com/resources#" as IriNamespace,
+        },
+        {
+          prefix: "example-class" as RdfPrefix,
+          uri: "http://www.example.com/class#" as IriNamespace,
+        },
+      ];
+
+      const displayEdge = act(
+        edge,
+        withSchemaAndConnection(schema, queryEngine),
+      );
+
+      expect(displayEdge.displayId).toStrictEqual(
+        "http://www.example.com/resources#e1",
+      );
+      expect(displayEdge.displayTypes).toStrictEqual("example-class:bar");
+    },
+  );
 
   it("should have sorted attributes", () => {
     const edge = createRandomEdge();
