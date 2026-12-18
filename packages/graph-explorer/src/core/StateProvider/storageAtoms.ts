@@ -4,7 +4,7 @@ import type { ConnectionId, SavedConnection } from "@/connections";
 // this file, so importing the transform through it forms a cycle in which
 // `transformSavedConnections` is still undefined when the `configuration`
 // atom below is defined.
-// oxlint-disable-next-line no-restricted-imports
+// oxlint-disable-next-line no-restricted-imports -- importing through the barrel forms the cycle the comment above describes
 import { transformSavedConnections } from "@/connections/legacyConnection";
 
 import type { EdgeType, VertexType } from "../entities";

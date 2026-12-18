@@ -1,4 +1,4 @@
-/* oxlint-disable @typescript-eslint/require-await */
+/* oxlint-disable @typescript-eslint/require-await -- these methods implement the async Explorer interface but await nothing */
 import type {
   CountsByTypeResponse,
   EdgeConnectionsRequest,

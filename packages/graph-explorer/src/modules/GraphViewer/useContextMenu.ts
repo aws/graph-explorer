@@ -59,7 +59,7 @@ function useContextMenu() {
       top: 0,
       left: 0,
     };
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event
@@ -79,7 +79,7 @@ function useContextMenu() {
       top: 0,
       left: 0,
     };
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event
@@ -100,7 +100,7 @@ function useContextMenu() {
     event.stopPropagation();
 
     clearAllLayers();
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event

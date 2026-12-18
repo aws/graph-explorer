@@ -82,8 +82,7 @@ function Field({
 }: ComponentPropsWithRef<"div"> & VariantProps<typeof fieldVariants>) {
   return (
     <div
-      // A fieldset would break the component's layout composition and add default styling.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset would break the layout composition and add default styling
       role="group"
       data-slot="field"
       data-orientation={orientation}

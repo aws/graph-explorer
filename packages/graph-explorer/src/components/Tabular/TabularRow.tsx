@@ -25,7 +25,7 @@ const TabularRow = <T extends object>({
   const [selectable, setSelectable] = useState(true);
   useEffect(() => {
     if (tableInstance.state.columnResizing.isResizingColumn) {
-      // oxlint-disable-next-line react-compiler/set-state-in-effect
+      // oxlint-disable-next-line react-compiler/set-state-in-effect -- turns off row selection as soon as a column resize starts; the timer below turns it back on after the resize ends
       setSelectable(false);
       return;
     }

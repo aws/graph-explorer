@@ -212,7 +212,6 @@ function toFile(graph: object) {
 }
 
 function fileInput() {
-  // eslint-disable-next-line testing-library/no-node-access
   return document.querySelector<HTMLInputElement>('input[type="file"]')!;
 }
 

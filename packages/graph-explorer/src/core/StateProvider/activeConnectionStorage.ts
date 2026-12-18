@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // Deep import: the `@/connections` index pulls in most of the app, including
 // `localDb`, which would put `storageAtoms` in an import cycle.
-// oxlint-disable-next-line no-restricted-imports
+// oxlint-disable-next-line no-restricted-imports -- importing through the barrel forms the cycle the comment above describes
 import { type ConnectionId, createConnectionId } from "@/connections/types";
 
 import {

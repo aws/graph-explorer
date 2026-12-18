@@ -60,7 +60,7 @@ export function DroppedFieldsWarning({
     <Group
       variant="warning"
       size="small"
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- Group renders a styled div, and role="group" gives it group semantics without swapping it for a fieldset
       role="group"
       aria-labelledby={titleId}
     >

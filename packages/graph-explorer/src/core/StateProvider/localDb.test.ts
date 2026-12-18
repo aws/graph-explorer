@@ -375,24 +375,24 @@ function createFakeLocalDb(
   const map = new Map<string, any>(initialState);
 
   return {
-    // oxlint-disable-next-line @typescript-eslint/require-await
+    // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface
     async getItem<T>(key: string) {
       return map.get(key) as T;
     },
-    // oxlint-disable-next-line @typescript-eslint/require-await
+    // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface
     async setItem<T>(key: string, value: T) {
       map.set(key, value);
       return value;
     },
-    // oxlint-disable-next-line @typescript-eslint/require-await
+    // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface
     async removeItem(key) {
       map.delete(key);
     },
-    // oxlint-disable-next-line @typescript-eslint/require-await
+    // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface
     async clear() {
       map.clear();
     },
-    // oxlint-disable-next-line @typescript-eslint/require-await
+    // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface
     async keys() {
       return [...map.keys()];
     },

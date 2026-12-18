@@ -1,4 +1,4 @@
-/* oxlint-disable no-console */
+/* oxlint-disable no-console -- this module wraps console.debug and console.log, which the lint config bans elsewhere */
 
 import { env } from "./env";
 

@@ -45,7 +45,6 @@ export function VertexSymbol({ vertexStyle, className }: Props) {
       viewBox={`${-outerBorder} ${-outerBorder} ${ICON_BOX + strokeWidth} ${ICON_BOX + strokeWidth}`}
       className={cn("size-9 shrink-0", className)}
       // An inline SVG is required for the clipPath and nested icon.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="img"
       aria-label={`${vertexStyle.displayLabel ?? vertexStyle.type} symbol`}
     >

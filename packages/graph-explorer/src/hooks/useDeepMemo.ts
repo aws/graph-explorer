@@ -17,12 +17,12 @@ export const useDeepMemo = <TKey, TValue>(
 ): TValue => {
   const ref = useRef<{ key: TKey; value: TValue } | null>(null);
 
-  // oxlint-disable-next-line react-compiler/refs
+  // oxlint-disable-next-line react-compiler/refs -- the hook memoizes by deep key equality, so it reads and writes the ref during render
   if (!ref.current || !isEqual(key, ref.current.key)) {
     ref.current = { key, value: memoFn() };
   }
 
-  // oxlint-disable-next-line react-compiler/refs
+  // oxlint-disable-next-line react-compiler/refs -- returns the value the check above cached in the ref
   return ref.current.value;
 };
 
