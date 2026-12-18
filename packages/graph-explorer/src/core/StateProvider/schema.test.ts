@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import type { QueryEngine } from "@shared/types";
+
 import { createArray, createRandomName } from "@shared/utils/testing";
 import { act } from "@testing-library/react";
 import { useAtomValue } from "jotai";
@@ -1137,6 +1139,95 @@ describe("useGraphSchema edgeConnections", () => {
 });
 
 describe("useUpdateSchemaFromEntities", () => {
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "should generate prefixes from IRI types for %s",
+    queryEngine => {
+      const state = new DbState();
+      state.activeConnection.connection!.queryEngine = queryEngine;
+      state.activeSchema.prefixes = [];
+      const source = createVertex({
+        id: "1",
+        types: ["http://graph.example.com/class/Country"],
+      });
+      const target = createVertex({
+        id: "2",
+        types: ["http://graph.example.com/class/Country"],
+      });
+      const edge = createEdge({
+        id: "3",
+        type: "http://graph.example.com/terms/borders",
+        sourceId: source.id,
+        targetId: target.id,
+      });
+
+      const { result } = renderHookWithState(
+        () => ({
+          updateSchema: useUpdateSchemaFromEntities(),
+          schema: useAtomValue(activeSchemaSelector),
+        }),
+        state,
+      );
+
+      act(() => {
+        result.current.updateSchema({
+          vertices: [source, target],
+          edges: [edge],
+        });
+      });
+
+      expect(result.current.schema?.prefixes).toStrictEqual([
+        {
+          prefix: "graph-c",
+          uri: "http://graph.example.com/class/",
+          __inferred: true,
+        },
+        {
+          prefix: "graph-t",
+          uri: "http://graph.example.com/terms/",
+          __inferred: true,
+        },
+      ]);
+    },
+  );
+
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "should generate no prefixes from plain types for %s",
+    queryEngine => {
+      const state = new DbState();
+      state.activeConnection.connection!.queryEngine = queryEngine;
+      state.activeSchema.prefixes = [];
+      const source = createVertex({
+        id: "1",
+        types: ["Person", "Employee"],
+        attributes: { name: "Alice", "user:id": "42" },
+      });
+      const target = createVertex({ id: "2", types: ["Company"] });
+      const edge = createEdge({
+        id: "3",
+        type: "works_at",
+        sourceId: source.id,
+        targetId: target.id,
+      });
+
+      const { result } = renderHookWithState(
+        () => ({
+          updateSchema: useUpdateSchemaFromEntities(),
+          schema: useAtomValue(activeSchemaSelector),
+        }),
+        state,
+      );
+
+      act(() => {
+        result.current.updateSchema({
+          vertices: [source, target],
+          edges: [edge],
+        });
+      });
+
+      expect(result.current.schema?.prefixes).toStrictEqual([]);
+    },
+  );
+
   it("should not churn schemaAtom when active config has no schema entry", () => {
     const state = new DbState().withNoActiveSchema();
 
