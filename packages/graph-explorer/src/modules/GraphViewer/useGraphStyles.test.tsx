@@ -16,6 +16,7 @@ import type { GraphProps } from "@/components/Graph";
 import { drawnTypesOn } from "@/components/Graph/canvas/canvasStyles";
 import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
 import { recordRestyles } from "@/components/Graph/canvas/testing";
+import { readMinimapGraph } from "@/components/Graph/minimap/minimapGraph";
 import {
   createEdgeType,
   createVertexType,
@@ -161,7 +162,6 @@ describe("useGraphStyles", () => {
     withVertexType("Person", {
       ...RASTER_ICON,
       color: "#128EE5",
-      backgroundOpacity: 0.8,
       borderColor: "#000000",
       borderWidth: 2,
       borderStyle: "solid",
@@ -193,8 +193,8 @@ describe("useGraphStyles", () => {
       );
       expect(style).toStrictEqual({
         "background-image": backgroundImage,
-        "background-color": "rgb(18,142,229)",
-        "background-opacity": "0.8",
+        "background-color": "rgb(158,201,242)",
+        "background-opacity": "1",
         "border-color": "rgb(0,0,0)",
         "border-width": "2px",
         "border-opacity": "1",
@@ -356,8 +356,8 @@ describe("useGraphStyles", () => {
         resolvedStyle(cy.getElementById(id), ["background-color"]),
       ),
     ).toStrictEqual([
-      { "background-color": "rgb(0,0,255)" },
-      { "background-color": "rgb(255,0,0)" },
+      { "background-color": "rgb(130,174,255)" },
+      { "background-color": "rgb(255,167,152)" },
     ]);
     expect(
       ["knows", "works-at"].map(id =>
@@ -384,7 +384,7 @@ describe("useGraphStyles", () => {
     expect(
       styleOfVertex(styles, "Person", ["background-color", "border-color"]),
     ).toStrictEqual({
-      "background-color": "rgb(18,142,229)",
+      "background-color": "rgb(158,201,242)",
       "border-color": "rgb(18,142,229)",
     });
     expect(
@@ -419,12 +419,12 @@ describe("useGraphStyles", () => {
     expect(
       styleOfVertex(styles, "Person", ["background-color", "border-color"]),
     ).toStrictEqual({
-      "background-color": "rgb(255,0,0)",
+      "background-color": "rgb(255,167,152)",
       "border-color": "rgb(170,187,204)",
     });
     expect(
       styleOfVertex(styles, "Company", ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(102,51,153)" });
+    ).toStrictEqual({ "background-color": "rgb(185,165,213)" });
     expect(styleOfEdge(styles, "KNOWS", ["line-color"])).toStrictEqual({
       "line-color": "rgb(0,128,0)",
     });
@@ -446,9 +446,9 @@ describe("useGraphStyles", () => {
 
     expect(
       styleOfVertex(styles, vertexType, ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(0,0,255)" });
+    ).toStrictEqual({ "background-color": "rgb(130,174,255)" });
     expect(styleOfVertex(styles, "Plain", ["background-color"])).toStrictEqual({
-      "background-color": "rgb(255,0,0)",
+      "background-color": "rgb(255,167,152)",
     });
     expect(styleOfEdge(styles, edgeType, ["line-color"])).toStrictEqual({
       "line-color": "rgb(255,255,0)",
@@ -467,8 +467,8 @@ describe("useGraphStyles", () => {
         "shape",
       ]),
     ).toStrictEqual({
-      "background-color": "rgb(18,142,229)",
-      "background-opacity": "0.4",
+      "background-color": "rgb(158,201,242)",
+      "background-opacity": "1",
       shape: "ellipse",
     });
     expect(
@@ -496,7 +496,10 @@ describe("useGraphStyles", () => {
 
     expect(
       styleOfVertex(styles, "Unknown", ["background-color", "shape"]),
-    ).toStrictEqual({ "background-color": "rgb(255,0,0)", shape: "rectangle" });
+    ).toStrictEqual({
+      "background-color": "rgb(255,167,152)",
+      shape: "rectangle",
+    });
   });
 
   it("styles an edge type missing from the schema with its stored style", () => {
@@ -521,7 +524,7 @@ describe("useGraphStyles", () => {
     ]);
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    ).toStrictEqual({ "background-color": "rgb(255,167,152)" });
     onTestFinished(
       result.current.subscribeStyles(
         stale => restyleTypes(cy, stale),
@@ -533,7 +536,7 @@ describe("useGraphStyles", () => {
 
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
+    ).toStrictEqual({ "background-color": "rgb(175,250,168)" });
   });
 
   it("restyles only the elements of the type whose style changed", () => {
@@ -564,9 +567,9 @@ describe("useGraphStyles", () => {
     }).toStrictEqual({
       restyled: ["p1", "p2"],
       colors: [
-        { "background-color": "rgb(0,255,0)" },
-        { "background-color": "rgb(0,255,0)" },
-        { "background-color": "rgb(0,0,255)" },
+        { "background-color": "rgb(175,250,168)" },
+        { "background-color": "rgb(175,250,168)" },
+        { "background-color": "rgb(130,174,255)" },
       ],
     });
   });
@@ -692,7 +695,7 @@ describe("useGraphStyles", () => {
     ]);
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    ).toStrictEqual({ "background-color": "rgb(255,167,152)" });
     onTestFinished(
       result.current.subscribeStyles(
         stale => restyleTypes(cy, stale),
@@ -710,7 +713,7 @@ describe("useGraphStyles", () => {
 
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(18,142,229)" });
+    ).toStrictEqual({ "background-color": "rgb(158,201,242)" });
   });
 
   it("resolves icons only for the types the canvas draws", () => {
@@ -860,8 +863,8 @@ describe("useGraphStyles", () => {
         resolvedStyle(cy.getElementById(id), ["background-color"]),
       ),
     ).toStrictEqual([
-      { "background-color": "rgb(0,255,0)" },
-      { "background-color": "rgb(0,0,255)" },
+      { "background-color": "rgb(175,250,168)" },
+      { "background-color": "rgb(130,174,255)" },
     ]);
   });
 
@@ -912,7 +915,7 @@ describe("useGraphStyles", () => {
     ]);
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(255,0,0)" });
+    ).toStrictEqual({ "background-color": "rgb(255,167,152)" });
 
     setVertexStyle("Person", { color: "#00ff00" });
     onTestFinished(
@@ -924,7 +927,7 @@ describe("useGraphStyles", () => {
 
     expect(
       resolvedStyle(cy.getElementById("v"), ["background-color"]),
-    ).toStrictEqual({ "background-color": "rgb(0,255,0)" });
+    ).toStrictEqual({ "background-color": "rgb(175,250,168)" });
   });
 
   it("falls back to defaults for style fields stored as undefined", () => {
@@ -949,5 +952,54 @@ describe("useGraphStyles", () => {
       "text-border-width": "0px",
     });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("fills minimap nodes with the picked color, not the lighter background", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("a", "Person"),
+      vertexElement("b", "Other"),
+      vertexElement("c", "Person"),
+    ]);
+    cy.getElementById("c").addClass("out-of-focus");
+
+    expect([...readMinimapGraph(cy).nodesByColor.keys()]).toStrictEqual([
+      "rgb(255,0,0)",
+      "rgb(18,142,229)",
+      "rgb(160,160,160)",
+    ]);
+  });
+
+  describe("backward compatibility: saved background opacity", () => {
+    // Older builds stored `backgroundOpacity` per vertex type, a number from 0
+    // to 1 that defaulted to 0.4, and drew the background color at that
+    // opacity. Stored styles still carry it, so don't delete this without a
+    // migration that drops the field.
+    it.each([1, 0.1])(
+      "draws a style saved with background opacity %s like the default",
+      backgroundOpacity => {
+        withVertexType("Saved", { color: "#128EE5", backgroundOpacity });
+        withVertexType("Default", { color: "#128EE5" });
+
+        const { result } = renderStyles();
+        const styles = getStyles(result);
+        const properties = ["background-color", "background-opacity"];
+
+        expect({
+          saved: styleOfVertex(styles, "Saved", properties),
+          default: styleOfVertex(styles, "Default", properties),
+        }).toStrictEqual({
+          saved: {
+            "background-color": "rgb(158,201,242)",
+            "background-opacity": "1",
+          },
+          default: {
+            "background-color": "rgb(158,201,242)",
+            "background-opacity": "1",
+          },
+        });
+      },
+    );
   });
 });

@@ -1,8 +1,10 @@
+import { lightenColor } from "@/utils";
+
 import type { RenderedNodeStyle } from "../Graph.model";
 
 const defaultNodeStyle: RenderedNodeStyle = {
-  background: "#128EE5",
-  backgroundOpacity: 0.4,
+  background: lightenColor("#128EE5"),
+  backgroundOpacity: 1,
   borderColor: "#128EE5",
   // The icon already insets itself in a square (`toCanvasBackgroundImage`), so
   // the node only has to fit that square without distorting it (issue #2108).

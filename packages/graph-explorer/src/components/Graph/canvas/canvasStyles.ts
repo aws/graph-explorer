@@ -75,7 +75,11 @@ export const getStyles = ({
   }
 
   // Base styles
-  addDefault("node", toCyNodeStyle(defaultNodeStyle));
+  // `outline-color` holds the color the minimap fills a node with; the outline itself is never drawn.
+  addDefault("node", {
+    ...toCyNodeStyle(defaultNodeStyle),
+    "outline-color": defaultNodeStyle.borderColor,
+  });
   if (isSubwayLayout) {
     addDefault("edge", toCyEdgeStyle(defaultSubwayEdgeStyles));
   } else {
@@ -101,7 +105,10 @@ export const getStyles = ({
 
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
-  addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
+  addDefault("node.out-of-focus", {
+    ...toCyNodeStyle(outOfFocusNodeStyle),
+    "outline-color": outOfFocusNodeStyle.background,
+  });
 
   if (isSubwayLayout) {
     addDefault("edge:selected", toCyEdgeStyle(selectedSubwayEdgeStyles));

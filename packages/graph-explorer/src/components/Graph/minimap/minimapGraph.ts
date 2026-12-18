@@ -44,7 +44,8 @@ export function readMinimapGraph(cy: cytoscape.Core): MinimapGraph {
     }
     const { x, y } = node.position();
     const box = { x, y, width: node.width(), height: node.height() };
-    const color: string = node.style("background-color");
+    // The picked color, not the lighter background the canvas fills with.
+    const color: string = node.style("outline-color");
     nodes.push(box);
     const group = nodesByColor.get(color);
     if (group) {
