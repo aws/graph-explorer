@@ -129,27 +129,21 @@ describe("useGraphViewSidebar", () => {
     expect(result.current.isSidebarOpen).toBe(false);
   });
 
-  it("should show namespaces when the connection is a SPARQL connection", () => {
-    const state = stateWithLayout({ activeSidebarItem: "namespaces" });
-    state.activeConnection.connection!.queryEngine = "sparql";
+  it.each(["gremlin", "openCypher", "sparql"] as const)(
+    "should keep the namespaces panel open for %s",
+    queryEngine => {
+      const state = stateWithLayout({ activeSidebarItem: "namespaces" });
+      state.activeConnection.connection!.queryEngine = queryEngine;
 
-    const { result } = renderHookWithState(() => useGraphViewSidebar(), state);
+      const { result } = renderHookWithState(
+        () => useGraphViewSidebar(),
+        state,
+      );
 
-    expect(result.current.isSidebarOpen).toBe(true);
-    expect(result.current.activeSidebarItem).toBe("namespaces");
-    expect(result.current.shouldShowNamespaces).toBe(true);
-  });
-
-  it("should be closed when active item is namespaces but connection is not RDF", () => {
-    const state = stateWithLayout({ activeSidebarItem: "namespaces" });
-    state.activeConnection.connection!.queryEngine = "gremlin";
-
-    const { result } = renderHookWithState(() => useGraphViewSidebar(), state);
-
-    expect(result.current.isSidebarOpen).toBe(false);
-    expect(result.current.activeSidebarItem).toBeNull();
-    expect(result.current.shouldShowNamespaces).toBe(false);
-  });
+      expect(result.current.isSidebarOpen).toBe(true);
+      expect(result.current.activeSidebarItem).toBe("namespaces");
+    },
+  );
 
   it("should return persisted sidebar width", () => {
     const { result } = renderHookWithState(
