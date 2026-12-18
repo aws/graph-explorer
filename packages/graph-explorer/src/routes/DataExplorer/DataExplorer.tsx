@@ -195,7 +195,7 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
       >
         <TabularEmptyBodyControls>
           {query.isPending ? (
-            <PanelEmptyState title="Loading data..." icon={<Spinner />} />
+            <PanelEmptyState title="Loading data…" icon={<Spinner />} />
           ) : null}
           {query.isError ? (
             <PanelError

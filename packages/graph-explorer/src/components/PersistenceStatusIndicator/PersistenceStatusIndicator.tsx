@@ -56,10 +56,10 @@ export function PersistenceStatusIndicator() {
         <DialogBody>
           <FormItem>
             <Label>Details</Label>
-            <p className="text-base leading-snug">
+            <p className="text-base leading-snug text-pretty">
               {canBackUp
-                ? "Your browser is out of storage. Save your configuration to a file so you don't lose your work, then free up space and reload."
-                : "Graph Explorer can't access browser storage, so these changes won't be saved this session. This often happens in private browsing or when storage is blocked."}
+                ? "Your browser is out of storage. Save your configuration to a file so you don’t lose your work, then free up space and reload."
+                : "Graph Explorer can’t access browser storage, so these changes won’t be saved this session. This often happens in private browsing or when storage is blocked."}
             </p>
           </FormItem>
           <FormItem>

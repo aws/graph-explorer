@@ -84,7 +84,7 @@ export function SchemaDiscoveryBoundary({
         <PanelEmptyState
           variant="info"
           icon={<SyncIcon className="animate-spin" />}
-          title="Synchronizing..."
+          title="Synchronizing…"
           subtitle="The connection is being synchronized."
           className="p-6"
           onAction={() => void cancel()}

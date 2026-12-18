@@ -99,7 +99,7 @@ test("re-adds the default connection after the last connection is deleted", asyn
   });
 
   // The default connection is re-added and the app becomes ready again
-  // instead of stalling on the "Reading configuration..." boundary.
+  // instead of stalling on the "Reading configuration…" boundary.
   await findByText("ready");
   expect(store.get(savedConnectionsAtom).size).toBe(1);
 });

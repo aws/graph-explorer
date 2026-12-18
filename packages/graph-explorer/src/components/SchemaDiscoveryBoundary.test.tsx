@@ -137,7 +137,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary();
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 
@@ -149,7 +149,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary();
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 
@@ -226,7 +226,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary({ requireEdgeConnections: true });
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 

@@ -100,7 +100,7 @@ function SearchResultsListContainer({
   if (query.isLoading) {
     return (
       <PanelEmptyState
-        title="Searching..."
+        title="Searching…"
         subtitle="Looking for matching results"
         actionLabel="Cancel"
         onAction={() => void cancelAll()}

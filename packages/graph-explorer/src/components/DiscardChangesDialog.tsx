@@ -50,8 +50,7 @@ export function DiscardChangesDialog({
           </AlertDialogMedia>
           <AlertDialogTitle>Discard Unsaved Changes?</AlertDialogTitle>
           <AlertDialogDescription>
-            Your changes haven&apos;t been saved. Discarding them can&apos;t be
-            undone.
+            Your changes haven’t been saved. Discarding them can’t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

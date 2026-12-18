@@ -177,7 +177,7 @@ describe("LoadStylesButton", () => {
     expect(within(warning).getByText("shape")).toBeInTheDocument();
     expect(
       within(warning).getByText(
-        "Graph Explorer can't read these values, so it leaves them out. A type you load uses the default for each value left out, which replaces any current value. To keep a value, fix it in the file and load it again.",
+        "Graph Explorer can’t read these values, so it leaves them out. A type you load uses the default for each value left out, which replaces any current value. To keep a value, fix it in the file and load it again.",
       ),
     ).toBeInTheDocument();
 
@@ -240,7 +240,7 @@ describe("LoadStylesButton", () => {
     });
     expect(
       within(warning).getByText(
-        "Graph Explorer can't read these values, so it left them out. To load them, fix them in the file and try again.",
+        "Graph Explorer can’t read these values, so it left them out. To load them, fix them in the file and try again.",
       ),
     ).toBeInTheDocument();
   });
@@ -279,7 +279,7 @@ describe("LoadStylesButton", () => {
     expect(await screen.findByText("Load Failed")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "This file isn't a styling file Graph Explorer can read. Choose a styling file saved from Graph Explorer and try again.",
+        "This file isn’t a styling file Graph Explorer can read. Choose a styling file saved from Graph Explorer and try again.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("vertices")).toBeInTheDocument();

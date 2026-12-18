@@ -20,9 +20,9 @@ export const droppedFieldsText = {
     `${count} ${count === 1 ? "value" : "values"} left out`,
   description: {
     preview:
-      "Graph Explorer can't read these values, so it leaves them out. A type you load uses the default for each value left out, which replaces any current value. To keep a value, fix it in the file and load it again.",
+      "Graph Explorer can’t read these values, so it leaves them out. A type you load uses the default for each value left out, which replaces any current value. To keep a value, fix it in the file and load it again.",
     nothingToLoad:
-      "Graph Explorer can't read these values, so it left them out. To load them, fix them in the file and try again.",
+      "Graph Explorer can’t read these values, so it left them out. To load them, fix them in the file and try again.",
   } satisfies Record<DroppedFieldsContext, string>,
   entityLabel: {
     vertex: "Node",

@@ -52,7 +52,7 @@ describe("SchemaDiscoveryBoundary against the real store", () => {
       ).toStrictEqual([]);
     });
     await waitFor(() => {
-      expect(screen.queryByText("Synchronizing...")).not.toBeInTheDocument();
+      expect(screen.queryByText("Synchronizing…")).not.toBeInTheDocument();
     });
     await flushPendingAtomUpdates();
 

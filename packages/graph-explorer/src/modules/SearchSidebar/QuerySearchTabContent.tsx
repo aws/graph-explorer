@@ -200,7 +200,7 @@ function SearchResultsListContainer({ cancel }: { cancel: () => void }) {
 function QueryTabLoading({ cancel }: { cancel: () => void }) {
   return (
     <PanelEmptyState
-      title="Executing query..."
+      title="Executing query…"
       icon={<Spinner />}
       className="p-8"
       actionLabel="Cancel"
