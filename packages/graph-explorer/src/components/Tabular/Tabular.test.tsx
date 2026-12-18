@@ -1,13 +1,24 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import {
+  fireEvent,
+  render as renderWithoutTooltips,
+  screen,
+} from "@testing-library/react";
+import { type ReactNode, useState } from "react";
 import { describe, expect, test, vi } from "vite-plus/test";
+
+import { TooltipProvider } from "@/components";
 
 import type { TabularInstance } from "./helpers/tableInstanceToTabularInstance";
 
 import Tabular from "./Tabular";
 
 type Row = { name: string };
+
+// The pagination buttons have tooltips, which need a provider, as the app has.
+function render(ui: ReactNode) {
+  return renderWithoutTooltips(ui, { wrapper: TooltipProvider });
+}
 
 const COLUMNS = [{ id: "name", accessor: "name" as const, label: "Name" }];
 const TWO_ROWS: Row[] = [{ name: "b" }, { name: "a" }];

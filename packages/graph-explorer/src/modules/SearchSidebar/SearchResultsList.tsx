@@ -85,6 +85,7 @@ export function SearchResultsList({
               <Button
                 size="icon"
                 className="rounded-r-none"
+                tooltip="Previous page"
                 onClick={handlePrevious}
                 disabled={disablePrevButton}
               >
@@ -93,6 +94,7 @@ export function SearchResultsList({
               <Button
                 size="icon"
                 className="rounded-l-none"
+                tooltip="Next page"
                 onClick={handleNext}
                 disabled={disableNextButton}
               >
