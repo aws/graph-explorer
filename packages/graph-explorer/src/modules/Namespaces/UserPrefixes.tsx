@@ -259,7 +259,7 @@ function EditPrefixModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Create Namespace</DialogTitle>
-          <DialogDescription>Create a new SPARQL namespace</DialogDescription>
+          <DialogDescription>Create a new namespace</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <InputField
