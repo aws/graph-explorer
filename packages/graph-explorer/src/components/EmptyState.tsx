@@ -13,7 +13,7 @@ function EmptyState({
       data-slot="empty"
       data-size={size}
       className={cn(
-        "group/empty flex h-full w-full flex-col items-center justify-center",
+        "group/empty flex size-full flex-col items-center justify-center",
         className,
       )}
       {...props}

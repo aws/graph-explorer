@@ -25,7 +25,8 @@ const TabularHeader = <T extends object>({
     >
       {headerGroup.headers.map(column => {
         const { key, ...headerProps } = column.getHeaderProps(
-          column.getSortByToggleProps(),
+          // Drop the inline cursor so the classes below can set it.
+          column.getSortByToggleProps({ style: { cursor: undefined } }),
         );
 
         // This wrapper avoids collisions between sort and resize events
@@ -35,13 +36,13 @@ const TabularHeader = <T extends object>({
             {...headerProps}
             className={cn(
               "group/th text-muted-foreground grid grid-cols-[1fr_auto] grid-rows-[auto_auto] gap-1 border-r px-2 py-1 font-medium transition-[background,border] duration-150 last:border-none",
-              (column.isResizing || isResizing(column.id)) &&
-                "border-primary-foreground cursor-col-resize! border-dashed",
-              column.canSort && "cursor-pointer",
+              column.isResizing || isResizing(column.id)
+                ? "border-primary-foreground cursor-col-resize border-dashed"
+                : column.canSort && "cursor-pointer",
             )}
           >
             <div
-              className="place-self-start overflow-hidden text-left data-[align='right']:text-right data-[overflow='ellipsis']:text-ellipsis"
+              className="place-self-start overflow-hidden text-left data-[align='right']:text-right data-[overflow='ellipsis']:truncate"
               data-align={column.align}
               data-overflow={column.overflow}
             >
