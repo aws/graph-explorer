@@ -42,7 +42,7 @@ const TabularHeader = <T extends object>({
             )}
           >
             <div
-              className="place-self-start overflow-hidden text-left data-[align='right']:text-right data-[overflow='ellipsis']:truncate"
+              className="max-w-full place-self-start overflow-hidden text-left data-[align='right']:text-right data-[overflow='ellipsis']:truncate"
               data-align={column.align}
               data-overflow={column.overflow}
             >
