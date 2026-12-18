@@ -7,7 +7,7 @@ import {
   getDisplayValueForScalar,
   type ResultScalar,
 } from "@/connector/entities";
-import { useTextTransform } from "@/hooks";
+import { useValueTransform } from "@/hooks";
 
 export function ScalarSearchResult({
   scalar,
@@ -16,9 +16,9 @@ export function ScalarSearchResult({
   scalar: ResultScalar;
   level: number;
 }) {
-  const textTransformer = useTextTransform();
+  const valueTransform = useValueTransform();
   const title = scalar.name;
-  const subtitle = textTransformer(getDisplayValueForScalar(scalar.value));
+  const subtitle = valueTransform(getDisplayValueForScalar(scalar.value));
 
   return (
     <SearchResultAttribute level={level} className="w-full">

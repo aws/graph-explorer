@@ -12,7 +12,7 @@ import {
   getDisplayValueForBundle,
   type PatchedResultBundle,
 } from "@/connector/entities";
-import { useTextTransform } from "@/hooks";
+import { useTextTransform, useValueTransform } from "@/hooks";
 
 import { createEntityKey, EntitySearchResult } from "./EntitySearchResult";
 
@@ -24,8 +24,13 @@ export function BundleSearchResult({
   level?: number;
 }) {
   const textTransformer = useTextTransform();
+  const valueTransform = useValueTransform();
   const title = bundle.name ? textTransformer(bundle.name) : bundle.name;
-  const subtitle = getDisplayValueForBundle(bundle, textTransformer);
+  const subtitle = getDisplayValueForBundle(
+    bundle,
+    textTransformer,
+    valueTransform,
+  );
 
   return (
     <SearchResultCollapsible level={level}>

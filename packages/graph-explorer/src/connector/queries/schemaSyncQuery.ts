@@ -59,7 +59,7 @@ export function schemaSyncQuery({
       try {
         const schema = await explorer.fetchSchema({ signal });
 
-        // Generate prefixes for sparql connections
+        // Generate prefixes for the IRIs in the schema
         const schemaUris = getSchemaUris(schema);
         const newPrefixes = generateSchemaPrefixes(schemaUris, []);
 

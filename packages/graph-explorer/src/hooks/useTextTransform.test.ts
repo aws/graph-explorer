@@ -1,104 +1,118 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { QueryEngine } from "@shared/types";
+
+import { describe, expect, it } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
-import {
-  activeConnectionIdAtom,
-  type AppStore,
-  savedConnectionsAtom,
-  schemaAtom,
-} from "@/core";
-import {
-  createRandomSavedConnection,
-  createRandomSchema,
-  renderHookWithJotai,
-} from "@/utils/testing";
+import { DbState, renderHookWithState } from "@/utils/testing";
 
-import useTextTransform from "./useTextTransform";
+import useTextTransform, { useValueTransform } from "./useTextTransform";
 
-function initializeConfigWithPrefix(store: AppStore) {
-  // Create config and setup schema
-  const config = createRandomSavedConnection();
-  const schema = createRandomSchema();
-  config.connection!.queryEngine = "sparql";
-  schema.prefixes = [
+const queryEngines: QueryEngine[] = ["gremlin", "openCypher", "sparql"];
+
+function stateWithPrefixes(queryEngine: QueryEngine) {
+  const state = new DbState();
+  state.activeConnection.connection!.queryEngine = queryEngine;
+  state.activeSchema.prefixes = [
     {
-      prefix: "rdf" as RdfPrefix,
-      uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#" as IriNamespace,
+      prefix: "ex" as RdfPrefix,
+      uri: "http://example.org/" as IriNamespace,
     },
   ];
-  store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-  store.set(schemaAtom, new Map([[config.id, schema]]));
-
-  // Make config active
-  store.set(activeConnectionIdAtom, config.id);
+  return state;
 }
 
 describe("useTextTransform", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-  it("should replace prefixes in URIs", () => {
-    const text = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-    const expected = "rdf:type";
-    const { result } = renderHookWithJotai(
+  it.each(queryEngines)("shortens an IRI with a user prefix for %s", engine => {
+    const { result } = renderHookWithState(
       () => useTextTransform(),
-      initializeConfigWithPrefix,
-    );
-    expect(result.current(text)).toEqual(expected);
-  });
-
-  it("should not modify text", () => {
-    const text = "this is a test";
-    const { result } = renderHookWithJotai(() => useTextTransform());
-    expect(result.current(text)).toBe(text);
-  });
-
-  it("should return the original text if no transformation is needed", () => {
-    const text = "This Is A Test";
-    const { result } = renderHookWithJotai(() => useTextTransform());
-    expect(result.current(text)).toBe(text);
-  });
-
-  it("should handle empty string", () => {
-    const input = "";
-    const { result } = renderHookWithJotai(() => useTextTransform());
-    expect(result.current(input)).toBe(input);
-  });
-
-  it("should handle strings with invalid characters", () => {
-    const input = "str\u{1F600}";
-    const { result } = renderHookWithJotai(() => useTextTransform());
-    expect(result.current(input)).toBe(input);
-  });
-
-  // Boundary cases
-  it("should return original input if it's a URI not in schema.prefixes", () => {
-    const input = "http://www.some-uri.com/";
-    const { result } = renderHookWithJotai(
-      () => useTextTransform(),
-      initializeConfigWithPrefix,
-    );
-    expect(result.current(input)).toBe(input);
-  });
-
-  it("should return original input if the connection.queryEngine is 'sparql' and input doesn't contain a URI", () => {
-    const input = "Some Text Without URI";
-
-    const { result } = renderHookWithJotai(
-      () => useTextTransform(),
-      initializeConfigWithPrefix,
+      stateWithPrefixes(engine),
     );
 
-    expect(result.current(input)).toBe(input);
+    expect(result.current("http://example.org/Person")).toBe("ex:Person");
   });
 
-  // Random data
-  it("should handle random data", () => {
-    const input = "str\u{1F600}abcdef";
-    const { result } = renderHookWithJotai(() => useTextTransform());
-    expect(result.current(input)).toBe(input);
+  it.each(queryEngines)(
+    "shortens an IRI with a common prefix for %s",
+    engine => {
+      const { result } = renderHookWithState(
+        () => useTextTransform(),
+        stateWithPrefixes(engine),
+      );
+
+      expect(
+        result.current("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"),
+      ).toBe("rdf:type");
+    },
+  );
+
+  it.each(queryEngines)(
+    "keeps an IRI no prefix covers as written for %s",
+    engine => {
+      const { result } = renderHookWithState(
+        () => useTextTransform(),
+        stateWithPrefixes(engine),
+      );
+
+      expect(result.current("http://www.some-uri.com/thing")).toBe(
+        "http://www.some-uri.com/thing",
+      );
+    },
+  );
+
+  describe.each(queryEngines)("text that is not an IRI for %s", engine => {
+    it.each([
+      "Person",
+      "this is a test",
+      "a:b",
+      "Person/Employee",
+      "http-ish",
+      "user:42",
+      "12:30",
+      "urn:isbn:123",
+      "http://host/",
+      "http://example.org/a b",
+      "str\u{1F600}abcdef",
+    ])("passes %s through unchanged", text => {
+      const { result } = renderHookWithState(
+        () => useTextTransform(),
+        stateWithPrefixes(engine),
+      );
+
+      expect(result.current(text)).toBe(text);
+    });
+  });
+
+  it("returns an empty string for empty text", () => {
+    const { result } = renderHookWithState(() => useTextTransform());
+
+    expect(result.current("")).toBe("");
+  });
+});
+
+describe("useValueTransform", () => {
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "keeps an IRI value as written for %s",
+    engine => {
+      const { result } = renderHookWithState(
+        () => useValueTransform(),
+        stateWithPrefixes(engine),
+      );
+
+      expect(result.current("http://example.org/Person")).toBe(
+        "http://example.org/Person",
+      );
+    },
+  );
+
+  it("shortens an IRI value for SPARQL", () => {
+    const { result } = renderHookWithState(
+      () => useValueTransform(),
+      stateWithPrefixes("sparql"),
+    );
+
+    expect(result.current("http://example.org/Person")).toBe("ex:Person");
   });
 });
