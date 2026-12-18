@@ -16,7 +16,7 @@ export function GraphOptionsButton({ children }: PropsWithChildren) {
       <PopoverContent side="bottom" align="start" className="w-80 space-y-4">
         <p className="text-base font-semibold">Graph options</p>
         {children ?? (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground text-sm text-pretty">
             No options for this view.
           </p>
         )}

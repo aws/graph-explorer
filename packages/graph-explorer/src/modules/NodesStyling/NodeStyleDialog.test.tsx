@@ -234,7 +234,7 @@ describe("NodeStyleDialog", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Browse" }));
-    await user.type(screen.getByPlaceholderText("Search icons..."), "airplay");
+    await user.type(screen.getByPlaceholderText("Search icons…"), "airplay");
     await user.click(screen.getByRole("button", { name: "airplay" }));
     expect(writes()).toBe(0);
     await user.click(screen.getByRole("button", { name: "Save Style" }));

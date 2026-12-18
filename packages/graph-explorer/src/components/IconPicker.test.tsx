@@ -53,7 +53,7 @@ describe("IconPicker", () => {
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
 
-    expect(screen.getByPlaceholderText("Search icons...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search icons…")).toBeInTheDocument();
   });
 
   it("should show icons in the grid", async () => {
@@ -73,7 +73,7 @@ describe("IconPicker", () => {
     renderPicker();
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
-    const searchInput = screen.getByPlaceholderText("Search icons...");
+    const searchInput = screen.getByPlaceholderText("Search icons…");
 
     await user.type(searchInput, "user");
 
@@ -99,7 +99,7 @@ describe("IconPicker", () => {
     renderPicker();
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
-    const searchInput = screen.getByPlaceholderText("Search icons...");
+    const searchInput = screen.getByPlaceholderText("Search icons…");
 
     await user.type(searchInput, "airplay");
 
@@ -138,7 +138,7 @@ describe("IconPicker", () => {
     renderPicker();
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
-    await user.type(screen.getByPlaceholderText("Search icons..."), "arrow");
+    await user.type(screen.getByPlaceholderText("Search icons…"), "arrow");
     const pageCount = Number(
       screen.getByText(/Page 1 of \d+/).textContent?.match(/of (\d+)/)?.[1],
     );
@@ -164,7 +164,7 @@ describe("IconPicker", () => {
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText(/Page 2 of/)).toBeInTheDocument();
 
-    await user.type(screen.getByPlaceholderText("Search icons..."), "a");
+    await user.type(screen.getByPlaceholderText("Search icons…"), "a");
 
     expect(screen.getByText(/Page 1 of/)).toBeInTheDocument();
   });
@@ -174,18 +174,18 @@ describe("IconPicker", () => {
     renderPicker();
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
-    await user.type(screen.getByPlaceholderText("Search icons..."), "airplay");
+    await user.type(screen.getByPlaceholderText("Search icons…"), "airplay");
 
     // Close by pressing Escape, then reopen.
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(
-        screen.queryByPlaceholderText("Search icons..."),
+        screen.queryByPlaceholderText("Search icons…"),
       ).not.toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /browse/i }));
 
-    expect(screen.getByPlaceholderText("Search icons...")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Search icons…")).toHaveValue("");
   });
 
   it("should always open on the first page, even with a selection on a later page", async () => {
@@ -209,7 +209,7 @@ describe("IconPicker", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(
-        screen.queryByPlaceholderText("Search icons..."),
+        screen.queryByPlaceholderText("Search icons…"),
       ).not.toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /browse/i }));
@@ -245,7 +245,7 @@ describe("IconPicker", () => {
     await user.click(firstVisibleIcon());
     await waitFor(() => {
       expect(
-        screen.queryByPlaceholderText("Search icons..."),
+        screen.queryByPlaceholderText("Search icons…"),
       ).not.toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /browse/i }));
@@ -258,7 +258,7 @@ describe("IconPicker", () => {
     renderPicker();
 
     await user.click(screen.getByRole("button", { name: /browse/i }));
-    const searchInput = screen.getByPlaceholderText("Search icons...");
+    const searchInput = screen.getByPlaceholderText("Search icons…");
 
     await user.type(searchInput, "zzzznotanicon");
 
@@ -324,7 +324,7 @@ describe("IconPicker", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByPlaceholderText("Search icons..."),
+        screen.queryByPlaceholderText("Search icons…"),
       ).not.toBeInTheDocument();
     });
   });

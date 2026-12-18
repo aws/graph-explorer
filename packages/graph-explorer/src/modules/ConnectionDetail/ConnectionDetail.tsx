@@ -209,7 +209,7 @@ function MainContentLayout(_props: { connection: SavedConnection }) {
       <PanelEmptyState
         variant="info"
         icon={<SyncIcon className="animate-spin" />}
-        title="Synchronizing..."
+        title="Synchronizing…"
         subtitle="The connection is being synchronized."
         className="p-6"
         onAction={() => void cancel()}
@@ -257,7 +257,7 @@ function LastSyncInfo() {
   const schema = useMaybeActiveSchema();
 
   if (isFetching) {
-    return <InfoItemValue>Synchronizing...</InfoItemValue>;
+    return <InfoItemValue>Synchronizing…</InfoItemValue>;
   }
 
   if (schemaDiscoveryQuery.error || schema?.lastSyncFail) {

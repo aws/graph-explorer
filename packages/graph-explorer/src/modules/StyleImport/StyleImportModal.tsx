@@ -296,7 +296,7 @@ function FooterSummary({
 
   return (
     <div className="text-muted-foreground space-y-0.5 text-base">
-      <p>
+      <p className="text-pretty">
         <span className="text-foreground font-medium">
           {selectedItems.length}
         </span>
@@ -306,7 +306,7 @@ function FooterSummary({
         <span>{`${nodeCount} ${nodeCount === 1 ? "node" : "nodes"}, ${edgeCount} ${edgeCount === 1 ? "edge" : "edges"}`}</span>
       </p>
       {skippedCount > 0 ? (
-        <p className="text-sm">{`${skippedCount} ${skippedCount === 1 ? "style" : "styles"} already matched and ${skippedCount === 1 ? "was" : "were"} skipped`}</p>
+        <p className="text-sm text-pretty">{`${skippedCount} ${skippedCount === 1 ? "style" : "styles"} already matched and ${skippedCount === 1 ? "was" : "were"} skipped`}</p>
       ) : null}
     </div>
   );

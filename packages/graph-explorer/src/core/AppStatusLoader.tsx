@@ -79,7 +79,7 @@ function LoadDefaultConnection({ children }: PropsWithChildren) {
   if (storeIsEmpty && defaultConnectionQuery.isLoading) {
     return (
       <PanelEmptyState
-        title="Loading default connection..."
+        title="Loading default connection…"
         subtitle="We are checking for a default connection"
         icon={<Spinner />}
       />
@@ -93,7 +93,7 @@ function LoadDefaultConnection({ children }: PropsWithChildren) {
   if (storeIsEmpty && hasDefaultConnection) {
     return (
       <PanelEmptyState
-        title="Reading configuration..."
+        title="Reading configuration…"
         subtitle="We are loading the configuration from the file"
         icon={<Spinner />}
       />
@@ -106,7 +106,7 @@ function LoadDefaultConnection({ children }: PropsWithChildren) {
 function PreparingEnvironment() {
   return (
     <PanelEmptyState
-      title="Preparing environment..."
+      title="Preparing environment…"
       subtitle="We are loading all components"
       icon={<Spinner />}
     />

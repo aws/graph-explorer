@@ -246,7 +246,7 @@ function LoadInvalidContent({ issues }: { issues: GeneralImportIssue[] }) {
         </AlertDialogMedia>
         <AlertDialogTitle>Load Failed</AlertDialogTitle>
         <AlertDialogDescription>
-          This file isn&apos;t a styling file Graph Explorer can read. Choose a
+          This file isn’t a styling file Graph Explorer can read. Choose a
           styling file saved from Graph Explorer and try again.
         </AlertDialogDescription>
       </AlertDialogHeader>

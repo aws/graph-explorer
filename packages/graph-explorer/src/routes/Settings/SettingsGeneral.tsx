@@ -99,7 +99,7 @@ export default function SettingsGeneral() {
             <LoadConfigButton />
           </LabelledSetting>
           <ImportantBlock>
-            <p>
+            <p className="text-pretty">
               Loading configuration data will overwrite all of your current data
               with the data within the configuration file.
             </p>
@@ -306,7 +306,7 @@ function DiagnosticsSettings() {
             )}
           </form.AppField>
           <ImportantBlock>
-            <p>
+            <p className="text-pretty">
               This <b>will not</b> log any data returned by the database
               queries. However, the node & edge labels, ID values, and any value
               filters will be present in the queries.
