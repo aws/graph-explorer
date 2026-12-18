@@ -57,7 +57,7 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
-      <div className="fixed inset-0 z-50 flex h-full w-full items-center justify-center p-20">
+      <div className="fixed inset-0 z-50 flex size-full items-center justify-center p-20">
         <DialogSurface {...props}>
           {children}
           <DialogPrimitive.Close asChild className="absolute top-5 right-5">
