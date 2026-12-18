@@ -46,6 +46,8 @@ const LINE_DASH_PATTERN: Record<LineStyle, number[]> = {
 type VertexTypeValues = {
   "background-image": string;
   "background-color": string;
+  /** The picked color, which the minimap fills a node with. The outline isn't drawn, since its width stays 0. */
+  "outline-color": string;
   "border-color": string;
   "border-width": number;
   "border-opacity": number;
@@ -329,6 +331,7 @@ function toVertexTypeValues(
     "background-color": lightenColor(
       canvasColor(style.color, appDefaultVertexStyle.color),
     ),
+    "outline-color": canvasColor(style.color, appDefaultVertexStyle.color),
     "border-color": canvasColor(
       style.borderColor,
       appDefaultVertexStyle.borderColor,

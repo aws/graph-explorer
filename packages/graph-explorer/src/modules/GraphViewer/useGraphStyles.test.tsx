@@ -16,6 +16,7 @@ import type { GraphProps } from "@/components/Graph";
 import { drawnTypesOn } from "@/components/Graph/canvas/canvasStyles";
 import { restyleTypes } from "@/components/Graph/canvas/restyleTypes";
 import { recordRestyles } from "@/components/Graph/canvas/testing";
+import { readMinimapGraph } from "@/components/Graph/minimap/minimapGraph";
 import {
   createEdgeType,
   createVertexType,
@@ -951,6 +952,23 @@ describe("useGraphStyles", () => {
       "text-border-width": "0px",
     });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("fills minimap nodes with the picked color, not the lighter background", () => {
+    withVertexType("Person", { color: "#ff0000" });
+    const { result } = renderStyles();
+    const cy = createHeadlessGraph(getStyles(result), [
+      vertexElement("a", "Person"),
+      vertexElement("b", "Other"),
+      vertexElement("c", "Person"),
+    ]);
+    cy.getElementById("c").addClass("out-of-focus");
+
+    expect([...readMinimapGraph(cy).nodesByColor.keys()]).toStrictEqual([
+      "rgb(255,0,0)",
+      "rgb(18,142,229)",
+      "rgb(160,160,160)",
+    ]);
   });
 
   describe("backward compatibility: saved background opacity", () => {

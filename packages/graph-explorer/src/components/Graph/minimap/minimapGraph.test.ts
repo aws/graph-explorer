@@ -21,11 +21,11 @@ function createGraph(elements: cytoscape.ElementDefinition[]) {
         style: {
           width: 20,
           height: 20,
-          "background-color": "#ff0000",
+          "outline-color": "#ff0000",
           label: "a very long label that boundingBox() would measure",
         },
       },
-      { selector: "node.blue", style: { "background-color": "#0000ff" } },
+      { selector: "node.blue", style: { "outline-color": "#0000ff" } },
       { selector: "node.big", style: { width: 60, height: 40 } },
       { selector: ".hidden", style: { display: "none" } },
     ],
