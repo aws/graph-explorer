@@ -299,7 +299,7 @@ export function Combobox({
                 // other dropdown in the app.
                 "animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 origin-(--transform-origin) transition-none",
                 "data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95",
-                "max-w-sm min-w-(--anchor-width) overflow-hidden rounded-md p-1 shadow-md",
+                "flex max-h-(--available-height) max-w-sm min-w-(--anchor-width) flex-col overflow-hidden rounded-md p-1 shadow-md",
               )}
             >
               <BaseCombobox.Empty
@@ -314,7 +314,7 @@ export function Combobox({
               </BaseCombobox.Empty>
               <BaseCombobox.List
                 ref={handleScrollElementRef}
-                className="max-h-96 overflow-x-hidden overflow-y-auto"
+                className="max-h-96 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain"
               >
                 <VirtualizedOptions
                   virtualizerRef={virtualizerRef}
