@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   activeConnectionIdAtom,
   type AppStore,
+  createEdgeType,
   savedConnectionsAtom,
+  createPrefixTypeConfig,
   createVertexType,
   explorerForTestingAtom,
   getAppStore,
+  type PrefixTypeConfig,
   schemaAtom,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
@@ -16,6 +19,7 @@ import {
   createRandomEdgeConnection,
   createRandomSavedConnection,
   createTestableVertex,
+  DbState,
   FakeExplorer,
 } from "@/utils/testing";
 
@@ -359,5 +363,110 @@ describe("schemaSyncQuery", () => {
     expect(storedSchema?.edgeConnections).toStrictEqual(
       existingEdgeConnections,
     );
+  });
+
+  describe("custom namespaces", () => {
+    const schemaWithIris: SchemaResponse = {
+      vertices: [
+        {
+          type: createVertexType("http://example.org/ontology/Person"),
+          attributes: [],
+        },
+      ],
+      edges: [
+        {
+          type: createEdgeType("http://other.example.com/rel/knows"),
+          attributes: [],
+        },
+      ],
+    };
+
+    async function syncWithPrefixes(prefixes: PrefixTypeConfig[]) {
+      const fakeExplorer = new FakeExplorer();
+      vi.spyOn(fakeExplorer, "fetchSchema").mockResolvedValue(schemaWithIris);
+      const state = new DbState(fakeExplorer);
+      state.activeSchema.prefixes = prefixes;
+      const appStore = getAppStore();
+      state.applyTo(appStore);
+
+      await createQueryClient().fetchQuery(
+        schemaSyncQuery({
+          connectionId: state.activeConnection.id,
+          activeSchema: undefined,
+          hasConnection: true,
+        }),
+      );
+
+      return appStore.get(schemaAtom).get(state.activeConnection.id)?.prefixes;
+    }
+
+    it("should keep custom namespaces and regenerate generated ones", async () => {
+      const custom = createPrefixTypeConfig({
+        prefix: "mine",
+        uri: "http://custom.example.net/ns#",
+      });
+      const staleGenerated = createPrefixTypeConfig({
+        prefix: "stale",
+        uri: "http://stale.example.net/ns/",
+        inferred: true,
+      });
+
+      const prefixes = await syncWithPrefixes([custom, staleGenerated]);
+
+      expect(prefixes).toStrictEqual([
+        custom,
+        createPrefixTypeConfig({
+          prefix: "example-o",
+          uri: "http://example.org/ontology/",
+          inferred: true,
+        }),
+        createPrefixTypeConfig({
+          prefix: "rel",
+          uri: "http://other.example.com/rel/",
+          inferred: true,
+        }),
+      ]);
+    });
+
+    it("should not generate a prefix for a namespace a custom prefix covers", async () => {
+      const custom = createPrefixTypeConfig({
+        prefix: "ont",
+        uri: "http://example.org/ontology/",
+      });
+
+      const prefixes = await syncWithPrefixes([custom]);
+
+      expect(prefixes).toStrictEqual([
+        custom,
+        createPrefixTypeConfig({
+          prefix: "rel",
+          uri: "http://other.example.com/rel/",
+          inferred: true,
+        }),
+      ]);
+    });
+
+    it("should rename a generated prefix whose name a custom prefix already uses", async () => {
+      const custom = createPrefixTypeConfig({
+        prefix: "example-o",
+        uri: "http://custom.example.net/ns#",
+      });
+
+      const prefixes = await syncWithPrefixes([custom]);
+
+      expect(prefixes).toStrictEqual([
+        custom,
+        createPrefixTypeConfig({
+          prefix: "example-o2",
+          uri: "http://example.org/ontology/",
+          inferred: true,
+        }),
+        createPrefixTypeConfig({
+          prefix: "rel",
+          uri: "http://other.example.com/rel/",
+          inferred: true,
+        }),
+      ]);
+    });
   });
 });
