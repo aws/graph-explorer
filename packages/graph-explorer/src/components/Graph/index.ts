@@ -10,3 +10,5 @@ export * from "./SelectLayout";
 
 // Export lazy-loaded Graph wrapper to defer loading the cytoscape bundle
 export { default as Graph } from "./LazyGraph";
+export * from "./focus/focusNeighborhood";
+export * from "./focus/useCanvasFocus";
