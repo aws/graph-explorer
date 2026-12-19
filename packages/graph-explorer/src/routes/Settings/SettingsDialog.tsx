@@ -6,7 +6,7 @@ import {
   SwatchBookIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, Suspense } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 
 import {
   Button,
@@ -88,6 +88,9 @@ function SettingsDialogContent({
   onSelectPage: (page: SettingsPageId) => void;
 }) {
   const activePage = settingsPages[page];
+  // The URL opens the dialog, so Radix has no trigger to refocus on close.
+  // Remember what had focus when it opened, such as the gear button.
+  const [returnFocus] = useState(() => document.activeElement);
 
   return (
     <DialogPortal>
@@ -104,6 +107,12 @@ function SettingsDialogContent({
               event.target.closest("[data-sonner-toaster]")
             ) {
               event.preventDefault();
+            }
+          }}
+          onCloseAutoFocus={event => {
+            if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
+              event.preventDefault();
+              returnFocus.focus();
             }
           }}
         >

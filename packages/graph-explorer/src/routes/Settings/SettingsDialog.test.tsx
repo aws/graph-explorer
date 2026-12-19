@@ -97,6 +97,19 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
   });
 
+  test("closing returns focus to the gear button that opened it", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer");
+    const gear = screen.getByRole("button", { name: "Settings" });
+
+    gear.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(gear).toHaveFocus());
+  });
+
   test("is closed without the settings param", () => {
     renderAt("/graph-explorer");
 
