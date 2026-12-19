@@ -16,8 +16,12 @@ import {
 
 import { cn } from "@/utils";
 
+import { IriTooltip } from "./Tooltip";
+
 export interface ComboboxOption {
   label: string;
+  /** The full IRI behind `label`, set only when a namespace prefix shortened it. */
+  labelIri?: string;
   value: string;
 }
 
@@ -410,9 +414,15 @@ function VirtualizedOptions({
               "flex w-full cursor-default items-center justify-between rounded-sm px-3 py-1.5 text-left text-base outline-hidden transition-colors duration-100",
             )}
           >
-            <span className="block truncate" title={option.label}>
-              {option.label}
-            </span>
+            {/* An option with an IRI shows it instead of the native title, so two tooltips never stack */}
+            <IriTooltip iri={option.labelIri}>
+              <span
+                className="block truncate"
+                title={option.labelIri ? undefined : option.label}
+              >
+                {option.label}
+              </span>
+            </IriTooltip>
             <BaseCombobox.ItemIndicator className="ml-2 shrink-0">
               <CheckIcon className="size-4" />
             </BaseCombobox.ItemIndicator>

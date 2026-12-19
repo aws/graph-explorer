@@ -15,9 +15,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./Select";
+import { IriTooltip } from "./Tooltip";
 
 export type SelectOption = {
   label: string;
+  /** The full IRI behind `label`, set only when a namespace prefix shortened it. */
+  labelIri?: string;
   value: string;
   isDisabled?: boolean;
   render?: (props: {
@@ -100,7 +103,12 @@ function SelectField({
 
 function RenderItem({ item }: { item: SelectOption }) {
   if (!item.render) {
-    return item.label;
+    return (
+      <IriTooltip iri={item.labelIri}>
+        {/* SelectValue turns pointer events off inline, so turn them back on for the selected name's tooltip */}
+        <span style={{ pointerEvents: "auto" }}>{item.label}</span>
+      </IriTooltip>
+    );
   }
 
   return item.render({

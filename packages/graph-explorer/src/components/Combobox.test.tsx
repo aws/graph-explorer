@@ -9,13 +9,14 @@
  * Run: pnpm test Combobox.test.tsx
  */
 
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, beforeEach, vi } from "vite-plus/test";
 
 import { mockVirtualizedLayout } from "@/utils/testing";
 
 import { Combobox, type ComboboxOption } from "./Combobox";
+import { TooltipProvider } from "./Tooltip";
 
 beforeEach(mockVirtualizedLayout);
 
@@ -489,6 +490,52 @@ describe("Combobox", () => {
       await waitFor(() =>
         expect(input.getAttribute("aria-expanded")).toBe("false"),
       );
+    });
+  });
+
+  describe("Shortened IRI labels", () => {
+    const options: ComboboxOption[] = [
+      {
+        label: "ont:Person",
+        labelIri: "http://example.org/ont#Person",
+        value: "http://example.org/ont#Person",
+      },
+      { label: "ont:Place", value: "ont:Place" },
+    ];
+
+    function openList() {
+      const { container } = render(
+        <TooltipProvider>
+          <Combobox options={options} placeholder="Select type" />
+        </TooltipProvider>,
+      );
+      fireEvent.keyDown(container.querySelector("input")!, {
+        key: "ArrowDown",
+      });
+    }
+
+    it("shows the full IRI when a shortened option is hovered", async () => {
+      const user = userEvent.setup();
+      openList();
+
+      const label = screen.getByText("ont:Person");
+      await user.hover(label);
+
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "http://example.org/ont#Person",
+      );
+      expect(label).not.toHaveAttribute("title");
+    });
+
+    it("keeps the native title and shows no tooltip for an option shown as written", async () => {
+      const user = userEvent.setup();
+      openList();
+
+      const label = screen.getByText("ont:Place");
+      await user.hover(label);
+
+      expect(label).toHaveAttribute("title", "ont:Place");
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     });
   });
 
