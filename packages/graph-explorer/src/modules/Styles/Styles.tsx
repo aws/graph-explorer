@@ -19,6 +19,7 @@ import {
   SidebarTabsTrigger,
 } from "@/components/SidebarTabs";
 import { useTranslations } from "@/hooks";
+import { useSettingsDialog } from "@/routes/Settings/settingsDialogUrl";
 import { LABELS } from "@/utils";
 
 import { EdgeStyles } from "./EdgeStyles";
@@ -47,6 +48,7 @@ export type StylesProps = {
 export function Styles({ onClose, tabAtom }: StylesProps) {
   const t = useTranslations();
   const [selectedTab, setSelectedTab] = useAtom(tabAtom);
+  const { openTo } = useSettingsDialog();
 
   return (
     <Panel variant="sidebar">
@@ -59,7 +61,7 @@ export function Styles({ onClose, tabAtom }: StylesProps) {
             variant="ghost"
             size="icon-small"
           >
-            <Link to="/settings/styles">
+            <Link to={openTo("styles")}>
               <SettingsIcon />
             </Link>
           </Button>

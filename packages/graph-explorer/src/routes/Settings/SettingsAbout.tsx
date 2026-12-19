@@ -1,5 +1,3 @@
-import { InfoIcon } from "lucide-react";
-
 import {
   Button,
   Group,
@@ -9,10 +7,6 @@ import {
   LabelledSetting,
   NavBarLogo,
   SendIcon,
-  SettingsPageDescription,
-  SettingsPageHeader,
-  SettingsPageIcon,
-  SettingsPageTitle,
   SettingsPage,
 } from "@/components";
 import { env } from "@/utils";
@@ -21,16 +15,6 @@ import { LABELS } from "@/utils/constants";
 export default function SettingsAbout() {
   return (
     <SettingsPage>
-      <SettingsPageHeader>
-        <SettingsPageIcon>
-          <InfoIcon />
-        </SettingsPageIcon>
-        <SettingsPageTitle>About</SettingsPageTitle>
-        <SettingsPageDescription>
-          Version details and feedback form.
-        </SettingsPageDescription>
-      </SettingsPageHeader>
-
       <Group>
         <GroupItem className="flex flex-row items-center gap-6 space-y-0">
           <div className="drop-shadow-primary-foreground/20 size-15 overflow-clip rounded-2xl drop-shadow-lg">

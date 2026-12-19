@@ -1,4 +1,2 @@
-export { default as SettingsRoot } from "./SettingsRoot";
-export { default as SettingsGeneral } from "./SettingsGeneral";
-export { default as SettingsStyles } from "./SettingsStyles";
-export { default as SettingsAbout } from "./SettingsAbout";
+export { default as SettingsDialog } from "./SettingsDialog";
+export { default as SettingsRedirect } from "./SettingsRedirect";

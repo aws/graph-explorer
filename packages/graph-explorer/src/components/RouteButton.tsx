@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef } from "react";
 import { MenuIcon, SettingsIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { useSettingsDialog } from "@/routes/Settings/settingsDialogUrl";
 import { cn } from "@/utils";
 
 import { Button, NavButton } from "./Button";
@@ -16,20 +17,20 @@ import {
 } from "./DropdownMenu";
 import { NavBarActions, NavBarVersion } from "./NavBar";
 
-const allRoutes = {
+const mainRoutes = {
   "graph-explorer": { name: "Graph", path: "/graph-explorer" },
   "data-explorer": { name: "Data Table", path: "/data-explorer" },
   "schema-explorer": { name: "Schema", path: "/schema-explorer" },
   connections: { name: "Connections", path: "/connections" },
-  settings: { name: "Settings", path: "/settings/general" },
 } as const;
 
-// Split out settings so it can be laid out differently
-const { settings: settingsRoute, ...mainRoutes } = allRoutes;
+const SETTINGS_LABEL = "Settings";
 
-type RouteKey = keyof typeof allRoutes;
+type RouteKey = keyof typeof mainRoutes;
 
 export function RouteButtonGroup({ active }: { active: RouteKey }) {
+  const settings = useSettingsDialog();
+
   return (
     <>
       <NavBarActions className="hidden lg:flex">
@@ -45,13 +46,13 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
 
         <div className="flex h-full items-center gap-2">
           <RouteButton
-            tooltip={settingsRoute.name}
+            tooltip={SETTINGS_LABEL}
             size="icon"
-            to={settingsRoute.path}
-            active={active === "settings"}
+            to={settings.openTo("general")}
+            active={settings.page != null}
           >
             <SettingsIcon />
-            <span className="sr-only">{settingsRoute.name}</span>
+            <span className="sr-only">{SETTINGS_LABEL}</span>
           </RouteButton>
           <NavBarVersion />
         </div>
@@ -65,6 +66,8 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
 }
 
 function NavMenu() {
+  const { openTo } = useSettingsDialog();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -74,11 +77,14 @@ function NavMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-40">
         <DropdownMenuGroup>
-          {Object.entries(allRoutes).map(([key, route]) => (
+          {Object.entries(mainRoutes).map(([key, route]) => (
             <DropdownMenuItem key={key} asChild>
               <Link to={route.path}>{route.name}</Link>
             </DropdownMenuItem>
           ))}
+          <DropdownMenuItem asChild>
+            <Link to={openTo("general")}>{SETTINGS_LABEL}</Link>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
