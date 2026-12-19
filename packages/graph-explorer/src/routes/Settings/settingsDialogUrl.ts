@@ -57,8 +57,11 @@ export function useSettingsDialog() {
     /** Switches the open dialog to `page` without adding a history entry. */
     selectPage: (page: SettingsPageId) =>
       void navigate(withSettingsPage(location, page), { replace: true }),
-    /** Closes the dialog, removing only the settings param. */
-    close: () =>
-      void navigate(withSettingsPage(location, null), { replace: true }),
+    /**
+     * Closes the dialog, removing only the settings param. A normal
+     * navigation, so Back after closing reopens the dialog instead of landing
+     * on the same view.
+     */
+    close: () => void navigate(withSettingsPage(location, null)),
   };
 }

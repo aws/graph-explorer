@@ -96,6 +96,16 @@ function SettingsDialogContent({
         <DialogSurface
           aria-describedby={undefined}
           className="h-[760px] max-h-full w-[1120px] max-w-full flex-row"
+          // A toast raised from a settings page sits outside the dialog.
+          // Clicking it dismisses the toast, not the dialog.
+          onInteractOutside={event => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("[data-sonner-toaster]")
+            ) {
+              event.preventDefault();
+            }
+          }}
         >
           <SidebarProvider>
             <Sidebar>

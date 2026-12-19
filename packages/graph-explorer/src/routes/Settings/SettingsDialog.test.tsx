@@ -1,16 +1,26 @@
 // @vitest-environment happy-dom
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation } from "react-router";
-import { describe, expect, test } from "vite-plus/test";
+import { Route, Routes, useLocation, useNavigate } from "react-router";
+import { toast } from "sonner";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
-import { TooltipProvider } from "@/components";
+import { RouteButtonGroup, TooltipProvider } from "@/components";
+import { Toaster } from "@/components/Toaster";
 import { getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import { DbState, TestProvider } from "@/utils/testing";
 
 import SettingsDialog from "./SettingsDialog";
 import SettingsRedirect from "./SettingsRedirect";
+
+// The real toaster, so a toast renders where the app renders it.
+vi.unmock("sonner");
+
+function BackButton() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate(-1)}>Browser back</button>;
+}
 
 function LocationDisplay() {
   const location = useLocation();
@@ -33,8 +43,11 @@ function renderAt(entry: string) {
           <Route path="/settings/:page?" element={<SettingsRedirect />} />
           <Route path="*" element={null} />
         </Routes>
+        <RouteButtonGroup active="graph-explorer" />
         <SettingsDialog />
+        <Toaster />
         <LocationDisplay />
+        <BackButton />
       </TooltipProvider>
     </TestProvider>,
   );
@@ -48,7 +61,42 @@ function navButton(name: string) {
   return within(screen.getByRole("dialog")).getByRole("button", { name });
 }
 
+afterEach(() => {
+  toast.dismiss();
+});
+
 describe("SettingsDialog", () => {
+  test("dismissing a toast keeps the dialog open", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer?settings=styles");
+
+    act(() => {
+      toast.success("Loaded 1 style");
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Close toast", hidden: true }),
+    );
+
+    expect(screen.getByRole("dialog", { name: "Styles" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Loaded 1 style")).not.toBeInTheDocument(),
+    );
+  });
+
+  test("Back after closing returns to the dialog, not to the same view", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer");
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(navButton("Close"));
+    expect(location()).toBe("/graph-explorer");
+
+    await user.click(screen.getByRole("button", { name: "Browser back" }));
+
+    expect(location()).toBe("/graph-explorer?settings=general");
+    expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
+  });
+
   test("is closed without the settings param", () => {
     renderAt("/graph-explorer");
 
