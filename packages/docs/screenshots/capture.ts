@@ -110,7 +110,7 @@ async function connect(page: Page) {
 }
 
 async function loadStyles(page: Page) {
-  await page.goto(`${args.app}#/settings/styles`);
+  await page.goto(`${args.app}#/graph-explorer?settings=styles`);
   await page.locator("input[type=file]").setInputFiles(stylesFile);
   await page.getByRole("button", { name: /^Load \d+ selected$/ }).click();
   await page.waitForTimeout(500);
