@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 
+import type { QueryEngine } from "@shared/types";
+
 import { createRandomName } from "@shared/utils/testing";
 import { act } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TextTransformer } from "@/hooks";
+import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import {
   createEdgeType,
@@ -26,6 +29,7 @@ import {
 import {
   mapToDisplayEdgeTypeConfig,
   mapToDisplayVertexTypeConfig,
+  typeDisplayLabel,
   useDisplayEdgeTypeConfig,
   useDisplayEdgeTypeConfigs,
   useDisplayVertexTypeConfig,
@@ -36,6 +40,145 @@ import { RDFS_LABEL_URI } from "./sortAttributeByName";
 
 // Simple identity text transformer for testing (non-SPARQL behavior)
 const identityTextTransform: TextTransformer = (text: string) => text;
+
+/** Stands in for the prefix transform: shortens the `http://x/` namespace. */
+const prefixing: TextTransformer = text => text.replace("http://x/", "x:");
+
+const queryEngines: QueryEngine[] = ["gremlin", "openCypher", "sparql"];
+
+/** A state whose schema defines the `ont` prefix for `http://example.org/ont#`. */
+function stateWithOntPrefix(queryEngine: QueryEngine) {
+  const state = new DbState();
+  state.activeConnection.connection!.queryEngine = queryEngine;
+  state.activeSchema.prefixes = [
+    {
+      prefix: "ont" as RdfPrefix,
+      uri: "http://example.org/ont#" as IriNamespace,
+    },
+  ];
+  return state;
+}
+
+describe("typeDisplayLabel", () => {
+  it("keeps the full type when a prefix shortened it", () => {
+    expect(
+      typeDisplayLabel(
+        createVertexType("http://x/Person"),
+        undefined,
+        prefixing,
+      ),
+    ).toStrictEqual({
+      displayLabel: "x:Person",
+      displayLabelIri: "http://x/Person",
+    });
+  });
+
+  it("has no IRI for a type shown as written", () => {
+    expect(
+      typeDisplayLabel(createVertexType("Person"), undefined, prefixing),
+    ).toStrictEqual({ displayLabel: "Person", displayLabelIri: undefined });
+  });
+
+  it("has no IRI for a user display label, even on an IRI type", () => {
+    expect(
+      typeDisplayLabel(createVertexType("http://x/Person"), "Human", prefixing),
+    ).toStrictEqual({ displayLabel: "Human", displayLabelIri: undefined });
+  });
+
+  it("has no IRI for the missing type label", () => {
+    expect(
+      typeDisplayLabel(createVertexType(""), undefined, prefixing),
+    ).toStrictEqual({
+      displayLabel: LABELS.MISSING_TYPE,
+      displayLabelIri: undefined,
+    });
+  });
+});
+
+describe("full IRI behind shortened type configs", () => {
+  it.each(queryEngines)("sets the IRI of a shortened type for %s", engine => {
+    const state = stateWithOntPrefix(engine);
+    const vtConfig = createRandomVertexTypeConfig();
+    vtConfig.type = createVertexType("http://example.org/ont#Person");
+    vtConfig.attributes = [
+      { name: "http://example.org/ont#name", dataType: "String" },
+      { name: "age", dataType: "Number" },
+    ];
+    state.activeSchema.vertices.push(vtConfig);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVertexTypeConfig(vtConfig.type),
+      state,
+    );
+
+    expect(result.current).toStrictEqual({
+      type: vtConfig.type,
+      displayLabel: "ont:Person",
+      displayLabelIri: "http://example.org/ont#Person",
+      attributes: [
+        {
+          name: "age",
+          displayLabel: "age",
+          displayLabelIri: undefined,
+          dataType: "Number",
+          isSearchable: false,
+        },
+        {
+          name: "http://example.org/ont#name",
+          displayLabel: "ont:name",
+          displayLabelIri: "http://example.org/ont#name",
+          dataType: "String",
+          isSearchable: true,
+        },
+      ],
+    });
+  });
+
+  it.each(queryEngines)(
+    "has no IRI for a label written as ont:Person for %s",
+    engine => {
+      const state = stateWithOntPrefix(engine);
+      const etConfig = createRandomEdgeTypeConfig();
+      etConfig.type = createEdgeType("ont:knows");
+      etConfig.attributes = [{ name: "ont:since", dataType: "Date" }];
+      state.activeSchema.edges.push(etConfig);
+
+      const { result } = renderHookWithState(
+        () => useDisplayEdgeTypeConfig(etConfig.type),
+        state,
+      );
+
+      expect(result.current).toStrictEqual({
+        type: etConfig.type,
+        displayLabel: "ont:knows",
+        displayLabelIri: undefined,
+        attributes: [
+          {
+            name: "ont:since",
+            displayLabel: "ont:since",
+            displayLabelIri: undefined,
+            dataType: "Date",
+            isSearchable: false,
+          },
+        ],
+      });
+    },
+  );
+
+  it("has no IRI for a type with a user display label", () => {
+    const state = stateWithOntPrefix("sparql");
+    const type = createVertexType("http://example.org/ont#Person");
+    state.addVertexStyle(type, { displayLabel: "Human" });
+
+    const { result } = renderHookWithState(
+      () => useDisplayVertexTypeConfig(type),
+      state,
+    );
+
+    expect(result.current.displayLabel).toBe("Human");
+    expect(result.current.displayLabelIri).toBeUndefined();
+  });
+});
 
 describe("useDisplayVertexTypeConfig", () => {
   it("should use default values when the vertex type is not in the schema", () => {
@@ -106,12 +249,14 @@ describe("mapToDisplayVertexTypeConfig", () => {
       {
         name: "age",
         displayLabel: "age",
+        displayLabelIri: undefined,
         dataType: "Number",
         isSearchable: false,
       },
       {
         name: "firstName",
         displayLabel: "firstName",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
@@ -207,12 +352,14 @@ describe("mapToDisplayVertexTypeConfig", () => {
       {
         name: "email",
         displayLabel: "email",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
       {
         name: "name",
         displayLabel: "name",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
@@ -273,12 +420,14 @@ describe("mapToDisplayVertexTypeConfig", () => {
       {
         name: "name",
         displayLabel: "name",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
       {
         name: "unknown",
         displayLabel: "unknown",
+        displayLabelIri: undefined,
         dataType: "«No Type»",
         isSearchable: false,
       },
@@ -423,6 +572,7 @@ describe("useSearchableAttributes", () => {
       {
         name: "name",
         displayLabel: "name",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
@@ -470,12 +620,14 @@ describe("useSearchableAttributes", () => {
       {
         name: "firstName",
         displayLabel: "firstName",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
       {
         name: "lastName",
         displayLabel: "lastName",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
@@ -509,18 +661,21 @@ describe("useSearchableAttributes", () => {
       {
         name: "sharedAttr",
         displayLabel: "sharedAttr",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
       {
         name: "uniqueAttr1",
         displayLabel: "uniqueAttr1",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },
       {
         name: "uniqueAttr2",
         displayLabel: "uniqueAttr2",
+        displayLabelIri: undefined,
         dataType: "String",
         isSearchable: true,
       },

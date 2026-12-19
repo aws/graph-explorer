@@ -170,6 +170,7 @@ describe("useDisplayVertexFromVertex", () => {
       .map(([key, value]) => ({
         name: key,
         displayLabel: key,
+        displayLabelIri: undefined,
         displayValue: getDisplayValueForScalar(value),
       }))
       .toSorted((a, b) => a.displayLabel.localeCompare(b.displayLabel));
@@ -267,6 +268,7 @@ describe("useDisplayVertexFromVertex", () => {
         {
           name: "http://www.example.com/class#website",
           displayLabel: "example-class:website",
+          displayLabelIri: "http://www.example.com/class#website",
           displayValue: "http://www.example.com/a",
         },
       ]);
@@ -304,6 +306,168 @@ describe("useDisplayVertexFromVertex", () => {
       store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("full IRI behind shortened vertex names", () => {
+  /** A state whose schema defines the `ont` prefix for `http://example.org/ont#`. */
+  function stateWithOntPrefix(queryEngine: QueryEngine) {
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = queryEngine;
+    state.activeSchema.prefixes = [
+      {
+        prefix: "ont" as RdfPrefix,
+        uri: "http://example.org/ont#" as IriNamespace,
+      },
+    ];
+    return state;
+  }
+
+  function displayVertexOf(vertex: Vertex, state: DbState) {
+    const { result } = renderHookWithState(
+      () => useDisplayVertexFromVertex(vertex),
+      state,
+    );
+    return result.current;
+  }
+
+  it("sets the IRI of a shortened SPARQL ID", () => {
+    const vertex = createVertex({
+      id: "http://example.org/ont#alice",
+      types: ["http://example.org/ont#Person"],
+    });
+    const state = stateWithOntPrefix("sparql");
+    state.addVertexStyle(vertex.type, {
+      displayNameAttribute: RESERVED_ID_PROPERTY,
+      longDisplayNameAttribute: RESERVED_TYPES_PROPERTY,
+    });
+
+    const result = displayVertexOf(vertex, state);
+
+    expect({
+      displayId: result.displayId,
+      displayIdIri: result.displayIdIri,
+      displayTypes: result.displayTypes,
+      displayTypesIri: result.displayTypesIri,
+      displayName: result.displayName,
+      displayNameIri: result.displayNameIri,
+      displayDescription: result.displayDescription,
+      displayDescriptionIri: result.displayDescriptionIri,
+    }).toStrictEqual({
+      displayId: "ont:alice",
+      displayIdIri: "http://example.org/ont#alice",
+      displayTypes: "ont:Person",
+      displayTypesIri: "http://example.org/ont#Person",
+      displayName: "ont:alice",
+      displayNameIri: "http://example.org/ont#alice",
+      displayDescription: "ont:Person",
+      displayDescriptionIri: "http://example.org/ont#Person",
+    });
+  });
+
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "keeps an IRI ID as written with no IRI for %s",
+    queryEngine => {
+      const vertex = createVertex({
+        id: "http://example.org/ont#alice",
+        types: ["http://example.org/ont#Person"],
+      });
+      const state = stateWithOntPrefix(queryEngine);
+      state.addVertexStyle(vertex.type, {
+        displayNameAttribute: RESERVED_ID_PROPERTY,
+      });
+
+      const result = displayVertexOf(vertex, state);
+
+      expect(result.displayId).toBe("http://example.org/ont#alice");
+      expect(result.displayIdIri).toBeUndefined();
+      expect(result.displayNameIri).toBeUndefined();
+      expect(result.displayTypes).toBe("ont:Person");
+      expect(result.displayTypesIri).toBe("http://example.org/ont#Person");
+    },
+  );
+
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "has no IRI for a label written as ont:Person for %s",
+    queryEngine => {
+      const vertex = createVertex({
+        id: "1",
+        types: ["ont:Person"],
+        attributes: { "ont:name": "Alice" },
+      });
+
+      const result = displayVertexOf(vertex, stateWithOntPrefix(queryEngine));
+
+      expect(result.displayTypes).toBe("ont:Person");
+      expect(result.displayTypesIri).toBeUndefined();
+      expect(result.attributes).toStrictEqual([
+        {
+          name: "ont:name",
+          displayLabel: "ont:name",
+          displayLabelIri: undefined,
+          displayValue: "Alice",
+        },
+      ]);
+    },
+  );
+
+  it("has no IRI for a type with a user display label", () => {
+    const vertex = createVertex({
+      id: "1",
+      types: ["http://example.org/ont#Person"],
+    });
+    const state = stateWithOntPrefix("gremlin");
+    state.addVertexStyle(vertex.type, {
+      displayLabel: "Human",
+      displayNameAttribute: RESERVED_TYPES_PROPERTY,
+    });
+
+    const result = displayVertexOf(vertex, state);
+
+    expect(result.displayTypes).toBe("Human");
+    expect(result.displayTypesIri).toBeUndefined();
+    expect(result.displayNameIri).toBeUndefined();
+  });
+
+  it("lists every type as written when one of several types is shortened", () => {
+    const vertex = createVertex({
+      id: "1",
+      types: ["http://example.org/ont#Person", "Employee"],
+    });
+
+    const result = displayVertexOf(vertex, stateWithOntPrefix("gremlin"));
+
+    expect(result.displayTypes).toBe("ont:Person, Employee");
+    expect(result.displayTypesIri).toBe(
+      "http://example.org/ont#Person, Employee",
+    );
+  });
+
+  it("has no IRI when none of several types is shortened", () => {
+    const vertex = createVertex({
+      id: "1",
+      types: ["Person", "Employee"],
+    });
+
+    const result = displayVertexOf(vertex, stateWithOntPrefix("gremlin"));
+
+    expect(result.displayTypes).toBe("Person, Employee");
+    expect(result.displayTypesIri).toBeUndefined();
+  });
+
+  it("has no IRI for a name taken from an attribute value", () => {
+    const vertex = createVertex({
+      id: "1",
+      types: ["http://example.org/ont#Person"],
+      attributes: { name: "http://example.org/ont#alice" },
+    });
+    const state = stateWithOntPrefix("sparql");
+    state.addVertexStyle(vertex.type, { displayNameAttribute: "name" });
+
+    const result = displayVertexOf(vertex, state);
+
+    expect(result.displayName).toBe("http://example.org/ont#alice");
+    expect(result.displayNameIri).toBeUndefined();
+  });
 });
 
 describe("useDisplayVerticesFromVertices", () => {

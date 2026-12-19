@@ -13,6 +13,7 @@ import {
   activeConnectionIdAtom,
   type AppStore,
   savedConnectionsAtom,
+  createEdge,
   createEdgeId,
   createEdgeType,
   type Edge,
@@ -23,7 +24,11 @@ import {
   type SchemaStorageModel,
   userEdgeStylesAtom,
 } from "@/core";
-import { formatDate, RESERVED_ID_PROPERTY } from "@/utils";
+import {
+  formatDate,
+  RESERVED_ID_PROPERTY,
+  RESERVED_TYPES_PROPERTY,
+} from "@/utils";
 import {
   createRandomEdge,
   createRandomEdgeStyleStorage,
@@ -227,6 +232,7 @@ describe("useDisplayEdgeFromEdge", () => {
       .map(([key, value]) => ({
         name: key,
         displayLabel: key,
+        displayLabelIri: undefined,
         displayValue: getDisplayValueForScalar(value),
       }))
       .toSorted((a, b) => a.displayLabel.localeCompare(b.displayLabel));
@@ -297,6 +303,103 @@ describe("useDisplayEdgeFromEdge", () => {
       store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("full IRI behind shortened edge names", () => {
+  /** A state whose schema defines the `ont` prefix for `http://example.org/ont#`. */
+  function stateWithOntPrefix(queryEngine: QueryEngine) {
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = queryEngine;
+    state.activeSchema.prefixes = [
+      {
+        prefix: "ont" as RdfPrefix,
+        uri: "http://example.org/ont#" as IriNamespace,
+      },
+    ];
+    return state;
+  }
+
+  function displayEdgeOf(edge: Edge, state: DbState) {
+    const { result } = renderHookWithState(
+      () => useDisplayEdgeFromEdge(edge),
+      state,
+    );
+    return result.current;
+  }
+
+  const knows = createEdge({
+    id: "e1",
+    type: "http://example.org/ont#knows",
+    sourceId: "v1",
+    targetId: "v2",
+  });
+
+  it("uses the type IRI for the SPARQL ID", () => {
+    const state = stateWithOntPrefix("sparql");
+    state.addEdgeStyle(knows.type, {
+      displayNameAttribute: RESERVED_ID_PROPERTY,
+    });
+
+    const result = displayEdgeOf(knows, state);
+
+    expect({
+      displayId: result.displayId,
+      displayIdIri: result.displayIdIri,
+      displayTypes: result.displayTypes,
+      displayTypesIri: result.displayTypesIri,
+      displayName: result.displayName,
+      displayNameIri: result.displayNameIri,
+    }).toStrictEqual({
+      displayId: "ont:knows",
+      displayIdIri: "http://example.org/ont#knows",
+      displayTypes: "ont:knows",
+      displayTypesIri: "http://example.org/ont#knows",
+      displayName: "ont:knows",
+      displayNameIri: "http://example.org/ont#knows",
+    });
+  });
+
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "has no IRI for the ID but keeps it for the type for %s",
+    queryEngine => {
+      const state = stateWithOntPrefix(queryEngine);
+      state.addEdgeStyle(knows.type, {
+        displayNameAttribute: RESERVED_TYPES_PROPERTY,
+      });
+
+      const result = displayEdgeOf(knows, state);
+
+      expect(result.displayId).toBe("e1");
+      expect(result.displayIdIri).toBeUndefined();
+      expect(result.displayTypesIri).toBe("http://example.org/ont#knows");
+      expect(result.displayNameIri).toBe("http://example.org/ont#knows");
+    },
+  );
+
+  it("has no IRI for a type with a user display label", () => {
+    const state = stateWithOntPrefix("sparql");
+    state.addEdgeStyle(knows.type, { displayLabel: "Knows" });
+
+    const result = displayEdgeOf(knows, state);
+
+    expect(result.displayTypes).toBe("Knows");
+    expect(result.displayTypesIri).toBeUndefined();
+    expect(result.displayIdIri).toBeUndefined();
+  });
+
+  it("has no IRI for a label written as ont:knows", () => {
+    const edge = createEdge({
+      id: "e1",
+      type: "ont:knows",
+      sourceId: "v1",
+      targetId: "v2",
+    });
+
+    const result = displayEdgeOf(edge, stateWithOntPrefix("gremlin"));
+
+    expect(result.displayTypes).toBe("ont:knows");
+    expect(result.displayTypesIri).toBeUndefined();
+  });
 });
 
 describe("useDisplayEdgeInCanvas", () => {
