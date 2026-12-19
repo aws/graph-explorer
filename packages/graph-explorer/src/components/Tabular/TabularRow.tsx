@@ -69,7 +69,7 @@ const TabularRow = <T extends object>({
             className={cn(
               "group-data-selected/tr:border-primary-foreground/25 relative grid items-center border-r px-2 py-1 transition-[border] duration-150 last:border-none data-[align='right']:text-right",
               (cell.column.isResizing || isResizing(cell.column.id)) &&
-                "border-primary-foreground cursor-col-resize! border-dashed",
+                "border-primary-foreground cursor-col-resize border-dashed",
             )}
             data-align={cell.column.align}
           >

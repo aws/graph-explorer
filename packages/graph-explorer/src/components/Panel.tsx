@@ -47,7 +47,7 @@ function PanelContent({
   return (
     <div
       className={cn(
-        "bg-background flex h-full w-full grow flex-col overflow-y-auto",
+        "bg-background flex size-full grow flex-col overflow-y-auto",
         className,
       )}
       {...props}

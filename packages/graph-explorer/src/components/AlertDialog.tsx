@@ -55,7 +55,7 @@ function AlertDialogContent({
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
-      <div className="fixed inset-0 z-50 flex h-full w-full items-center justify-center p-20">
+      <div className="fixed inset-0 z-50 flex size-full items-center justify-center p-20">
         <AlertDialogPrimitive.Content
           data-slot="alert-dialog-content"
           data-size={size}
