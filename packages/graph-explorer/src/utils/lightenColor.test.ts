@@ -5,9 +5,9 @@ import { lightenColor } from "./lightenColor";
 
 const LIGHT_CANVAS = "#eef4ff";
 
-/** The color drawn at 40% opacity over the light canvas, blended in sRGB. */
+/** The color drawn at 20% opacity over the light canvas, blended in sRGB. */
 function compositeOverCanvas(color: string): string {
-  return new Color(color).mix(new Color(LIGHT_CANVAS), 0.6).rgb().string();
+  return new Color(color).mix(new Color(LIGHT_CANVAS), 0.8).rgb().string();
 }
 
 /** Euclidean distance in OKLab, with each axis on its 0..1 scale. */
@@ -19,17 +19,17 @@ function oklabDistance(a: string, b: string): number {
 
 describe("lightenColor", () => {
   test.each([
-    ["#128EE5", "rgb(158, 201, 242)"],
-    ["#000", "rgb(134, 134, 134)"],
+    ["#128EE5", "rgb(201, 222, 242)"],
+    ["#000", "rgb(190, 190, 190)"],
     ["#fff", "rgb(255, 255, 255)"],
-    ["red", "rgb(255, 167, 152)"],
+    ["red", "rgb(254, 205, 197)"],
   ])("lightens %s to %s", (color, expected) => {
     expect(lightenColor(color)).toBe(expected);
   });
 
   test("keeps the alpha", () => {
     expect(lightenColor("rgba(18, 142, 229, 0.5)")).toBe(
-      "rgba(158, 201, 242, 0.5)",
+      "rgba(201, 222, 242, 0.5)",
     );
   });
 
@@ -46,7 +46,7 @@ describe("lightenColor", () => {
     expect(outputLightness).toBeGreaterThan(inputLightness);
   });
 
-  test("stays close to the color at 40% opacity over the light canvas", () => {
+  test("stays close to the color at 20% opacity over the light canvas", () => {
     const colors = [
       "#128ee5",
       "#e612b8",
@@ -64,7 +64,7 @@ describe("lightenColor", () => {
       oklabDistance(lightenColor(color), compositeOverCanvas(color)),
     );
     const mean = distances.reduce((sum, d) => sum + d, 0) / distances.length;
-    expect(mean).toBeLessThan(0.025);
-    expect(Math.max(...distances)).toBeLessThan(0.045);
+    expect(mean).toBeLessThan(0.02);
+    expect(Math.max(...distances)).toBeLessThan(0.033);
   });
 });

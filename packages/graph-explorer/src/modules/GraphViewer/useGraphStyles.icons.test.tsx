@@ -111,7 +111,7 @@ describe("useGraphStyles icons", () => {
         "height",
       ]),
     ).toStrictEqual({
-      "background-color": "rgb(158,201,242)",
+      "background-color": "rgb(201,222,242)",
       "background-opacity": "1",
       shape: "ellipse",
       width: "24px",

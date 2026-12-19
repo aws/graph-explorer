@@ -192,7 +192,7 @@ describe("background", () => {
     await waitFor(() => expect(root.querySelector("svg")).toBeTruthy());
     const background = backgroundGroup(root);
 
-    expect(background).toHaveAttribute("fill", "rgb(158, 201, 242)");
+    expect(background).toHaveAttribute("fill", "rgb(201, 222, 242)");
     expect(background).not.toHaveAttribute("fill-opacity");
     // The icon keeps the color as picked.
     expect((iconElement(root) as SVGElement).style.color).toBe(
@@ -212,7 +212,7 @@ describe("backward compatibility: saved background opacity", () => {
       const root = renderSymbol({ color: "#128EE5", backgroundOpacity });
       const background = backgroundGroup(root);
 
-      expect(background).toHaveAttribute("fill", "rgb(158, 201, 242)");
+      expect(background).toHaveAttribute("fill", "rgb(201, 222, 242)");
       expect(background).not.toHaveAttribute("fill-opacity");
     },
   );

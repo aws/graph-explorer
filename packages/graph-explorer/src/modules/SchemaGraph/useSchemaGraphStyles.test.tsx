@@ -54,7 +54,7 @@ it("labels schema nodes and edges by display label over the per-type styles", ()
     resolvedStyle(cy.getElementById(person), ["label", "background-color"]),
   ).toStrictEqual({
     label: "A Person",
-    "background-color": "rgb(255,167,152)",
+    "background-color": "rgb(254,205,197)",
   });
   expect(
     resolvedStyle(cy.getElementById("person-knows-person"), [

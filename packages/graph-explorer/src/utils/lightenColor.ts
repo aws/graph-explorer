@@ -1,15 +1,15 @@
 import Color, { type ColorInstance } from "color";
 
 /** How far the lightness moves from white, as a share of the color's own distance from white. */
-const LIGHTNESS_SPREAD = 0.38;
+const LIGHTNESS_SPREAD = 0.2;
 /** Bends the lightness curve so dark colors lift further than light ones. */
-const LIGHTNESS_CURVE = 0.75;
+const LIGHTNESS_CURVE = 0.6;
 /** The share of the color's chroma the result keeps. */
-const CHROMA_SCALE = 0.45;
+const CHROMA_SCALE = 0.22;
 
 /**
  * A solid, lighter version of `color`, worked out in OKLCH. The constants
- * approximate the color drawn at 40% opacity over the light canvas (`#eef4ff`).
+ * approximate the color drawn at 20% opacity over the light canvas (`#eef4ff`).
  * The hue and alpha are kept. An unparseable color is returned as is, so the
  * caller's own fallback still applies.
  */
