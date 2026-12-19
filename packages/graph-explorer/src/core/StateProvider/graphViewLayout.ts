@@ -1,7 +1,5 @@
 import { useAtom } from "jotai";
 
-import { useQueryEngine } from "@/connections";
-
 import {
   DEFAULT_SIDEBAR_WIDTH,
   DEFAULT_TABLE_VIEW_HEIGHT,
@@ -95,15 +93,8 @@ export function useTableViewSize() {
 
 export function useGraphViewSidebar() {
   const [layout, setLayout] = useAtom(graphViewLayoutAtom);
-  const queryEngine = useQueryEngine();
 
-  const shouldShowNamespaces = queryEngine === "sparql";
-
-  const activeSidebarItem =
-    layout.activeSidebarItem === "namespaces" && !shouldShowNamespaces
-      ? null
-      : layout.activeSidebarItem;
-
+  const activeSidebarItem = layout.activeSidebarItem;
   const isSidebarOpen = activeSidebarItem !== null;
   const sidebarWidth = layout.sidebar?.width ?? DEFAULT_SIDEBAR_WIDTH;
 
@@ -148,7 +139,6 @@ export function useGraphViewSidebar() {
   return {
     activeSidebarItem,
     isSidebarOpen,
-    shouldShowNamespaces,
     sidebarWidth,
     closeSidebar,
     toggleSidebar,

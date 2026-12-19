@@ -28,7 +28,6 @@ import { LABELS } from "@/utils";
 export function Sidebar() {
   const filteredEntitiesCount = useAtomValue(totalFilteredCount);
   const {
-    shouldShowNamespaces,
     activeSidebarItem,
     isSidebarOpen,
     sidebarWidth,
@@ -81,15 +80,13 @@ export function Sidebar() {
           >
             <StylingIcon />
           </SidebarTabsTrigger>
-          {shouldShowNamespaces && (
-            <SidebarTabsTrigger
-              value="namespaces"
-              title="Namespaces"
-              onToggle={() => toggleSidebar("namespaces")}
-            >
-              <NamespaceIcon />
-            </SidebarTabsTrigger>
-          )}
+          <SidebarTabsTrigger
+            value="namespaces"
+            title="Namespaces"
+            onToggle={() => toggleSidebar("namespaces")}
+          >
+            <NamespaceIcon />
+          </SidebarTabsTrigger>
         </SidebarTabsList>
         <SidebarTabsContent value="search">
           <SearchSidebarPanel />

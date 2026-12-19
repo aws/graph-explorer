@@ -11,7 +11,7 @@ export type ConnectionWithSchema = SavedConnection & {
   schema: SchemaStorageModel;
 };
 
-/** Shapes the saved connection and its schema the way the Exported Connection File records them: the connection with the app's defaults, each schema type with only its schema fields, vertex types sorted by type, and prefixes only for SPARQL. */
+/** Shapes the saved connection and its schema the way the Exported Connection File records them: the connection with the app's defaults, each schema type with only its schema fields, vertex types sorted by type, and the prefixes for every query language. */
 export function prepareConnectionForExport(
   savedConnection: SavedConnection,
   schema: SchemaStorageModel | undefined,
@@ -28,10 +28,7 @@ export function prepareConnectionForExport(
         .toSorted((a, b) => a.type.localeCompare(b.type)),
       edges: (schema?.edges ?? []).map(toExportedSchemaType),
       lastUpdate: schema?.lastUpdate,
-      prefixes:
-        savedConnection.connection?.queryEngine === "sparql"
-          ? schema?.prefixes
-          : undefined,
+      prefixes: schema?.prefixes,
       edgeConnections: schema?.edgeConnections,
     },
   };

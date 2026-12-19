@@ -199,20 +199,26 @@ describe("Connections", () => {
       const text = await exportedFileText();
 
       expect(text).toMatchInlineSnapshot(
-        `"{"id":"55555555-5555-4555-8555-555555555555","displayLabel":"Pinned export","connection":{"queryEngine":"gremlin","awsAuthEnabled":false,"graphDbUrl":"https://neptune.example.com:8182","proxyConnection":true,"url":"http://localhost"},"schema":{"vertices":[{"type":"airport","attributes":[{"name":"code","dataType":"String"}]},{"type":"person","attributes":[{"name":"name","dataType":"String"}]}],"edges":[{"type":"route","attributes":[{"name":"dist","dataType":"Int"}]}],"lastUpdate":"2024-01-01T12:30:00.000Z","edgeConnections":[]}}"`,
+        `"{"id":"55555555-5555-4555-8555-555555555555","displayLabel":"Pinned export","connection":{"queryEngine":"gremlin","awsAuthEnabled":false,"graphDbUrl":"https://neptune.example.com:8182","proxyConnection":true,"url":"http://localhost"},"schema":{"vertices":[{"type":"airport","attributes":[{"name":"code","dataType":"String"}]},{"type":"person","attributes":[{"name":"name","dataType":"String"}]}],"edges":[{"type":"route","attributes":[{"name":"dist","dataType":"Int"}]}],"prefixes":[{"prefix":"rdf","uri":"http://www.w3.org/1999/02/22-rdf-syntax-ns#"}],"lastUpdate":"2024-01-01T12:30:00.000Z","edgeConnections":[]}}"`,
       );
     });
 
-    test("writes the prefixes only for a SPARQL connection", async () => {
-      renderConnectionsWith(stateWithPinnedConnection("sparql"));
+    test.each<QueryEngine>(["gremlin", "openCypher", "sparql"])(
+      "writes the prefixes for a %s connection",
+      async queryEngine => {
+        renderConnectionsWith(stateWithPinnedConnection(queryEngine));
 
-      const text = await exportedFileText();
+        const text = await exportedFileText();
 
-      expect(
-        SavedPrefixesSchema.parse(JSON.parse(text)).schema.prefixes,
-      ).toStrictEqual([
-        { prefix: "rdf", uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#" },
-      ]);
-    });
+        expect(
+          SavedPrefixesSchema.parse(JSON.parse(text)).schema.prefixes,
+        ).toStrictEqual([
+          {
+            prefix: "rdf",
+            uri: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+          },
+        ]);
+      },
+    );
   });
 });
