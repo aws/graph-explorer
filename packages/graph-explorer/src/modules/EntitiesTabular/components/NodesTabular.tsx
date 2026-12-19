@@ -10,7 +10,7 @@ import {
   EmptyStateDescription,
   EmptyStateTitle,
 } from "@/components";
-import { makeIconToggleCell } from "@/components/Tabular/builders";
+import { makeIconToggleCell, makeIriCell } from "@/components/Tabular/builders";
 import { TabularEmptyBodyControls } from "@/components/Tabular/controls";
 import Tabular from "@/components/Tabular/Tabular";
 import {
@@ -32,6 +32,13 @@ type ToggleVertex = DisplayVertex & {
   __is_visible: boolean;
   neighborCounts: number;
 };
+
+const idCell = makeIriCell<ToggleVertex>(row => row.displayIdIri);
+const typesCell = makeIriCell<ToggleVertex>(row => row.displayTypesIri);
+const nameCell = makeIriCell<ToggleVertex>(row => row.displayNameIri);
+const descriptionCell = makeIriCell<ToggleVertex>(
+  row => row.displayDescriptionIri,
+);
 
 interface NodesTabularProps {
   ref?: React.Ref<TabularInstance<ToggleVertex>>;
@@ -67,6 +74,7 @@ function NodesTabular({ ref }: NodesTabularProps) {
     {
       id: "node-id",
       accessor: "displayId",
+      cellComponent: idCell,
       label: t("node-id"),
       overflow: "ellipsis",
       oneLine: true,
@@ -75,6 +83,7 @@ function NodesTabular({ ref }: NodesTabularProps) {
     {
       id: "node-type",
       accessor: "displayTypes",
+      cellComponent: typesCell,
       label: t("node-type"),
       overflow: "ellipsis",
       width: 120,
@@ -82,6 +91,7 @@ function NodesTabular({ ref }: NodesTabularProps) {
     {
       id: "displayName",
       accessor: "displayName",
+      cellComponent: nameCell,
       label: "Name",
       overflow: "ellipsis",
       oneLine: true,
@@ -89,6 +99,7 @@ function NodesTabular({ ref }: NodesTabularProps) {
     {
       id: "displayDescription",
       accessor: "displayDescription",
+      cellComponent: descriptionCell,
       label: "Description",
       overflow: "ellipsis",
       oneLine: true,

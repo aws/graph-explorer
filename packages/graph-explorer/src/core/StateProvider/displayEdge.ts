@@ -28,8 +28,14 @@ export type DisplayEdge = {
   id: EdgeId;
   type: EdgeType;
   displayId: string;
+  /** The full text behind `displayId`, set only when a namespace prefix shortened it. */
+  displayIdIri?: string;
   displayName: string;
+  /** The full text behind `displayName`, set only when a namespace prefix shortened it. */
+  displayNameIri?: string;
   displayTypes: string;
+  /** The full type, set only when a namespace prefix shortened `displayTypes`. */
+  displayTypesIri?: string;
   sourceId: VertexId;
   targetId: VertexId;
   attributes: DisplayAttribute[];
@@ -73,32 +79,36 @@ function toDisplayEdge(
 ): DisplayEdge {
   const style = styleOf(edge.type);
 
-  const displayTypes = typeDisplayLabel(
-    edge.type,
-    style.displayLabel,
-    textTransform,
-  );
+  const { displayLabel: displayTypes, displayLabelIri: displayTypesIri } =
+    typeDisplayLabel(edge.type, style.displayLabel, textTransform);
 
   // For SPARQL, display the edge type as the ID
   const rawStringId = String(getRawId(edge.id));
   const displayId = isSparql ? displayTypes : rawStringId;
+  const displayIdIri = isSparql ? displayTypesIri : undefined;
 
   const sortedAttributes = getSortedDisplayAttributes(edge, textTransform);
 
   // Get the display name and description for the edge
-  function getDisplayAttributeValueByName(name: string | undefined) {
+  function getDisplayAttributeValueByName(name: string | undefined): {
+    value: string;
+    iri: string | undefined;
+  } {
     if (name === RESERVED_ID_PROPERTY) {
-      return displayId;
+      return { value: displayId, iri: displayIdIri };
     } else if (name === RESERVED_TYPES_PROPERTY) {
-      return displayTypes;
+      return { value: displayTypes, iri: displayTypesIri };
     } else if (name) {
-      return (
-        sortedAttributes.find(attr => attr.name === name)?.displayValue ??
-        LABELS.MISSING_VALUE
-      );
+      // Attribute values are not shortened, so they carry no IRI
+      return {
+        value:
+          sortedAttributes.find(attr => attr.name === name)?.displayValue ??
+          LABELS.MISSING_VALUE,
+        iri: undefined,
+      };
     }
 
-    return LABELS.MISSING_VALUE;
+    return { value: LABELS.MISSING_VALUE, iri: undefined };
   }
 
   const displayName = getDisplayAttributeValueByName(
@@ -110,8 +120,11 @@ function toDisplayEdge(
     id: edge.id,
     type: edge.type,
     displayId,
-    displayName,
+    displayIdIri,
+    displayName: displayName.value,
+    displayNameIri: displayName.iri,
     displayTypes,
+    displayTypesIri,
     sourceId: edge.sourceId,
     targetId: edge.targetId,
     attributes: sortedAttributes,

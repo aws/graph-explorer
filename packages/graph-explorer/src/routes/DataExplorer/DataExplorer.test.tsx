@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
 import { createRandomName } from "@shared/utils/testing";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation, useNavigationType } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
+
+import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { TooltipProvider } from "@/components";
 import { createVertexType, getAppStore } from "@/core";
@@ -56,6 +65,34 @@ function renderDataExplorer(initialPath: string, state: DbState) {
       </TooltipProvider>
     </TestProvider>,
   );
+}
+
+/**
+ * The element a click over `element` reaches in a browser. An element whose
+ * nearest `pointer-events` declaration is `none` passes the click to the box
+ * under it, here its nearest ancestor that takes pointer events, or the root
+ * element when none does, such as while an open picker turns them off on the
+ * body. Radix and the app set these declarations inline, so the inline style
+ * is enough.
+ */
+function pointerTarget(element: Element): Element {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (takesPointerEvents(node)) {
+      return node;
+    }
+  }
+  return document.documentElement;
+}
+
+function takesPointerEvents(element: Element) {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const declared =
+      node instanceof HTMLElement ? node.style.pointerEvents : "";
+    if (declared) {
+      return declared !== "none";
+    }
+  }
+  return true;
 }
 
 beforeEach(mockVirtualizedLayout);
@@ -210,6 +247,70 @@ describe("DataExplorer", () => {
     expect(
       screen.getByText("Display Description").closest("button"),
     ).toHaveTextContent("Node Label");
+  });
+
+  test("closes an open picker without opening the one whose name was clicked", async () => {
+    const user = userEvent.setup();
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = "gremlin";
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({ types: ["Airport"] }),
+    );
+    renderDataExplorer("/data-explorer/Airport", state);
+    const displayName = screen.getByText("Display Name").closest("button")!;
+    const description = screen
+      .getByText("Display Description")
+      .closest("button")!;
+
+    await user.click(displayName);
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
+    await user.click(
+      pointerTarget(within(description).getByText("Node Label")),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument(),
+    );
+    expect(description).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("closes an open picker without opening the one whose shortened name was clicked", async () => {
+    const user = userEvent.setup();
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = "gremlin";
+    const airport = createVertexType("Airport");
+    const descriptionAttribute = "http://example.org/ont#description";
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({
+        types: [airport],
+        attributes: { [descriptionAttribute]: createRandomName("value") },
+      }),
+    );
+    state.activeSchema.prefixes = [
+      {
+        prefix: "ont" as RdfPrefix,
+        uri: "http://example.org/ont#" as IriNamespace,
+      },
+    ];
+    state.addVertexStyle(airport, {
+      longDisplayNameAttribute: descriptionAttribute,
+    });
+    renderDataExplorer("/data-explorer/Airport", state);
+    const displayName = screen.getByText("Display Name").closest("button")!;
+    const description = screen
+      .getByText("Display Description")
+      .closest("button")!;
+
+    await user.click(displayName);
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
+    await user.click(
+      pointerTarget(within(description).getByText("ont:description")),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument(),
+    );
+    expect(description).toHaveAttribute("aria-expanded", "false");
   });
 
   test("shows the query error when the search fails", async () => {

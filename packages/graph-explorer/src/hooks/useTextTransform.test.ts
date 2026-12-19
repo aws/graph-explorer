@@ -8,7 +8,10 @@ import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { DbState, renderHookWithState } from "@/utils/testing";
 
-import useTextTransform, { useValueTransform } from "./useTextTransform";
+import useTextTransform, {
+  iriIfShortened,
+  useValueTransform,
+} from "./useTextTransform";
 
 const queryEngines: QueryEngine[] = ["gremlin", "openCypher", "sparql"];
 
@@ -115,4 +118,34 @@ describe("useValueTransform", () => {
 
     expect(result.current("http://example.org/Person")).toBe("ex:Person");
   });
+});
+
+describe("iriIfShortened", () => {
+  it("returns the full IRI when the shown text is shorter", () => {
+    expect(iriIfShortened("http://example.org/Person", "ex:Person")).toBe(
+      "http://example.org/Person",
+    );
+  });
+
+  it("returns undefined when the text shows as written", () => {
+    expect(iriIfShortened("ex:Person", "ex:Person")).toBeUndefined();
+  });
+
+  it("returns undefined for empty text", () => {
+    expect(iriIfShortened("", "")).toBeUndefined();
+  });
+
+  it.each(queryEngines)(
+    "returns undefined for a literal prefixed name for %s",
+    engine => {
+      const { result } = renderHookWithState(
+        () => useTextTransform(),
+        stateWithPrefixes(engine),
+      );
+
+      expect(
+        iriIfShortened("ex:Person", result.current("ex:Person")),
+      ).toBeUndefined();
+    },
+  );
 });

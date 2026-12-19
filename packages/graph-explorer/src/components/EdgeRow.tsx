@@ -6,6 +6,7 @@ import { ASCII, cn } from "@/utils";
 
 import { EdgeSymbol } from "./EdgeSymbol";
 import { SearchResultSubtitle, SearchResultTitle } from "./SearchResult";
+import { IriTooltip } from "./Tooltip";
 
 /**
  * Visually represents an edge from the graph database.
@@ -27,10 +28,6 @@ export function EdgeRow({
 } & ComponentPropsWithoutRef<"div">) {
   const resultName = name ? `${name}: ` : "";
   const nameIsSameAsTypes = edge.displayTypes === edge.displayName;
-  const displayName = nameIsSameAsTypes
-    ? edge.displayName
-    : `${edge.displayTypes}${ASCII.NBSP}${ASCII.RSAQUO} ${edge.displayName}`;
-  const title = `${resultName}${displayName}`;
 
   return (
     <div
@@ -39,9 +36,28 @@ export function EdgeRow({
     >
       <EdgeSymbol />
       <div>
-        <SearchResultTitle>{title}</SearchResultTitle>
+        <SearchResultTitle>
+          {resultName}
+          {nameIsSameAsTypes ? null : (
+            <>
+              <IriTooltip iri={edge.displayTypesIri}>
+                <span>{edge.displayTypes}</span>
+              </IriTooltip>
+              {`${ASCII.NBSP}${ASCII.RSAQUO} `}
+            </>
+          )}
+          <IriTooltip iri={edge.displayNameIri}>
+            <span>{edge.displayName}</span>
+          </IriTooltip>
+        </SearchResultTitle>
         <SearchResultSubtitle>
-          {source.displayName}&nbsp;&rarr; {target.displayName}
+          <IriTooltip iri={source.displayNameIri}>
+            <span>{source.displayName}</span>
+          </IriTooltip>
+          &nbsp;&rarr;{" "}
+          <IriTooltip iri={target.displayNameIri}>
+            <span>{target.displayName}</span>
+          </IriTooltip>
         </SearchResultSubtitle>
       </div>
     </div>

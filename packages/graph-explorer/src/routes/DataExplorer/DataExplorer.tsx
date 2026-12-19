@@ -16,6 +16,7 @@ import {
   EmptyStateContent,
   EmptyStateDescription,
   EmptyStateTitle,
+  IriTooltip,
   NavBar,
   NavBarContent,
   NavBarTitle,
@@ -30,6 +31,7 @@ import {
   PersistenceStatusIndicator,
   SchemaDiscoveryBoundary,
   SelectField,
+  type SelectOption,
   SendIcon,
   Spinner,
   Workspace,
@@ -37,6 +39,7 @@ import {
 } from "@/components";
 import {
   type ColumnDefinition,
+  makeIriCell,
   nearestPageOption,
   PaginationControl,
   TabularEmptyBodyControls,
@@ -77,6 +80,8 @@ import {
 const DEFAULT_COLUMN = {
   width: 150,
 };
+
+const idCell = makeIriCell<DisplayVertex>(row => row.displayIdIri);
 
 export default function DataExplorer() {
   const { vertexType } = useParams();
@@ -150,6 +155,7 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
   const vertexTypeOptions = [...vtConfigs.values()].map(config => ({
     value: config.type,
     label: config.displayLabel,
+    labelIri: config.displayLabelIri,
   }));
 
   const onVertexTypeChange = (newType: string) => {
@@ -208,7 +214,11 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
               <EmptyStateContent>
                 <EmptyStateTitle>No Results</EmptyStateTitle>
                 <EmptyStateDescription>
-                  {`No nodes found for "${displayTypeConfig.displayLabel}"`}
+                  No nodes found for &quot;
+                  <IriTooltip iri={displayTypeConfig.displayLabelIri}>
+                    <span>{displayTypeConfig.displayLabel}</span>
+                  </IriTooltip>
+                  &quot;
                 </EmptyStateDescription>
               </EmptyStateContent>
             </EmptyState>
@@ -259,9 +269,10 @@ function DisplayNameAndDescriptionOptions({
   const { vertexStyle, setVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
   const selectOptions = (() => {
-    const options = displayConfig.attributes.map(attr => ({
+    const options: SelectOption[] = displayConfig.attributes.map(attr => ({
       value: attr.name,
       label: attr.displayLabel,
+      labelIri: attr.displayLabelIri,
     }));
 
     options.unshift({
@@ -335,6 +346,11 @@ function useColumnDefinitions(vertexType: VertexType) {
       displayConfig.attributes.map(attr => ({
         id: attr.name,
         label: attr.displayLabel,
+        headerComponent: () => (
+          <IriTooltip iri={attr.displayLabelIri}>
+            <span>{attr.displayLabel}</span>
+          </IriTooltip>
+        ),
         accessor: row =>
           row.attributes.find(a => a.name === attr.name)?.displayValue ??
           LABELS.MISSING_VALUE,
@@ -343,6 +359,7 @@ function useColumnDefinitions(vertexType: VertexType) {
       label: t("node-id"),
       id: SEARCH_TOKENS.NODE_ID,
       accessor: row => row.displayId,
+      cellComponent: idCell,
       filterable: false,
     });
 

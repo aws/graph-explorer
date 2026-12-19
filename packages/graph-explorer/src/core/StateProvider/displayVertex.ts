@@ -18,7 +18,11 @@ import {
   vertexTypeStyleByTypeAtom,
   typeDisplayLabel,
 } from "@/core";
-import { type TextTransformer, textTransformSelector } from "@/hooks";
+import {
+  iriIfShortened,
+  type TextTransformer,
+  textTransformSelector,
+} from "@/hooks";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /** Represents a vertex's display information after all transformations have been applied. */
@@ -28,9 +32,17 @@ export type DisplayVertex = {
   primaryType: VertexType;
   types: VertexType[];
   displayId: string;
+  /** The full ID, set only when a namespace prefix shortened `displayId`. */
+  displayIdIri?: string;
   displayTypes: string;
+  /** Every type as written, set only when a namespace prefix shortened a type in `displayTypes`. */
+  displayTypesIri?: string;
   displayName: string;
+  /** The full text behind `displayName`, set only when a namespace prefix shortened it. */
+  displayNameIri?: string;
   displayDescription: string;
+  /** The full text behind `displayDescription`, set only when a namespace prefix shortened it. */
+  displayDescriptionIri?: string;
   attributes: DisplayAttribute[];
   isBlankNode: boolean;
   original: Vertex;
@@ -84,33 +96,42 @@ function toDisplayVertex(
 ): DisplayVertex {
   const rawStringId = String(getRawId(vertex.id));
   const displayId = isSparql ? textTransform(rawStringId) : rawStringId;
+  const displayIdIri = iriIfShortened(rawStringId, displayId);
 
   // List all vertex types for displaying
   const vertexTypes =
     vertex.types && vertex.types.length > 0 ? vertex.types : [vertex.type];
-  const displayTypes = vertexTypes
-    .map(type =>
-      typeDisplayLabel(type, styleOf(type).displayLabel, textTransform),
-    )
-    .join(", ");
+  const typeLabels = vertexTypes.map(type =>
+    typeDisplayLabel(type, styleOf(type).displayLabel, textTransform),
+  );
+  const displayTypes = typeLabels.map(label => label.displayLabel).join(", ");
+  const displayTypesIri = typeLabels.some(label => label.displayLabelIri)
+    ? vertexTypes.join(", ")
+    : undefined;
 
   // Map all the attributes for displaying
   const sortedAttributes = getSortedDisplayAttributes(vertex, textTransform);
 
   // Get the display name and description for the vertex
-  function getDisplayAttributeValueByName(name: string | undefined) {
+  function getDisplayAttributeValueByName(name: string | undefined): {
+    value: string;
+    iri: string | undefined;
+  } {
     if (name === RESERVED_ID_PROPERTY) {
-      return displayId;
+      return { value: displayId, iri: displayIdIri };
     } else if (name === RESERVED_TYPES_PROPERTY) {
-      return displayTypes;
+      return { value: displayTypes, iri: displayTypesIri };
     } else if (name) {
-      return (
-        sortedAttributes.find(attr => attr.name === name)?.displayValue ??
-        LABELS.MISSING_VALUE
-      );
+      // Attribute values are not shortened, so they carry no IRI
+      return {
+        value:
+          sortedAttributes.find(attr => attr.name === name)?.displayValue ??
+          LABELS.MISSING_VALUE,
+        iri: undefined,
+      };
     }
 
-    return LABELS.MISSING_VALUE;
+    return { value: LABELS.MISSING_VALUE, iri: undefined };
   }
 
   const vertexStyle = styleOf(vertex.type);
@@ -127,9 +148,13 @@ function toDisplayVertex(
     primaryType: vertex.type,
     types: vertexTypes,
     displayId,
+    displayIdIri,
     displayTypes,
-    displayName,
-    displayDescription,
+    displayTypesIri,
+    displayName: displayName.value,
+    displayNameIri: displayName.iri,
+    displayDescription: displayDescription.value,
+    displayDescriptionIri: displayDescription.iri,
     attributes: sortedAttributes,
     isBlankNode: vertex.isBlankNode ?? false,
     original: vertex,

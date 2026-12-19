@@ -31,6 +31,21 @@ export const textTransformSelector = atom(get => {
 });
 
 /**
+ * The full text behind a name shown in a shorter form, or `undefined` when the
+ * name shows as written. `shown` must be what a transform made of `full`: a
+ * display label the user typed is not shortening, and gets no IRI.
+ *
+ * Takes the shown text rather than the transform, so a caller that already
+ * transformed a name does not parse its IRI a second time.
+ */
+export function iriIfShortened(
+  full: string,
+  shown: string,
+): string | undefined {
+  return shown === full ? undefined : full;
+}
+
+/**
  * Transforms a query result value for display. A property graph value is
  * data, such as a website URL, so only a SPARQL value shortens.
  */

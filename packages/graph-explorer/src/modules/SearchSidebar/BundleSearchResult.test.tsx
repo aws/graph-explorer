@@ -3,6 +3,7 @@
 import type { QueryEngine } from "@shared/types";
 
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vite-plus/test";
 
 import {
@@ -91,4 +92,48 @@ describe("BundleSearchResult", () => {
       screen.getByText("website: beth:search • beth:maps"),
     ).toBeInTheDocument();
   });
+
+  test("shows the full bundle name in a tooltip when it was shortened", async () => {
+    const user = userEvent.setup();
+    renderBundle(
+      "gremlin",
+      createPatchedResultBundle({
+        name: "http://www.w3.org/2000/01/rdf-schema#seeAlso",
+        values: [createResultScalar({ value: "Graph Explorer" })],
+      }),
+    );
+
+    await user.hover(screen.getByText("rdfs:seeAlso"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "http://www.w3.org/2000/01/rdf-schema#seeAlso",
+    );
+  });
+
+  test("shows the values as written in a tooltip when SPARQL shortened them", async () => {
+    const user = userEvent.setup();
+    renderBundle("sparql");
+
+    await user.hover(screen.getByText("website: beth:search • beth:maps"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "website: http://www.google.com/search • http://www.google.com/maps",
+    );
+  });
+
+  test.each<QueryEngine>(["gremlin", "openCypher"])(
+    "shows no tooltip for values shown as written for %s",
+    async queryEngine => {
+      const user = userEvent.setup();
+      renderBundle(queryEngine);
+
+      await user.hover(
+        screen.getByText(
+          "website: http://www.google.com/search • http://www.google.com/maps",
+        ),
+      );
+
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    },
+  );
 });
