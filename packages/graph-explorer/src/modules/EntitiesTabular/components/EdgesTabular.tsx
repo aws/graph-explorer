@@ -89,6 +89,7 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
       accessor: "displayTypes",
       label: t("edge-type"),
       overflow: "ellipsis",
+      width: 160,
     },
     {
       id: "source-id",
@@ -101,6 +102,7 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
       accessor: "sourceDisplayTypes",
       label: t("source-type"),
       overflow: "ellipsis",
+      width: 130,
     },
     {
       id: "target-id",
@@ -113,6 +115,7 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
       accessor: "targetDisplayTypes",
       label: t("target-type"),
       overflow: "ellipsis",
+      width: 130,
     },
   ];
 

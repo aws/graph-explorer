@@ -70,12 +70,14 @@ function NodesTabular({ ref }: NodesTabularProps) {
       label: t("node-id"),
       overflow: "ellipsis",
       oneLine: true,
+      width: 120,
     },
     {
       id: "node-type",
       accessor: "displayTypes",
       label: t("node-type"),
       overflow: "ellipsis",
+      width: 120,
     },
     {
       id: "displayName",
@@ -97,6 +99,7 @@ function NodesTabular({ ref }: NodesTabularProps) {
       label: "Neighbors",
       overflow: "ellipsis",
       oneLine: true,
+      width: 110,
       filterType: {
         name: "number",
         options: {
