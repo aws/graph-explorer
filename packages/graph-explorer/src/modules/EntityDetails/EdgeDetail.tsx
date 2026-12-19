@@ -17,6 +17,7 @@ import {
   EdgeRow,
   VertexRow,
 } from "@/components";
+import { FocusPinButton } from "@/components/Graph";
 import {
   type ArrowStyle,
   type DisplayAttribute,
@@ -26,6 +27,7 @@ import {
   useEdgeStyle,
 } from "@/core";
 import { useTranslations } from "@/hooks";
+import { graphViewFocusPinAtom } from "@/modules/GraphViewer/graphViewFocusPin";
 import {
   RESERVED_ID_PROPERTY,
   RESERVED_TYPES_PROPERTY,
@@ -86,12 +88,18 @@ const EdgeDetail = ({ edge }: EdgeDetailProps) => {
     <div className="divide-border divide-y">
       {/* Uses a grid with the first column width matching the size of the edge icon */}
       <div className="grid grid-cols-[2.75rem_1fr] gap-3 p-3">
-        <EdgeRow
-          edge={edge}
-          source={sourceVertex}
-          target={targetVertex}
-          className="col-span-2"
-        />
+        <div className="col-span-2 flex items-center gap-3">
+          <EdgeRow
+            edge={edge}
+            source={sourceVertex}
+            target={targetVertex}
+            className="min-w-0 grow"
+          />
+          <FocusPinButton
+            pinAtom={graphViewFocusPinAtom}
+            pin={{ type: "edge", id: edge.id }}
+          />
+        </div>
         <div
           className="row-span-2 flex flex-col items-center"
           style={{ color: style.lineColor || DEFAULT_LINE_COLOR }}

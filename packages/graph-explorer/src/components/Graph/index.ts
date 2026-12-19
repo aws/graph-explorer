@@ -12,3 +12,4 @@ export * from "./SelectLayout";
 export { default as Graph } from "./LazyGraph";
 export * from "./focus/focusNeighborhood";
 export * from "./focus/useCanvasFocus";
+export * from "./focus/FocusPinButton";
