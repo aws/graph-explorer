@@ -16,7 +16,11 @@ import type { FocusTarget } from "./focusNeighborhood";
 
 import { createGraph, edge, node } from "../canvas/testing";
 import { useGraphCanvas } from "../canvas/useGraphCanvas";
-import { HOVER_SETTLE_MS, useCanvasFocus } from "./useCanvasFocus";
+import {
+  HOVER_DELAY_MS,
+  HOVER_RELEASE_MS,
+  useCanvasFocus,
+} from "./useCanvasFocus";
 
 /** a → b → c → d → e, and z with no edges. */
 const nodes = ["a", "b", "c", "d", "e", "z"].map(id => node(id));
@@ -113,7 +117,7 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "off", selection: vertices("a") });
 
       canvas.hover("e");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       expect(canvas.faded()).toStrictEqual(nothingFaded);
     });
@@ -184,7 +188,7 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "select" });
 
       canvas.hover("a");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       expect(canvas.faded()).toStrictEqual(nothingFaded);
     });
@@ -204,7 +208,7 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "hover" });
 
       canvas.hover("a");
-      wait(HOVER_SETTLE_MS - 1);
+      wait(HOVER_DELAY_MS - 1);
       const beforeSettle = canvas.faded();
       wait(1);
 
@@ -214,13 +218,22 @@ describe("useCanvasFocus", () => {
       });
     });
 
+    it("waits long enough that the fade reads as a delay, not a reaction", () => {
+      const canvas = renderFocus({ mode: "hover" });
+
+      canvas.hover("a");
+      wait(250);
+
+      expect(canvas.faded()).toStrictEqual(nothingFaded);
+    });
+
     it("fades nothing for a pointer that passes over an element", () => {
       const canvas = renderFocus({ mode: "hover" });
 
       canvas.hover("a");
-      wait(HOVER_SETTLE_MS / 2);
+      wait(HOVER_DELAY_MS / 2);
       canvas.leave("a");
-      wait(HOVER_SETTLE_MS * 2);
+      wait(HOVER_RELEASE_MS * 2);
 
       expect(canvas.faded()).toStrictEqual(nothingFaded);
     });
@@ -229,7 +242,7 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "hover" });
 
       canvas.hover("bc");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       expect(canvas.faded()).toStrictEqual({
         nodes: ["a", "d", "e", "z"],
@@ -240,7 +253,7 @@ describe("useCanvasFocus", () => {
     it("moves focus to the next element at once, without a flash back to full strength", () => {
       const canvas = renderFocus({ mode: "hover" });
       canvas.hover("a");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       canvas.leave("a");
       const betweenElements = canvas.faded();
@@ -255,10 +268,10 @@ describe("useCanvasFocus", () => {
     it("restores full strength once the pointer has left for the settle time", () => {
       const canvas = renderFocus({ mode: "hover" });
       canvas.hover("a");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       canvas.leave("a");
-      wait(HOVER_SETTLE_MS - 1);
+      wait(HOVER_RELEASE_MS - 1);
       const beforeSettle = canvas.faded();
       wait(1);
 
@@ -284,10 +297,10 @@ describe("useCanvasFocus", () => {
       const selected = canvas.faded();
 
       canvas.hover("e");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
       const hovered = canvas.faded();
       canvas.leave("e");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_RELEASE_MS);
 
       expect({ selected, hovered, left: canvas.faded() }).toStrictEqual({
         selected: aFocused,
@@ -304,9 +317,9 @@ describe("useCanvasFocus", () => {
 
       canvas.hover("e");
       const passing = canvas.faded();
-      wait(HOVER_SETTLE_MS / 2);
+      wait(HOVER_DELAY_MS / 2);
       canvas.leave("e");
-      wait(HOVER_SETTLE_MS * 2);
+      wait(HOVER_RELEASE_MS * 2);
 
       expect({ passing, after: canvas.faded() }).toStrictEqual({
         passing: aFocused,
@@ -319,7 +332,7 @@ describe("useCanvasFocus", () => {
 
       canvas.hover("e");
       const beforeSettle = canvas.faded();
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
 
       expect({ beforeSettle, settled: canvas.faded() }).toStrictEqual({
         beforeSettle: nothingFaded,
@@ -349,10 +362,10 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "hover", pinned: vertices("a") });
 
       canvas.hover("e");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_DELAY_MS);
       const hovered = canvas.faded();
       canvas.leave("e");
-      wait(HOVER_SETTLE_MS);
+      wait(HOVER_RELEASE_MS);
 
       expect({ hovered, left: canvas.faded() }).toStrictEqual({
         hovered: eFocused,

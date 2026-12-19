@@ -16,11 +16,11 @@ import {
   focusNeighborhood,
 } from "./focusNeighborhood";
 
-/**
- * How long the pointer rests on an element before its hover takes focus, and
- * how long the hover holds focus after the pointer leaves it.
- */
-export const HOVER_SETTLE_MS = 100;
+/** How long the pointer rests on an element before its hover takes focus. */
+export const HOVER_DELAY_MS = 300;
+
+/** How long a hover holds focus after the pointer leaves its element. */
+export const HOVER_RELEASE_MS = 100;
 
 export type CanvasFocusOptions = {
   canvas: FocusCanvas;
@@ -57,10 +57,10 @@ const NOTHING_FADED: ReadonlySet<string> = new Set();
  * pinned element, then the selection while the mode includes select. A target
  * with no id on the canvas passes to the next one.
  *
- * A hover takes focus once the pointer has rested for `HOVER_SETTLE_MS`, so a
+ * A hover takes focus once the pointer has rested for `HOVER_DELAY_MS`, so a
  * pointer crossing the canvas fades nothing. While a hover has focus, a new
  * hover takes it at once and a hover that ends holds it for
- * `HOVER_SETTLE_MS`, so moving from one element to the next never flashes
+ * `HOVER_RELEASE_MS`, so moving from one element to the next never flashes
  * the canvas back to full strength.
  */
 export function useCanvasFocus({
@@ -93,12 +93,12 @@ export function useCanvasFocus({
       settle.cancel();
       setHovered(target);
     } else {
-      settle.schedule(() => setHovered(target));
+      settle.schedule(() => setHovered(target), HOVER_DELAY_MS);
     }
   }
 
   function leave() {
-    settle.schedule(() => setHovered(null));
+    settle.schedule(() => setHovered(null), HOVER_RELEASE_MS);
   }
 
   const hoverHandlers: FocusHoverHandlers = triggers.hover
@@ -154,16 +154,16 @@ function idsOutside(
   return outside;
 }
 
-/** Runs one callback after `HOVER_SETTLE_MS`, replacing any it was waiting to run. */
+/** Runs one callback after a delay, replacing any it was waiting to run. */
 class SettleTimer {
   #timeout: ReturnType<typeof setTimeout> | null = null;
 
-  schedule(callback: () => void): void {
+  schedule(callback: () => void, delayMs: number): void {
     this.cancel();
     this.#timeout = setTimeout(() => {
       this.#timeout = null;
       callback();
-    }, HOVER_SETTLE_MS);
+    }, delayMs);
   }
 
   cancel(): void {
