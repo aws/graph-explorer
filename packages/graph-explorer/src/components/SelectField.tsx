@@ -103,6 +103,11 @@ function SelectField({
 
 function RenderItem({ item }: { item: SelectOption }) {
   if (!item.render) {
+    // A name shown as written keeps the pointer events SelectValue turns off
+    if (!item.labelIri) {
+      return item.label;
+    }
+
     return (
       <IriTooltip iri={item.labelIri}>
         {/* SelectValue turns pointer events off inline, so turn them back on for the selected name's tooltip */}

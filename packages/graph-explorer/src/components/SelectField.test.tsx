@@ -85,7 +85,8 @@ describe("SelectField with shortened IRI labels", () => {
     const user = userEvent.setup();
     const trigger = renderSelect("ont:age");
 
-    await user.hover(within(trigger).getByText("ont:age"));
+    // A name shown as written keeps pointer events off, so the pointer lands on the trigger
+    await user.hover(trigger);
 
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
