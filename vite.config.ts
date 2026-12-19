@@ -25,7 +25,9 @@ export default defineConfig({
     printWidth: 80,
     arrowParens: "avoid",
     proseWrap: "never",
-    ignorePatterns: ["pnpm-lock.yaml"],
+    // Oxfmt reflows Astro markup and adds whitespace that renders, such as a
+    // space before the period after a link, so .astro files stay unformatted.
+    ignorePatterns: ["pnpm-lock.yaml", "**/*.astro"],
     sortImports: {
       groups: [
         "type-import",
