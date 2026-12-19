@@ -3,7 +3,12 @@ import type { ComponentPropsWithoutRef } from "react";
 import { type DisplayVertex, useVertexStyle } from "@/core";
 import { ASCII, cn, LABELS } from "@/utils";
 
-import { SearchResultSubtitle, SearchResultTitle, VertexSymbol } from ".";
+import {
+  IriTooltip,
+  SearchResultSubtitle,
+  SearchResultTitle,
+  VertexSymbol,
+} from ".";
 
 export function VertexRow({
   name,
@@ -18,11 +23,7 @@ export function VertexRow({
   const resultName = name ? `${name}: ` : "";
   const nameIsSameAsTypes = vertex.displayTypes === vertex.displayName;
   const isDefaultType = vertex.displayTypes === LABELS.MISSING_TYPE;
-  const displayName =
-    nameIsSameAsTypes || isDefaultType
-      ? vertex.displayName
-      : `${vertex.displayTypes}${ASCII.NBSP}${ASCII.RSAQUO} ${vertex.displayName}`;
-  const title = `${resultName}${displayName}`;
+  const showTypes = !nameIsSameAsTypes && !isDefaultType;
 
   return (
     <div
@@ -31,8 +32,25 @@ export function VertexRow({
     >
       <VertexSymbol vertexStyle={vertexStyle} />
       <div>
-        <SearchResultTitle>{title}</SearchResultTitle>
-        <SearchResultSubtitle>{vertex.displayDescription}</SearchResultSubtitle>
+        <SearchResultTitle>
+          {resultName}
+          {showTypes ? (
+            <>
+              <IriTooltip iri={vertex.displayTypesIri}>
+                <span>{vertex.displayTypes}</span>
+              </IriTooltip>
+              {`${ASCII.NBSP}${ASCII.RSAQUO} `}
+            </>
+          ) : null}
+          <IriTooltip iri={vertex.displayNameIri}>
+            <span>{vertex.displayName}</span>
+          </IriTooltip>
+        </SearchResultTitle>
+        <SearchResultSubtitle>
+          <IriTooltip iri={vertex.displayDescriptionIri}>
+            <span>{vertex.displayDescription}</span>
+          </IriTooltip>
+        </SearchResultSubtitle>
       </div>
     </div>
   );

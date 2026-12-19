@@ -10,10 +10,13 @@ import { cn } from "@/utils";
 
 import { Checkbox } from "./Checkbox";
 import { Label } from "./Label";
+import { IriTooltip } from "./Tooltip";
 
 export type CheckboxListItemProps = {
   id: string;
   text: ReactNode;
+  /** The full IRI behind `text`, set only when a namespace prefix shortened it. */
+  textIri?: string;
   endAdornment?: ReactNode;
   isDisabled?: boolean;
 };
@@ -92,7 +95,11 @@ export default function CheckboxList({
                 onChange(checkbox.id, Boolean(isSelected))
               }
             />
-            {checkbox.text}
+            <span className="min-w-0">
+              <IriTooltip iri={checkbox.textIri}>
+                <span>{checkbox.text}</span>
+              </IriTooltip>
+            </span>
             <div className="shrink-0 [&_svg]:size-6">
               {checkbox.endAdornment}
             </div>

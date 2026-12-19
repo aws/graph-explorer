@@ -18,6 +18,8 @@ import {
   PreviewSurface,
   SelectItem,
   VertexPreview,
+  IriTooltip,
+  type SelectOption,
 } from "@/components";
 import {
   Dialog,
@@ -160,9 +162,10 @@ function Content({
   }
 
   const selectOptions = (() => {
-    const options = displayConfig.attributes.map(attr => ({
-      label: attr.displayLabel,
+    const options: SelectOption[] = displayConfig.attributes.map(attr => ({
       value: attr.name,
+      label: attr.displayLabel,
+      labelIri: attr.displayLabelIri,
     }));
 
     options.unshift({
@@ -246,7 +249,9 @@ function Content({
                         <field.Select placeholder="Choose display name attribute">
                           {selectOptions.map(option => (
                             <SelectItem key={option.value} value={option.value}>
-                              {option.label}
+                              <IriTooltip iri={option.labelIri}>
+                                <span>{option.label}</span>
+                              </IriTooltip>
                             </SelectItem>
                           ))}
                         </field.Select>
@@ -262,7 +267,9 @@ function Content({
                         <field.Select placeholder="Choose display name attribute">
                           {selectOptions.map(option => (
                             <SelectItem key={option.value} value={option.value}>
-                              {option.label}
+                              <IriTooltip iri={option.labelIri}>
+                                <span>{option.label}</span>
+                              </IriTooltip>
                             </SelectItem>
                           ))}
                         </field.Select>

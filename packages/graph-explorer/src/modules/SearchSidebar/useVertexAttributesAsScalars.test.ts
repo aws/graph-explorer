@@ -150,6 +150,45 @@ describe("useVertexAttributesAsScalars", () => {
     });
   });
 
+  it("carries the full IRI of shortened names into the scalars", () => {
+    dbState.activeConnection.connection!.queryEngine = "sparql";
+    const shortenedVertex: DisplayVertex = {
+      ...vertex,
+      displayId: "ont:alice",
+      displayIdIri: "http://example.org/ont#alice",
+      displayTypes: "ont:Person",
+      displayTypesIri: "http://example.org/ont#Person",
+      attributes: [
+        {
+          name: "http://example.org/ont#name",
+          displayLabel: "ont:name",
+          displayLabelIri: "http://example.org/ont#name",
+          displayValue: "Alice",
+        },
+      ],
+    };
+
+    const { result } = renderHookWithState(
+      () => useVertexAttributesAsScalars(shortenedVertex),
+      dbState,
+    );
+
+    expect(result.current).toStrictEqual([
+      {
+        ...createResultScalar({ name: "Resource Id", value: "ont:alice" }),
+        valueIri: "http://example.org/ont#alice",
+      },
+      {
+        ...createResultScalar({ name: "Class", value: "ont:Person" }),
+        valueIri: "http://example.org/ont#Person",
+      },
+      {
+        ...createResultScalar({ name: "ont:name", value: "Alice" }),
+        nameIri: "http://example.org/ont#name",
+      },
+    ]);
+  });
+
   it("should handle vertex with no attributes", () => {
     const vertexWithNoAttributes = {
       ...vertex,

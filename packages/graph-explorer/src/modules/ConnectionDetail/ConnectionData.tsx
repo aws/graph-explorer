@@ -13,6 +13,7 @@ import {
   SearchBar,
   useSearchItems,
   VertexIcon,
+  IriTooltip,
 } from "@/components";
 import {
   type DisplayVertexTypeConfig,
@@ -107,22 +108,25 @@ function Row({ config }: { config: DisplayVertexTypeConfig }) {
   const unit = config.attributes.length === 1 ? t("property") : t("properties");
 
   return (
-    <Link
-      to={`/data-explorer/${encodeURIComponent(config.type)}`}
-      className="focus-visible:focus-ring block"
-    >
-      <div className="@container/vertex-row flex min-h-12 items-center gap-4 px-4 py-2 hover:cursor-pointer">
-        <VertexIcon vertexStyle={vertexStyle} className="@max-md:hidden" />
-        <ListRowContent>
-          <ListRowTitle className="wrap-anywhere">
-            {config.displayLabel}
-          </ListRowTitle>
-          <ListRowSubtitle>
-            {config.attributes.length} {unit}
-          </ListRowSubtitle>
-        </ListRowContent>
-        <ChevronRightIcon className="text-muted-foreground size-5" />
-      </div>
-    </Link>
+    // The link is the tooltip trigger, so keyboard focus shows the IRI too
+    <IriTooltip iri={config.displayLabelIri}>
+      <Link
+        to={`/data-explorer/${encodeURIComponent(config.type)}`}
+        className="focus-visible:focus-ring block"
+      >
+        <div className="@container/vertex-row flex min-h-12 items-center gap-4 px-4 py-2 hover:cursor-pointer">
+          <VertexIcon vertexStyle={vertexStyle} className="@max-md:hidden" />
+          <ListRowContent>
+            <ListRowTitle className="wrap-anywhere">
+              {config.displayLabel}
+            </ListRowTitle>
+            <ListRowSubtitle>
+              {config.attributes.length} {unit}
+            </ListRowSubtitle>
+          </ListRowContent>
+          <ChevronRightIcon className="text-muted-foreground size-5" />
+        </div>
+      </Link>
+    </IriTooltip>
   );
 }

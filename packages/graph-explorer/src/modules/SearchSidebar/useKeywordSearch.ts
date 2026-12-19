@@ -46,6 +46,7 @@ function useAttributeOptions(selectedVertexType: string) {
   for (const attribute of allSearchableAttributes) {
     options.push({
       label: attribute.displayLabel,
+      labelIri: attribute.displayLabelIri,
       value: attribute.name,
     });
   }
@@ -81,6 +82,7 @@ export default function useKeywordSearch() {
       .filter(vtConfig => vtConfig.type !== "")
       .map(vtConfig => ({
         label: vtConfig.displayLabel,
+        labelIri: vtConfig.displayLabelIri,
         value: vtConfig.type,
       })),
   ];

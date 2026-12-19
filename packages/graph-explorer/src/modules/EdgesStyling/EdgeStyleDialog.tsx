@@ -15,6 +15,8 @@ import {
   FieldSet,
   PreviewSurface,
   SelectItem,
+  IriTooltip,
+  type SelectOption,
 } from "@/components";
 import {
   Dialog,
@@ -148,9 +150,10 @@ function Content({
   // In SPARQL there are no edge attributes, so predicate is the only and default option
   const hideDisplayNameAttribute = queryEngine === "sparql";
   const selectOptions = (() => {
-    const options = displayConfig.attributes.map(attr => ({
+    const options: SelectOption[] = displayConfig.attributes.map(attr => ({
       value: attr.name,
       label: attr.displayLabel,
+      labelIri: attr.displayLabelIri,
     }));
 
     options.unshift({
@@ -225,7 +228,9 @@ function Content({
                                 key={option.value}
                                 value={option.value}
                               >
-                                {option.label}
+                                <IriTooltip iri={option.labelIri}>
+                                  <span>{option.label}</span>
+                                </IriTooltip>
                               </SelectItem>
                             ))}
                           </field.Select>

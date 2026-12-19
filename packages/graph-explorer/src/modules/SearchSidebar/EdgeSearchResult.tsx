@@ -25,6 +25,7 @@ import {
 } from "@/hooks";
 
 import { createEntityKey, EntitySearchResult } from "./EntitySearchResult";
+import { ScalarSearchResult } from "./ScalarSearchResult";
 import { useEdgeAttributesAsScalars } from "./useEdgeAttributesAsScalars";
 
 export function EdgeSearchResult({
@@ -64,7 +65,7 @@ export function EdgeSearchResult({
         <ul className="space-y-3 p-3">
           {attributes.map(attr => (
             <li key={createEntityKey(attr, level + 1)} className="w-full">
-              <EntitySearchResult entity={attr} level={level + 1} />
+              <ScalarSearchResult scalar={attr} level={level + 1} />
             </li>
           ))}
           <li>

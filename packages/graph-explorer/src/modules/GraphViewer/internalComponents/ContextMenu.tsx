@@ -21,6 +21,7 @@ import {
   Divider,
   EdgeIcon,
   GraphIcon,
+  IriTooltip,
   StylingIcon,
 } from "@/components";
 import { useGraphGlobalActions } from "@/components/Graph";
@@ -133,7 +134,9 @@ function SingleVertexMenu({ vertexId }: { vertexId: VertexId }) {
     <ContextMenuContent>
       <ContextMenuTitle>
         <GraphIcon />
-        {vertex.displayName}
+        <IriTooltip iri={vertex.displayNameIri}>
+          <span>{vertex.displayName}</span>
+        </IriTooltip>
       </ContextMenuTitle>
       <Divider />
       <ContextMenuItem onClick={handleExpand}>
@@ -204,7 +207,9 @@ function SingleEdgeMenu({ edgeId }: { edgeId: EdgeId }) {
     <ContextMenuContent>
       <ContextMenuTitle>
         <EdgeIcon />
-        {edge.displayTypes}
+        <IriTooltip iri={edge.displayTypesIri}>
+          <span>{edge.displayTypes}</span>
+        </IriTooltip>
       </ContextMenuTitle>
       <Divider />
       <ContextMenuItem onClick={handleRefresh}>

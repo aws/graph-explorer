@@ -19,7 +19,8 @@ import {
   useRemoveNodeFromGraph,
 } from "@/hooks";
 
-import { createEntityKey, EntitySearchResult } from "./EntitySearchResult";
+import { createEntityKey } from "./EntitySearchResult";
+import { ScalarSearchResult } from "./ScalarSearchResult";
 import { useVertexAttributesAsScalars } from "./useVertexAttributesAsScalars";
 
 export function VertexSearchResult({
@@ -43,7 +44,7 @@ export function VertexSearchResult({
         <ul className="space-y-3 p-3">
           {attributes.map(attr => (
             <li key={createEntityKey(attr, level + 1)} className="w-full">
-              <EntitySearchResult entity={attr} level={level + 1} />
+              <ScalarSearchResult scalar={attr} level={level + 1} />
             </li>
           ))}
         </ul>

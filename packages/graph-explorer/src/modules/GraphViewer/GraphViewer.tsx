@@ -19,6 +19,7 @@ import {
   PanelHeaderDivider,
   PanelTitle,
   VertexSymbolByType,
+  IriTooltip,
 } from "@/components";
 import {
   ClearCanvasButton,
@@ -278,7 +279,9 @@ function Legend({
                 vertexType={vtConfig.type}
                 className="size-9"
               />
-              {vtConfig.displayLabel}
+              <IriTooltip iri={vtConfig.displayLabelIri}>
+                <span>{vtConfig.displayLabel}</span>
+              </IriTooltip>
             </li>
           ))}
         </ul>
