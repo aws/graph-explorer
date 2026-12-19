@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { splitIri } from "./splitIri";
 
 describe("splitIri", () => {

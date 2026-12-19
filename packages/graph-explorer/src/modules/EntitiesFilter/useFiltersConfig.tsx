@@ -1,30 +1,33 @@
 import { atom, useAtomValue, useSetAtom } from "jotai";
 
+import type { EdgeType, VertexType } from "@/core";
+
 import { VertexIconByType } from "@/components";
 import { EdgeIcon } from "@/components/icons";
 import {
+  activeSchemaAtom,
   edgesTypesFilteredAtom,
-  edgeTypesSelector,
   nodesTypesFilteredAtom,
   useDisplayEdgeTypeConfigs,
   useDisplayVertexTypeConfigs,
-  vertexTypesSelector,
 } from "@/core";
 
 const selectedVerticesSelector = atom(get => {
   const filteredNodeTypes = get(nodesTypesFilteredAtom);
-  const allNodeTypes = get(vertexTypesSelector);
-  return new Set(
-    [...allNodeTypes].filter(n => filteredNodeTypes.has(n) === false),
-  );
+  const selected = new Set<VertexType>();
+  for (const { type } of get(activeSchemaAtom).vertices) {
+    if (!filteredNodeTypes.has(type)) selected.add(type);
+  }
+  return selected;
 });
 
 const selectedEdgesSelector = atom(get => {
   const filteredEdgeTypes = get(edgesTypesFilteredAtom);
-  const allEdgeTypes = get(edgeTypesSelector);
-  return new Set(
-    [...allEdgeTypes].filter(n => filteredEdgeTypes.has(n) === false),
-  );
+  const selected = new Set<EdgeType>();
+  for (const { type } of get(activeSchemaAtom).edges) {
+    if (!filteredEdgeTypes.has(type)) selected.add(type);
+  }
+  return selected;
 });
 
 const useFiltersConfig = () => {
@@ -94,27 +97,25 @@ const useFiltersConfig = () => {
     setEdgesTypesFiltered(isSelected ? new Set() : new Set(etConfigs.keys()));
   };
 
-  const vertexTypesCheckboxes = vtConfigs
-    .values()
-    .map(vertexConfig => {
+  const vertexTypesCheckboxes = Array.from(vtConfigs.values()).map(
+    vertexConfig => {
       return {
         id: vertexConfig.type,
         text: vertexConfig.displayLabel,
         endAdornment: <VertexIconByType vertexType={vertexConfig.type} />,
       };
-    })
-    .toArray();
+    },
+  );
 
-  const connectionTypesCheckboxes = etConfigs
-    .values()
-    .map(edgeConfig => {
+  const connectionTypesCheckboxes = Array.from(etConfigs.values()).map(
+    edgeConfig => {
       return {
         id: edgeConfig.type,
         text: edgeConfig.displayLabel,
         endAdornment: <EdgeIcon />,
       };
-    })
-    .toArray();
+    },
+  );
 
   return {
     selectedVertexTypes,

@@ -61,12 +61,12 @@ const fieldVariants = cva({
       horizontal: [
         "flex-row items-center",
         "*:data-[slot=field-label]:flex-auto",
-        "has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        "has-[>[data-slot=field-content]]:items-start",
       ],
       responsive: [
         "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto [&>.sr-only]:w-auto",
         "@md/field-group:*:data-[slot=field-label]:flex-auto",
-        "@md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        "@md/field-group:has-[>[data-slot=field-content]]:items-start",
       ],
     },
   },
@@ -82,6 +82,7 @@ function Field({
 }: ComponentPropsWithRef<"div"> & VariantProps<typeof fieldVariants>) {
   return (
     <div
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset would break the layout composition and add default styling
       role="group"
       data-slot="field"
       data-orientation={orientation}
@@ -104,6 +105,24 @@ function FieldContent({ className, ...props }: ComponentPropsWithRef<"div">) {
   );
 }
 
+/**
+ * Holds a switch, radio, or checkbox beside a FieldContent, centered on the
+ * label's first line. Its height is one line of the label's default type, so a
+ * row that resizes its label passes the same text size and leading here.
+ */
+function FieldControl({ className, ...props }: ComponentPropsWithRef<"div">) {
+  return (
+    <div
+      data-slot="field-control"
+      className={cn(
+        "flex h-[1lh] shrink-0 items-center text-sm leading-snug",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 function FieldLabel({
   className,
   ...props
@@ -114,7 +133,9 @@ function FieldLabel({
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-md has-[>[data-slot=field]]:border *:data-[slot=field]:p-4",
-        "has-data-[state=checked]:bg-primary/5 has-data-[state=checked]:border-primary",
+        "has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50",
+        "has-[>[data-slot=field]]:has-[:focus-visible]:focus-ring",
+        "has-data-checked:bg-primary/5 has-data-checked:border-primary",
         className,
       )}
       {...props}
@@ -241,5 +262,6 @@ export {
   FieldSeparator,
   FieldSet,
   FieldContent,
+  FieldControl,
   FieldTitle,
 };

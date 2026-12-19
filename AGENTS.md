@@ -1,92 +1,107 @@
 # Agent Rules
 
-## Core Rules
+## Rules
 
-- Every commit should have no type errors, lint errors, formatting issues, or failing tests
-- Don't hard-wrap Markdown prose to a fixed column width, let it soft-wrap
-- When possible, create failing tests first then implement the logic to make the tests pass
-- Add or update tests for the code you change, even if nobody asked
-- Write temporary files (scratch notes, intermediate output) to the git-ignored `.scratch/` directory at the repo root, never elsewhere in the tree
+- Don't hard-wrap Markdown prose. Let it soft-wrap.
+- Before changing the toolchain or the pinned pnpm or Node version, read `docs/development.md`.
+- TypeScript: parse boundaries with Zod. A script a workflow runs before any install, such as `scripts/releaseImage.ts` or `scripts/docsRelease.ts`, has no dependencies and checks its JSON by hand. Use a named type, such as `AppStore`, over `ReturnType<typeof ...>`, `any`, `unknown`, casts, or `Record<string, unknown>`.
 
-## Code Quality Standards
+## Hard constraints
 
-Correct behavior is necessary but not sufficient — structural quality is a hard requirement. Don't accept a messy implementation just because it passes tests.
+- Gremlin must run on TinkerPop 3.6.2 and as an HTTP string query, using `gremlin-lang`.
+- Runtime APIs must work on the browser floor in `packages/graph-explorer/.browserslistrc`. Types and lint miss DOM instance members, such as `inert`, and built-in instance methods that `lib` allows, so check those by hand.
+- Saved and exported data (persisted atoms, connection, styling, and graph export files, legacy environment variables and config files) stays readable by both older and newer builds.
+- All user data, including connections, styles, and the discovered schema, lives in the browser in IndexedDB through localForage, and per-tab state, such as the active connection, in sessionStorage. The proxy server stores nothing.
+- Use the terms in `GLOSSARY.md`. Before changing an area, read the ADRs in `docs/adr/` that touch it, and say so when a change contradicts one.
 
-- Follow YAGNI principles.
-- Prefer deep modules: simple interface, substantial implementation.
-- Prefer single-pass, copy-free processing for collections that can grow large; small fixed lists don't need it.
-- Prefer "code judo": restructurings that delete whole layers, branches, or concepts rather than rearrange them. Don't stop at "a bit cleaner."
-- Don't push a file from under 1000 lines to over without explicit justification — treat the boundary as a decomposition signal and extract instead.
-- Push new conditionals and special cases into a dedicated helper, state machine, or module — don't tangle them into an unrelated flow.
-- Prefer direct, legible code. Flag thin wrappers, identity abstractions, and generic mechanisms that hide simple structure.
-- Avoid unnecessary `any`, `unknown`, casts, or optionality; make invariants explicit at boundaries instead of papering over them with silent fallbacks.
-- Keep feature logic in the feature layer; reuse existing canonical helpers instead of introducing near-duplicates in shared modules.
-- Don't serialize independent work or leave related state half-applied when a more atomic structure is available.
+## Queries and connectors
 
-## Comments
+- Write all query text with the `query` tag from `@/utils`, and join fragments with `joinFragments(fragments, separator)`, whose separator is a string literal. A query the user typed is sent as written.
+- A value reaches a query only through that language's `fragments.ts`: `fragment.string(...)`, `fragment.id(...)`, `fragment.iri(...)`, `fragment.number(...)`, and the rest. Keep the `fragment.` qualifier, add no quotes or other delimiters around a fragment, since it supplies its own, and never call `toQueryFragment` to clear a type error.
+- Gremlin literals are single-quoted, so an escaping test should include a single quote.
+- SPARQL: prefer `CONTAINS(LCASE(STR(?var)), LCASE(...))` over `regex(...)` for substring matches, and one `FILTER EXISTS` block per item condition. Avoid `hint:` triples.
+- Send every database request through `fetchDatabaseRequest` with only the endpoint path; never build a database URL or set proxy headers at a call site. A Direct Connection request stays a CORS simple request.
+- Detect a timeout with `instanceof FetchTimeoutError` or `DatabaseTimeoutError`. Never classify a database error by HTTP status alone.
 
-- Default to none; justify every one.
-- Capture _rationale_, never _what_ or _how_ the code already says.
-- Prefer descriptive names instead.
-- Doc comments (JSDoc) state _what_ a symbol does — the exception.
-- Be extremely concise.
+## React
 
-## TypeScript
+- Styling follows `DESIGN.md`. The React Compiler is on, so skip `useMemo`, `useCallback`, and `React.memo` unless profiling shows a need. Pass `ref` as a prop, never `forwardRef`.
+- Build primitives on the unified `radix-ui` package, copying shadcn/ui patterns into `packages/graph-explorer/src/components/` without depending on it. Use `Select` for small option lists and `Combobox`, built on Base UI and TanStack Virtual, for schema-sized ones; don't add a third picker.
+- Shared client state goes in Jotai, server state in TanStack Query. Key an `atomFamily` on a branded id, never a fresh array or object. Vertex icons resolve through the `packages/graph-explorer/src/core/icons/` registry, not TanStack Query.
+- All user input goes through `useAppForm` from `@/components/form` with a Zod schema. Parse `value` with the schema again in `onSubmit`, and read form state in render through `form.Subscribe` or `useSelector`. Copy `packages/graph-explorer/src/modules/SearchSidebar/QuerySearchTabContent.tsx` for a submit form and `packages/graph-explorer/src/routes/Settings/SettingsGeneral.tsx` for an auto-save form.
+- Dispatch an awaiting `useActionState` action inside `startTransition`. `useTranslations()` swaps labels by query language, not by locale.
 
-- Prefer named function syntax over anonymous arrow functions for module-level declarations (`function handleClick() {}`, not `const handleClick = () => {}`). Arrow functions inside a function body are fine.
-- Use an explicit type alias instead of `ReturnType<typeof ...>` when one exists (e.g. `AppStore`, not `ReturnType<typeof getAppStore>`)
-- Prefer a branded type over a raw `string`/`number` whenever the value is used for a lookup or passed to a function expecting a value that represents a specific concept — an ID, a node/edge label, a type name, etc. Construct them with their creator function (e.g. `createVertexId()`); never cast a bare string. This makes "which kind of string is this" a compile-time guarantee.
-- Prefer Zod at boundaries to enforce contract and strong typing
-- Don't change the VS Code setting `typescript.autoClosingTags`
-- Prefer throwing upward over local error laundering
-- Prefer named domain types over `Record<string, unknown>`
-- Do not encode uncertainty as adapters, defaults, optionals, spreads, or catch blocks. Resolve it into the owned contract.
+## Testing
 
-## Git
+- Tests sit beside their source as `*.test.ts` or `*.test.tsx`. Vitest collects only the projects in the root `vite.config.ts`: `packages/*` and `scripts`.
+- Set up state with `DbState` and `renderHookWithState` from `@/utils/testing`, and extend `DbState` when it falls short. Mock only external systems. Assert full values with `toStrictEqual` and full errors with `toThrow(new FooError(...))`.
+- In `packages/graph-explorer`, the test setup already sets UTC and en-US, cleans up mocks, and gives each test a fresh fake-indexeddb. A test that seeds localForage calls `loadPersistedState()`. A test that writes a persisted atom fakes only the clock: `vi.useFakeTimers({ toFake: ["Date"] })`.
+- In the proxy server, assert an outbound fetch by its URL, never by `mock.calls[0]`.
+- When saved or exported data changes shape or meaning, add a `describe("backward compatibility: ...")` that loads the old shape beside the new, with a comment stating the old shape and not to delete it without a migration, as `packages/graph-explorer/src/connections/legacyConnection.test.ts` does. Never edit a `__fixtures__` golden file to make a test pass; add a new fixture.
 
-- Single trunk branch `main`, always releasable
-- No branch or commit message prefixes (no `chore:`, `fix:`, `feature/`, etc.)
-- Each commit is self-contained and cohesive — one logical change per commit
-- Keep commit messages brief and descriptive
+## Docs
 
-## Conventions
+- Docs site pages in `packages/docs/src/content/docs/` need `title` and `description` frontmatter and start body headings at `##`. Link a page relatively, ending in a slash with no extension. Run `vp run docs:build` after editing. The site's theme follows `packages/docs/DESIGN.md`.
+- Notices use GitHub alerts, never Starlight asides: the marker on its own line, then an empty `>` line, then the message. Tag every code fence with a language, `bash` only for commands a reader runs, and write alt text that says what the image shows.
+- User docs document `PROXY_SERVER_HTTPS_CONNECTION`, `PROXY_SERVER_PORT`, and `LOG_STYLE`, never `NEPTUNE_NOTEBOOK`.
+- A change to the proxy server's routes, headers, or limits updates `packages/docs/src/content/docs/references/security.mdx#reference-for-access-control-layers`. A change to a `CertificateError` message updates `packages/docs/src/content/docs/guides/troubleshooting.mdx`, which quotes each one word for word.
+- A new deployment guide carries the access control `[!IMPORTANT]` alert, worded as in the existing guides, and adds a row to the deployment table in `packages/docs/src/content/docs/references/security.mdx#access-control`.
+- The docs site deploys from the branch of the highest release, such as `3.4.x` for `v3.4.0`, not `main`. A docs fix for shipped behavior also gets a cherry-pick pull request to that branch, by "Publish the documentation site" in `docs/development.md`.
+- After a UI change that shows in the docs landing page screenshots, retake all three with `packages/docs/screenshots/capture.ts`.
 
-Read the relevant doc before working in that area:
+## Reviews
 
-- `docs/agents/design.md` — visual design system: color tokens, dark mode policy, Tailwind conventions
-- `docs/agents/react.md` — components, hooks, query-language translation
-- `docs/agents/testing.md` — Vitest patterns, DbState, factories, backward-compat
-- `docs/agents/connectors.md` — Gremlin/openCypher/SPARQL query templates
-- `docs/agents/schema.md` — schema storage, discovery, Jotai atoms
-- `docs/agents/issue-tracker.md` — GitHub issue and PR conventions
-- `docs/agents/documentation.md` — writing user-facing docs (READMEs, guides, docs site)
-- `docs/agents/product.md` — product overview, supported databases, architecture
+Every code review, including `/code-review`, uses `REVIEW.md` for severity, what not to report, and the verification bar, and this file and the docs it points to, such as `DESIGN.md`, for the rules. `REVIEW.md` wins where they conflict. Pass `REVIEW.md` by path to every reviewer sub-agent; sub-agents don't always load this file.
+
+<!-- `vp config` rewrites the Vite+ block below from node_modules/vite-plus on install, so edits inside it are lost. The ignore markers stop the formatter from reflowing it, which would fight that rewrite. -->
+<!-- prettier-ignore-start -->
+<!--VITE PLUS START-->
+
+# Using Vite+, the Unified Toolchain for the Web
+
+This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+
+Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+
+## Built-in Commands vs Scripts
+
+`vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
+
+## Running Scripts
+
+Run TypeScript and JavaScript files with `vpx <file>`, for example `vpx ./scripts/seed.ts --dry-run`. It handles enums, decorators, JSX, and tsconfig `paths`, so do not add `tsx` or `ts-node` to run scripts. `vpx --watch <file>` reruns the file when a file it uses changes, in place of `tsx watch`. `vp node <file>` runs plain Node.js.
+
+## Tool Versions
+
+Run `vp toolchain` to show versions and relationships in the active Vite+
+release. Add a tool name to select part of the graph. For example, run
+`vp toolchain vite`. Use `--global` to ignore the local `vite-plus` package. Use
+`vp why <package>` to show the package-manager dependency graph.
+
+## Review Checklist
+
+- [ ] Run `vp install` after pulling remote changes and before getting started.
+- [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
+- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
+- [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
+
+<!--VITE PLUS END-->
+<!-- prettier-ignore-end -->
 
 ## Commands
 
-Run from project root with `pnpm`. Use only these scripts — never invoke `tsc`, `vitest`, `oxlint`, or `oxfmt` directly or via `pnpx`. The scripts pin tool versions and configs and cover every workspace package; bare tools use the wrong version and miss project context.
+Run from the project root. Bare `tsc`, `tsgo`, `vitest`, `oxlint`, and `oxfmt` use the wrong version and miss project context, so always go through `vp`, never through those tools directly or via `pnpx`. Without the global `vp` CLI, prefix each command with `pnpm exec`. The `pnpm` scripts in `package.json` are aliases for humans.
 
-- `pnpm check:types` — typecheck all packages (no per-file/per-package option; this is the granularity)
-- `pnpm checks` — all static checks (types + lint + format); default validation for small changes
-- `pnpm check:lint` / `pnpm lint` — lint / lint and fix
-- `pnpm check:format` / `pnpm format` — check / fix formatting
-- `pnpm test` — run all tests
-- `pnpm test <path>` — test files matching a path substring (file, dir, or partial)
-- `pnpm test -- -t "pattern"` — test by name
-- `pnpm coverage` — tests with coverage
-
-`pnpm check:types` runs in parallel across packages in under a minute; just run it.
+- `vp check` — format, lint, and type checks; default validation for small changes
+- `vp check --fix` — the same, fixing what it can
+- `vp test` — run all tests once
+- `vp test <path>` — test files matching a path substring (file, dir, or partial)
+- `vp test -t "suite > name"` — test by name, with segments joined by a spaced `>` exactly as the reporter prints them; a single segment such as `-t "renders empty state"` also works
+- `vp run docs:dev` — serve the docs site locally
+- `vp run docs:build` — build the docs site, then fail on a link to a missing page, file, or anchor, or on an alert that did not render
+- `pnpm dedupe --check` — after a dependency change, confirms the lockfile has no drift; CI runs it
 
 ## Agent skills
 
-### Issue tracker
-
-Issues are tracked in GitHub Issues on aws/graph-explorer; external PRs are also a triage surface. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default label vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context layout — one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- Issues and pull requests: GitHub on aws/graph-explorer, with external PRs as a triage surface. Before you create, edit, or triage one, read `docs/agents/issue-tracker.md`, and `docs/agents/issue-audience.md` for audience labels.
+- Triage labels: `docs/agents/triage-labels.md`.

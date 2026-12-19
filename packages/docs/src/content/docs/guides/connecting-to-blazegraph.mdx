@@ -1,0 +1,7 @@
+---
+title: "Connect to Blazegraph"
+description: Configure Graph Explorer to connect to a Blazegraph database.
+---
+
+- Start Graph Explorer as in [Deploy with Docker](../deploy-with-docker/), then add a connection with **Connection method** set to **Through the Graph Explorer server**. Blazegraph doesn't answer queries from web pages, so **Directly from your browser** can't reach it.
+- If you use Docker, make sure the container running Graph Explorer can reach the container running Blazegraph. To connect containers, see [Docker networks](https://docs.docker.com/network/).

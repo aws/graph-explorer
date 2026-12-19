@@ -1,3 +1,5 @@
+import { expect, test } from "vite-plus/test";
+
 import { createEdgeId, createVertexId } from "@/core/entities";
 
 import { parseEdgeId } from "./parseEdgeId";

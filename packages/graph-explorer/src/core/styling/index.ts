@@ -1,5 +1,4 @@
 export {
-  isAllowedIconValue,
   parseStylingPayload,
   parseStylingPayloadForVersion,
   STYLING_EXPORT_KIND,
@@ -8,9 +7,8 @@ export {
   toEdgeFileEntry,
   toVertexFileEntry,
   type EdgeStyleFileEntry,
-  type EntryImportIssue,
+  type DroppedField,
   type GeneralImportIssue,
-  type ImportIssue,
   type StylingExportPayload,
   type StylingParseResult,
   type VertexStyleFileEntry,

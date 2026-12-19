@@ -1,3 +1,5 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+
 import { createVertexId, createVertexType, type EntityRawId } from "@/core";
 import { query } from "@/utils";
 import {
@@ -196,6 +198,25 @@ describe("neighborCounts", () => {
         expect.objectContaining(expected1),
         expect.objectContaining(expected2),
       ]),
+    );
+  });
+
+  it("emits the exact query text for several IDs", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(createGremlinResponse());
+
+    await neighborCounts(mockFetch, {
+      vertexIds: [createVertexId("12"), createVertexId(13)],
+    });
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      [
+        "g.V('12',13L)",
+        " .group()",
+        " .by(id)",
+        " .by(",
+        "   both().dedup().groupCount().by(label)",
+        " )",
+      ].join("\n"),
     );
   });
 });

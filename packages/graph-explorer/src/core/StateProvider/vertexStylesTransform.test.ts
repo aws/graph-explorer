@@ -1,12 +1,15 @@
 import { createStore } from "jotai";
 import localforage from "localforage";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { createVertexType, type VertexType } from "@/core/entities";
+import { logger } from "@/utils";
 
 import type { ShapeStyle, VertexStyleStorage } from "./graphStyles";
 
 import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
 import { appDefaultVertexStyle, resolveVertexStyle } from "./graphStyles";
+import { loadPersistedAtom } from "./persistedAtomRegistry";
 import {
   coerceBrokenShape,
   transformVertexStyles,
@@ -37,7 +40,7 @@ function vertexMap(
  * can carry a blank color.
  */
 describe("backward compatibility: blank colors in storage", () => {
-  it("drops an empty color", () => {
+  it("drops an empty color without a warning", () => {
     const styles = vertexMap([["Person", { color: "" }]]);
 
     const result = transformVertexStyles(styles);
@@ -45,6 +48,7 @@ describe("backward compatibility: blank colors in storage", () => {
     expect(result.get(createVertexType("Person"))).toStrictEqual({
       type: createVertexType("Person"),
     });
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   // Dropping the field rather than substituting a value is what lets the style
@@ -60,6 +64,22 @@ describe("backward compatibility: blank colors in storage", () => {
 
     expect(resolved.color).toBe(appDefaultVertexStyle.color);
     expect(resolved.borderColor).toBe(appDefaultVertexStyle.borderColor);
+  });
+
+  // Older versions stored imported colors as written, padding included.
+  it("trims a padded color without a warning", () => {
+    const styles = vertexMap([
+      ["Person", { color: " #fff", borderColor: "red " }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("Person"))).toStrictEqual({
+      type: createVertexType("Person"),
+      color: "#fff",
+      borderColor: "red",
+    });
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it("drops a whitespace-only border color", () => {
@@ -110,6 +130,136 @@ describe("backward compatibility: blank colors in storage", () => {
 /**
  * BACKWARD COMPATIBILITY — PERSISTED DATA
  *
+ * A hand-edited or restored file could have stored a value that is not a
+ * color; it is dropped at load and the app default applies.
+ *
+ * DO NOT delete or weaken these tests without confirming that no stored style
+ * can hold a value that is not a color.
+ */
+describe("backward compatibility: colors that are not colors in storage", () => {
+  it.each([
+    ["color", "url(http://other.example/x.svg#p)"],
+    ["borderColor", "var(--x)"],
+    ["borderColor", "not a color"],
+    ["color", "#fff\uD800"],
+  ] as const)("drops an unusable %s of %j", (field, value) => {
+    const styles = vertexMap([["Person", { [field]: value, shape: "star" }]]);
+
+    const stored = transformVertexStyles(styles).get(
+      createVertexType("Person"),
+    );
+
+    expect(stored).toStrictEqual({
+      type: createVertexType("Person"),
+      shape: "star",
+    });
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it("warns with the start of an unusable color", () => {
+    const value = `url(http://other.example/${"x".repeat(200)})`;
+    const styles = vertexMap([["Person", { color: value }]]);
+
+    transformVertexStyles(styles);
+
+    expect(logger.warn).toBeCalledWith(
+      `[vertex-styles] Unsupported color "${value.slice(0, 100)}" in color for type "Person", using the default`,
+    );
+  });
+
+  // The color drop, icon drop, and shape coercion each build on the previous
+  // result, so one entry needing all three must keep every fix.
+  it("drops a color and an icon and coerces a shape in one entry", () => {
+    const styles = vertexMap([
+      [
+        "Person",
+        {
+          color: "var(--x)",
+          borderColor: "#00FF00",
+          iconUrl: "https://example.test/a.png",
+          iconImageType: "image/png",
+          shape: "round-hexagon",
+        },
+      ],
+    ]);
+
+    const stored = transformVertexStyles(styles).get(
+      createVertexType("Person"),
+    );
+
+    expect(stored).toStrictEqual({
+      type: createVertexType("Person"),
+      borderColor: "#00FF00",
+      shape: "hexagon",
+    });
+  });
+
+  it("leaves other vertex types alone", () => {
+    const styles = vertexMap([
+      ["Person", { color: "var(--x)" }],
+      ["City", { color: "#FF0000" }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("City"))).toBe(
+      styles.get(createVertexType("City")),
+    );
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Remote icon urls were never writable through the app (uploads are always
+ * `data:` urls, imports are allowlisted), but a hand-edited file could have
+ * stored one. Rendering them would make style config issue network requests,
+ * so they are dropped at load and the default icon applies instead.
+ *
+ * DO NOT delete or weaken these tests without confirming that no stored style
+ * can hold an icon outside the allowlist.
+ */
+describe("backward compatibility: icon values outside the allowlist", () => {
+  it.each([
+    ["a remote raster url", "https://example.test/a.png", "image/png"],
+    ["a remote svg url", "https://example.test/a.svg", "image/svg+xml"],
+    ["a relative url", "/icons/a.png", "image/png"],
+    ["a lone surrogate", "data:image/png;base64,AAA\uD800BBB", "image/png"],
+  ])("drops %s so the default icon applies", (_, iconUrl, iconImageType) => {
+    const styles = vertexMap([
+      ["Person", { iconUrl, iconImageType, color: "#FF0000" }],
+    ]);
+
+    const stored = transformVertexStyles(styles).get(
+      createVertexType("Person"),
+    );
+
+    expect(stored).toStrictEqual({
+      type: createVertexType("Person"),
+      color: "#FF0000",
+    });
+    expect(
+      resolveVertexStyle(createVertexType("Person"), stored),
+    ).toMatchObject({
+      iconUrl: appDefaultVertexStyle.iconUrl,
+      iconImageType: appDefaultVertexStyle.iconImageType,
+    });
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it("passes allowlisted icons through by reference", () => {
+    const styles = vertexMap([
+      ["Lucide", { iconUrl: "lucide:user" }],
+      ["Upload", { iconUrl: "data:image/png;base64,QUJD" }],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
  * Vertex styles are persisted to IndexedDB via localForage. Prior to this
  * change, the six round-polygon shapes (round-triangle, round-pentagon,
  * round-hexagon, round-heptagon, round-octagon, round-tag) could be stored
@@ -134,7 +284,7 @@ describe("backward compatibility: retired round-polygon shapes in storage", () =
         createVertexType("Airport"),
         {
           type: createVertexType("Airport"),
-          shape: "round-hexagon" as ShapeStyle,
+          shape: "round-hexagon",
           color: "#ff0000",
         },
       ],
@@ -142,7 +292,7 @@ describe("backward compatibility: retired round-polygon shapes in storage", () =
         createVertexType("City"),
         {
           type: createVertexType("City"),
-          shape: "ellipse" as ShapeStyle,
+          shape: "ellipse",
           color: "#00ff00",
         },
       ],
@@ -150,10 +300,11 @@ describe("backward compatibility: retired round-polygon shapes in storage", () =
 
     await localforage.setItem(key, legacyData);
 
-    const atom = await atomWithLocalForage(
-      key,
-      new Map<VertexType, VertexStyleStorage>(),
-      { reconcile: reconcileMapByKey, transform: transformVertexStyles },
+    const atom = await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
     );
 
     const value = store.get(atom);
@@ -178,23 +329,156 @@ describe("backward compatibility: retired round-polygon shapes in storage", () =
         createVertexType("Airport"),
         {
           type: createVertexType("Airport"),
-          shape: "round-tag" as ShapeStyle,
+          shape: "round-tag",
         },
       ],
     ]);
 
     await localforage.setItem(key, legacyData);
 
-    await atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
-      reconcile: reconcileMapByKey,
-      transform: transformVertexStyles,
-    });
+    await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
+    );
 
     const storedAfterLoad =
       await localforage.getItem<Map<VertexType, VertexStyleStorage>>(key);
     expect(storedAfterLoad!.get(createVertexType("Airport"))!.shape).toBe(
       "round-tag",
     );
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Older versions let the node style dialog store any non-negative
+ * `borderWidth`, since its input had no maximum, and styling files could carry
+ * any width too. A very wide border hides a node's badges, so a width above the
+ * maximum of 6 is clamped to 6 at load time via a ReadTransform.
+ *
+ * DO NOT delete these tests without confirming no stored or importable style
+ * can carry a border width above 6.
+ */
+describe("backward compatibility: border widths above the maximum in storage", () => {
+  beforeEach(async () => {
+    await localforage.clear();
+  });
+
+  it("clamps a stored border width above 6 to 6", () => {
+    const styles = vertexMap([
+      ["Person", { borderWidth: 10, color: "#ff0000", shape: "ellipse" }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("Person"))).toStrictEqual({
+      type: createVertexType("Person"),
+      borderWidth: 6,
+      color: "#ff0000",
+      shape: "ellipse",
+    });
+  });
+
+  it("keeps border widths of 6 or less", () => {
+    const styles = vertexMap([
+      ["A", { borderWidth: 6 }],
+      ["B", { borderWidth: 2.5 }],
+      ["C", { borderWidth: 0 }],
+    ]);
+
+    const result = transformVertexStyles(styles);
+
+    expect(result.get(createVertexType("A"))!.borderWidth).toBe(6);
+    expect(result.get(createVertexType("B"))!.borderWidth).toBe(2.5);
+    expect(result.get(createVertexType("C"))!.borderWidth).toBe(0);
+  });
+
+  it("returns the same reference when no border width needs clamping", () => {
+    const styles = vertexMap([
+      ["A", { borderWidth: 6 }],
+      ["B", { color: "#fff" }],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
+  });
+
+  it("clamps a stored border width through the full atomWithLocalForage pipeline", async () => {
+    const store = createStore();
+    const key = "test-vertex-styles-border-width-compat";
+
+    const legacyData = new Map<VertexType, VertexStyleStorage>([
+      [
+        createVertexType("Airport"),
+        { type: createVertexType("Airport"), borderWidth: 12 },
+      ],
+    ]);
+
+    await localforage.setItem(key, legacyData);
+
+    const atom = await loadPersistedAtom(
+      atomWithLocalForage(key, new Map<VertexType, VertexStyleStorage>(), {
+        reconcile: reconcileMapByKey,
+        transform: transformVertexStyles,
+      }),
+    );
+
+    expect(store.get(atom).get(createVertexType("Airport"))).toStrictEqual({
+      type: createVertexType("Airport"),
+      borderWidth: 6,
+    });
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — PERSISTED DATA
+ *
+ * Older versions let a styling file store any `backgroundOpacity`, which the
+ * node style dialog then rejected on Save. A value outside 0 to 1 is clamped
+ * into that range at load time via a ReadTransform.
+ *
+ * DO NOT delete these tests without confirming no stored or importable style
+ * can carry a background opacity outside 0 to 1.
+ */
+describe("backward compatibility: background opacities outside 0 to 1 in storage", () => {
+  it("clamps a stored background opacity above 1 to 1", () => {
+    const styles = vertexMap([
+      ["Person", { backgroundOpacity: 5, color: "#ff0000" }],
+    ]);
+
+    expect(
+      transformVertexStyles(styles).get(createVertexType("Person")),
+    ).toStrictEqual({
+      type: createVertexType("Person"),
+      backgroundOpacity: 1,
+      color: "#ff0000",
+    });
+  });
+
+  it("clamps a stored background opacity below 0 to 0", () => {
+    const styles = vertexMap([
+      ["Person", { backgroundOpacity: -0.5, color: "#ff0000" }],
+    ]);
+
+    expect(
+      transformVertexStyles(styles).get(createVertexType("Person")),
+    ).toStrictEqual({
+      type: createVertexType("Person"),
+      backgroundOpacity: 0,
+      color: "#ff0000",
+    });
+  });
+
+  it("returns the same reference when no background opacity needs clamping", () => {
+    const styles = vertexMap([
+      ["A", { backgroundOpacity: 0 }],
+      ["B", { backgroundOpacity: 0.4 }],
+      ["C", { backgroundOpacity: 1 }],
+    ]);
+
+    expect(transformVertexStyles(styles)).toBe(styles);
   });
 });
 

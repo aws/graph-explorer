@@ -1,0 +1,113 @@
+{
+  "id": "88888888-8888-4888-8888-888888888888",
+  "displayLabel": "Golden Neptune (v3.3.2 merged styles)",
+  "connection": {
+    "queryEngine": "gremlin",
+    "proxyConnection": true,
+    "awsAuthEnabled": false,
+    "graphDbUrl": "https://neptune.example.com:8182",
+    "url": "https://graph-explorer.example.com/proxy/9250"
+  },
+  "schema": {
+    "vertices": [
+      {
+        "attributes": [
+          {
+            "name": "code",
+            "dataType": "String"
+          }
+        ],
+        "displayNameAttribute": "code",
+        "longDisplayNameAttribute": "types",
+        "iconUrl": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMWVtIiBoZWlnaHQ9IjFlbSIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogIDxwYXRoCiAgICBmaWxsPSJjdXJyZW50Q29sb3IiCiAgICBkPSJNNi4xMSA1LjUxNmMuMjQ2LS4zNi4zOS0uNzk3LjM5LTEuMjY2QzYuNSAzLjAwNyA1LjQ5MyAyIDQuMjUgMlMyIDMuMDA3IDIgNC4yNSAzLjAwNyA2LjUgNC4yNSA2LjVjLjMyIDAgLjYyMy0uMDY2Ljg5OC0uMTg2bDMuNTc1IDQuMTc1Yy0uNDEuNDYtLjY5MiAxLjAzOC0uNzg3IDEuNjc4bC0xLjYzLjE3QzUuOTU3IDExLjU0OSA1LjE2OCAxMSA0LjI1IDExIDMuMDA3IDExIDIgMTIuMDA3IDIgMTMuMjVzMS4wMDcgMi4yNSAyLjI1IDIuMjVjMS4xMzIgMCAyLjA2OS0uODM2IDIuMjI3LTEuOTI0bDEuNTE0LS4xNThjLjE3OS43MzguNjEgMS4zNzcgMS4xOTYgMS44MjNsLTEuMDUgMi4yOTJjLS4xMjUtLjAyMi0uMjU1LS4wMzMtLjM4Ny0uMDMzLTEuMjQzIDAtMi4yNSAxLjAwNy0yLjI1IDIuMjVTNi41MDcgMjIgNy43NSAyMiAxMCAyMC45OTMgMTAgMTkuNzVjMC0uNjYxLS4yODUtMS4yNTYtLjc0LTEuNjY3bDEuMDUtMi4yOTNjLjI2OC4wNzIuNTUuMTEuODQuMTEuNzEzIDAgMS4zNzMtLjIzIDEuOTEtLjYybDMuMjAyIDIuOTE2Yy0uMTY3LjMxNC0uMjYyLjY3My0uMjYyIDEuMDU0IDAgMS4yNDMgMS4wMDcgMi4yNSAyLjI1IDIuMjVzMi4yNS0xLjAwNyAyLjI1LTIuMjVTMTkuNDkzIDE3IDE4LjI1IDE3Yy0uNDA3IDAtLjc4OS4xMDgtMS4xMTguMjk3bC0zLjIyMS0yLjkzMmMuMzEtLjQ5OC40ODktMS4wODUuNDg5LTEuNzE1IDAtLjA0MyAwLS4wODYtLjAwMy0uMTI4bDMuMzktLjY3MmMuMzg1LjY4NyAxLjEyIDEuMTUgMS45NjMgMS4xNSAxLjI0MyAwIDIuMjUtMS4wMDcgMi4yNS0yLjI1UzIwLjk5MyA4LjUgMTkuNzUgOC41Yy0xLjIwMyAwLTIuMTg2Ljk0NC0yLjI0NyAyLjEzMmwtMy4zOTQuNjczYy0uMjU4LS41NjctLjY3NC0xLjA0Ni0xLjE5MS0xLjM4M2wuNjM5LTEuNDNjLjA2My4wMDUuMTI4LjAwOC4xOTMuMDA4QzE0Ljk5MyA4LjUgMTYgNy40OTMgMTYgNi4yNVMxNC45OTMgNCAxMy43NSA0IDExLjUgNS4wMDcgMTEuNSA2LjI1YzAgLjczMS4zNDkgMS4zOC44ODkgMS43OTJsLS42MzIgMS40MTVjLS4xOTctLjAzOC0uNC0uMDU3LS42MDctLjA1Ny0uNTEzIDAtLjk5OS4xMTktMS40My4zM0w2LjExIDUuNTE3eiIKICAvPgo8L3N2Zz4K",
+        "iconImageType": "image/svg+xml",
+        "color": "#e66412",
+        "shape": "ellipse",
+        "backgroundOpacity": 0.4,
+        "borderWidth": 0,
+        "borderColor": "#128EE5",
+        "borderStyle": "solid",
+        "type": "airport",
+        "total": 3,
+        "displayLabel": "Airport"
+      },
+      {
+        "attributes": [
+          {
+            "name": "name",
+            "dataType": "String"
+          },
+          {
+            "name": "age",
+            "dataType": "Number"
+          }
+        ],
+        "displayNameAttribute": "~id",
+        "longDisplayNameAttribute": "types",
+        "iconUrl": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMWVtIiBoZWlnaHQ9IjFlbSIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogIDxwYXRoCiAgICBmaWxsPSJjdXJyZW50Q29sb3IiCiAgICBkPSJNNi4xMSA1LjUxNmMuMjQ2LS4zNi4zOS0uNzk3LjM5LTEuMjY2QzYuNSAzLjAwNyA1LjQ5MyAyIDQuMjUgMlMyIDMuMDA3IDIgNC4yNSAzLjAwNyA2LjUgNC4yNSA2LjVjLjMyIDAgLjYyMy0uMDY2Ljg5OC0uMTg2bDMuNTc1IDQuMTc1Yy0uNDEuNDYtLjY5MiAxLjAzOC0uNzg3IDEuNjc4bC0xLjYzLjE3QzUuOTU3IDExLjU0OSA1LjE2OCAxMSA0LjI1IDExIDMuMDA3IDExIDIgMTIuMDA3IDIgMTMuMjVzMS4wMDcgMi4yNSAyLjI1IDIuMjVjMS4xMzIgMCAyLjA2OS0uODM2IDIuMjI3LTEuOTI0bDEuNTE0LS4xNThjLjE3OS43MzguNjEgMS4zNzcgMS4xOTYgMS44MjNsLTEuMDUgMi4yOTJjLS4xMjUtLjAyMi0uMjU1LS4wMzMtLjM4Ny0uMDMzLTEuMjQzIDAtMi4yNSAxLjAwNy0yLjI1IDIuMjVTNi41MDcgMjIgNy43NSAyMiAxMCAyMC45OTMgMTAgMTkuNzVjMC0uNjYxLS4yODUtMS4yNTYtLjc0LTEuNjY3bDEuMDUtMi4yOTNjLjI2OC4wNzIuNTUuMTEuODQuMTEuNzEzIDAgMS4zNzMtLjIzIDEuOTEtLjYybDMuMjAyIDIuOTE2Yy0uMTY3LjMxNC0uMjYyLjY3My0uMjYyIDEuMDU0IDAgMS4yNDMgMS4wMDcgMi4yNSAyLjI1IDIuMjVzMi4yNS0xLjAwNyAyLjI1LTIuMjVTMTkuNDkzIDE3IDE4LjI1IDE3Yy0uNDA3IDAtLjc4OS4xMDgtMS4xMTguMjk3bC0zLjIyMS0yLjkzMmMuMzEtLjQ5OC40ODktMS4wODUuNDg5LTEuNzE1IDAtLjA0MyAwLS4wODYtLjAwMy0uMTI4bDMuMzktLjY3MmMuMzg1LjY4NyAxLjEyIDEuMTUgMS45NjMgMS4xNSAxLjI0MyAwIDIuMjUtMS4wMDcgMi4yNS0yLjI1UzIwLjk5MyA4LjUgMTkuNzUgOC41Yy0xLjIwMyAwLTIuMTg2Ljk0NC0yLjI0NyAyLjEzMmwtMy4zOTQuNjczYy0uMjU4LS41NjctLjY3NC0xLjA0Ni0xLjE5MS0xLjM4M2wuNjM5LTEuNDNjLjA2My4wMDUuMTI4LjAwOC4xOTMuMDA4QzE0Ljk5MyA4LjUgMTYgNy40OTMgMTYgNi4yNVMxNC45OTMgNCAxMy43NSA0IDExLjUgNS4wMDcgMTEuNSA2LjI1YzAgLjczMS4zNDkgMS4zOC44ODkgMS43OTJsLS42MzIgMS40MTVjLS4xOTctLjAzOC0uNC0uMDU3LS42MDctLjA1Ny0uNTEzIDAtLjk5OS4xMTktMS40My4zM0w2LjExIDUuNTE3eiIKICAvPgo8L3N2Zz4K",
+        "iconImageType": "image/svg+xml",
+        "color": "#128EE5",
+        "shape": "ellipse",
+        "backgroundOpacity": 0.4,
+        "borderWidth": 0,
+        "borderColor": "#128EE5",
+        "borderStyle": "solid",
+        "type": "person",
+        "total": 2
+      }
+    ],
+    "edges": [
+      {
+        "attributes": [
+          {
+            "name": "dist",
+            "dataType": "Int"
+          }
+        ],
+        "displayNameAttribute": "types",
+        "labelColor": "#17457b",
+        "labelBackgroundOpacity": 0.7,
+        "labelBorderColor": "#17457b",
+        "labelBorderStyle": "solid",
+        "labelBorderWidth": 0,
+        "lineColor": "#e66412",
+        "lineThickness": 2,
+        "lineStyle": "solid",
+        "sourceArrowStyle": "none",
+        "targetArrowStyle": "triangle",
+        "type": "route",
+        "total": 4,
+        "displayLabel": "Route"
+      },
+      {
+        "attributes": [],
+        "displayNameAttribute": "types",
+        "labelColor": "#17457b",
+        "labelBackgroundOpacity": 0.7,
+        "labelBorderColor": "#17457b",
+        "labelBorderStyle": "solid",
+        "labelBorderWidth": 0,
+        "lineColor": "#b3b3b3",
+        "lineThickness": 2,
+        "lineStyle": "solid",
+        "sourceArrowStyle": "none",
+        "targetArrowStyle": "triangle",
+        "type": "knows"
+      }
+    ],
+    "lastUpdate": "2024-01-01T12:30:00.000Z",
+    "edgeConnections": [
+      {
+        "edgeType": "route",
+        "sourceVertexType": "airport",
+        "targetVertexType": "airport",
+        "count": 4
+      },
+      {
+        "edgeType": "knows",
+        "sourceVertexType": "person",
+        "targetVertexType": "person"
+      }
+    ]
+  }
+}

@@ -10,21 +10,24 @@ export type CytoscapeCanvas = {
 
 export type CytoscapeType = cytoscape.Core & Partial<CytoscapeCanvas>;
 
+/**
+ * How Graph View shows what an expand added: a fading ring, and a camera that moves only as far as it needs instead of
+ * fitting the whole graph. A Graph without it keeps the plain layout run.
+ */
+export type ExpandBehavior = {
+  /** Every node this canvas has shown, so a node a filter hid is not taken for a new one when it comes back. The caller owns its lifetime. */
+  knownNodeIds: Set<string>;
+  /** Whether an expand rings the nodes it adds and the nodes already on the canvas that gained an edge. */
+  highlight: boolean;
+};
+
 export type Config = {
   minZoom?: number;
   maxZoom?: number;
-  motionBlur?: boolean;
-  hideEdgesOnViewport?: boolean;
   boxSelectionEnabled?: boolean;
   zoom?: number;
   autounselectify?: boolean;
   autolock?: boolean;
-  /**
-   * Nodes are locked while adding or removing nodes from the canvas.
-   * By setting disableLockOnChange to true, every time that a node is added or removed
-   * the entire layout is recomputed.
-   */
-  disableLockOnChange?: boolean;
   autoungrabify?: boolean;
   selectionType?: "additive" | "single";
   userPanningEnabled?: boolean;
@@ -53,8 +56,6 @@ export type Selection = {
   ): void;
   onSelectedEdgesIdsChange?(edgesIds: Array<string> | Set<string>): void;
 };
-
-export type { LayoutName } from "./helpers/layoutConfig";
 
 export type GraphNode = {
   data: {
@@ -183,7 +184,6 @@ export type RenderedEdgeStyle = {
   sourceArrowShape: cytoscape.Css.ArrowShape;
   targetArrowColor: string;
   targetArrowShape: cytoscape.Css.ArrowShape;
-  taxiDirection?: string;
   text: TextStyle;
   transitionDuration?: string;
   transitionProperty?: string;

@@ -19,11 +19,8 @@ import {
   PanelTitle,
   SyncIcon,
 } from "@/components";
-import {
-  useConfiguration,
-  useHasActiveSchema,
-  useMaybeActiveSchema,
-} from "@/core";
+import { useActiveSavedConnection } from "@/connections";
+import { useHasActiveSchema, useMaybeActiveSchema } from "@/core";
 import { useTranslations } from "@/hooks";
 import { useCancelSchemaSync, useSchemaSync } from "@/hooks/useSchemaSync";
 
@@ -41,20 +38,23 @@ export function SchemaDiscoveryBoundary({
   children,
   requireEdgeConnections = false,
 }: SchemaDiscoveryBoundaryProps) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
+  // Must precede useSchemaSync(): its mount fetch can write the schema
+  // synchronously, and these readers only observe writes that land after they
+  // subscribe, which React does in hook declaration order.
+  const hasSchema = useHasActiveSchema();
+  const schema = useMaybeActiveSchema();
   const {
     schemaDiscoveryQuery,
     edgeDiscoveryQuery,
     refreshSchema,
     isFetching,
   } = useSchemaSync();
-  const hasSchema = useHasActiveSchema();
-  const schema = useMaybeActiveSchema();
   const cancel = useCancelSchemaSync();
   const t = useTranslations();
 
   // 0. If no connection is configured, show no-connection state
-  if (!config) {
+  if (!savedConnection) {
     return (
       <Layout>
         <EmptyState className="p-6">
@@ -84,10 +84,10 @@ export function SchemaDiscoveryBoundary({
         <PanelEmptyState
           variant="info"
           icon={<SyncIcon className="animate-spin" />}
-          title="Synchronizing..."
+          title="Synchronizing…"
           subtitle="The connection is being synchronized."
           className="p-6"
-          onAction={cancel}
+          onAction={() => void cancel()}
           actionLabel="Cancel Sync"
         />
       </Layout>
@@ -109,7 +109,7 @@ export function SchemaDiscoveryBoundary({
       <Layout>
         <PanelError
           error={schemaDiscoveryQuery.error}
-          onRetry={refreshSchema}
+          onRetry={() => void refreshSchema()}
         />
       </Layout>
     );
@@ -120,7 +120,7 @@ export function SchemaDiscoveryBoundary({
       <Layout>
         <PanelError
           error={edgeDiscoveryQuery.error}
-          onRetry={edgeDiscoveryQuery.refetch}
+          onRetry={() => void edgeDiscoveryQuery.refetch()}
         />
       </Layout>
     );
@@ -135,7 +135,7 @@ export function SchemaDiscoveryBoundary({
           icon={<SyncIcon />}
           title={`No ${t("edge-connections")} Available`}
           subtitle={`Synchronize ${t("edge-connections").toLocaleLowerCase()} to explore the schema.`}
-          onAction={refreshSchema}
+          onAction={() => void refreshSchema()}
           actionLabel="Synchronize"
           className="p-6"
         />
@@ -151,7 +151,7 @@ export function SchemaDiscoveryBoundary({
         icon={<SyncIcon />}
         title="No Schema Available"
         subtitle="Synchronize the connection to explore the data."
-        onAction={refreshSchema}
+        onAction={() => void refreshSchema()}
         actionLabel="Synchronize"
         className="p-6"
       />

@@ -15,7 +15,7 @@ export default function AppLoadingPage() {
         <LoaderCircleIcon className="animate-spin" />
       </EmptyStateIcon>
       <EmptyStateContent>
-        <EmptyStateTitle>Preparing environment...</EmptyStateTitle>
+        <EmptyStateTitle>Preparing environment…</EmptyStateTitle>
         <EmptyStateDescription>
           We are loading all components
         </EmptyStateDescription>

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
 import { toast } from "sonner";
 
 import { fetchEntityDetails, notifyOnIncompleteRestoration } from "@/connector";
@@ -9,16 +10,19 @@ import { createDisplayError } from "@/utils/createDisplayError";
 
 import type { GraphSessionStorageModel } from "./storage";
 
+import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
 import { useUpdateGraphSession } from "./useUpdateGraphSession";
 
 /**
- * Provides a mutation that restores the graph session from storage.
+ * Provides a mutation that restores the graph session from storage, bringing
+ * back its entities and its layout.
  */
 export function useRestoreGraphSession() {
   const queryClient = useQueryClient();
+  const setLayoutAlgorithm = useSetAtom(graphViewLayoutAlgorithmAtom);
   const addToGraph = useAddToGraph();
-  const formatEntityCounts = useEntityCountFormatterCallback();
   const updateGraphSession = useUpdateGraphSession();
+  const formatEntityCounts = useEntityCountFormatterCallback();
 
   const mutation = useMutation({
     mutationFn: async (graph: GraphSessionStorageModel) => {
@@ -38,12 +42,17 @@ export function useRestoreGraphSession() {
         );
 
         // Update Graph Explorer state
-        await addToGraph(result.entities);
+        if (graph.layout) {
+          setLayoutAlgorithm(graph.layout);
+        }
         if (
           result.entities.vertices.length === 0 &&
           result.entities.edges.length === 0
         ) {
+          // addToGraph skips saving when there is nothing left to restore.
           updateGraphSession();
+        } else {
+          await addToGraph(result.entities);
         }
 
         return result;

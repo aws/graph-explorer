@@ -1,2 +1,5 @@
 # Set the default behavior, in case people don't have core.autocrlf set.
 * text=auto
+
+# Shell scripts run on Linux, where CRLF breaks the shebang line (#198)
+*.sh text eol=lf

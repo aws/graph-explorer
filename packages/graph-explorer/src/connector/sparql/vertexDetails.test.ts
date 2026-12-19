@@ -1,5 +1,7 @@
 import { createRandomInteger } from "@shared/utils/testing";
+import { describe, expect, it, vi } from "vite-plus/test";
 
+import { toQueryFragment } from "@/connector/queryFragment";
 import { createVertexId } from "@/core";
 import { query } from "@/utils";
 import {
@@ -49,10 +51,10 @@ describe("vertexDetails", () => {
         SELECT ?subject ?predicate ?object
         WHERE {
           VALUES ?subject { 
-            <${vertex.id}> 
+            <${toQueryFragment(String(vertex.id))}> 
           }
           ?subject ?predicate ?object .
-          FILTER(isLiteral(?object) || ?predicate = <${rdfTypeUri}>)
+          FILTER(isLiteral(?object) || ?predicate = <${toQueryFragment(rdfTypeUri)}>)
         }
       `,
     );
@@ -78,11 +80,11 @@ describe("vertexDetails", () => {
         SELECT ?subject ?predicate ?object
         WHERE {
           VALUES ?subject {
-            <${vertices[0].id}>
-            <${vertices[1].id}>
+            <${toQueryFragment(String(vertices[0].id))}>
+            <${toQueryFragment(String(vertices[1].id))}>
           }
           ?subject ?predicate ?object .
-          FILTER(isLiteral(?object) || ?predicate = <${rdfTypeUri}>)
+          FILTER(isLiteral(?object) || ?predicate = <${toQueryFragment(rdfTypeUri)}>)
         }
       `,
     );
@@ -117,6 +119,31 @@ describe("vertexDetails", () => {
       vertexDetails(mockFetch, { vertexIds: [vertex.id] }),
     ).rejects.toThrow(
       new UnsupportedValueTypeError("sparql", "IRI", vertex.id),
+    );
+  });
+
+  it("emits the exact query text for several IDs", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue({ head: { vars: [] }, results: { bindings: [] } });
+
+    await vertexDetails(mockFetch, {
+      vertexIds: [createVertexId("http://e/v1"), createVertexId("http://e/v2")],
+    });
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      [
+        "# Get the resource attributes and class",
+        "SELECT ?subject ?predicate ?object",
+        "WHERE {",
+        "  VALUES ?subject {",
+        "    <http://e/v1>",
+        "    <http://e/v2>",
+        "  }",
+        "  ?subject ?predicate ?object .",
+        "  FILTER(isLiteral(?object) || ?predicate = <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)",
+        "}",
+      ].join("\n"),
     );
   });
 });

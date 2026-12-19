@@ -21,6 +21,7 @@ import {
   FileEnvelopeError,
   parseFileEnvelope,
 } from "@/core/fileEnvelope";
+import { type LayoutName, optionalLayoutNameSchema } from "@/core/graphLayout";
 import { logger } from "@/utils";
 
 /** The envelope `kind` discriminator for graph export files. */
@@ -52,6 +53,7 @@ const graphExportPayloadSchema = z.object({
   }),
   vertices: z.array(z.union([z.string(), z.number()])),
   edges: z.array(z.union([z.string(), z.number()])),
+  layout: optionalLayoutNameSchema,
 });
 
 export type GraphExportPayload = z.infer<typeof graphExportPayloadSchema>;
@@ -59,15 +61,22 @@ export type ExportedGraphFile = FileEnvelope<GraphExportPayload>;
 export type ExportedGraphConnection = GraphExportPayload["connection"];
 
 /** Creates an exported graph suitable for saving to a file. */
-export function createExportedGraph(
-  vertexIds: VertexId[],
-  edgeIds: EdgeId[],
-  connection: ConnectionConfig,
-): ExportedGraphFile {
+export function createExportedGraph({
+  vertexIds,
+  edgeIds,
+  connection,
+  layout,
+}: {
+  vertexIds: VertexId[];
+  edgeIds: EdgeId[];
+  connection: ConnectionConfig;
+  layout: LayoutName;
+}): ExportedGraphFile {
   return createFileEnvelope(GRAPH_EXPORT_KIND, GRAPH_EXPORT_WIRE_VERSION, {
     connection: createExportedConnection(connection),
     vertices: vertexIds,
     edges: edgeIds,
+    layout,
   });
 }
 
@@ -75,9 +84,7 @@ export function createExportedGraph(
 export function createExportedConnection(
   connection: ConnectionConfig,
 ): ExportedGraphConnection {
-  const dbUrl = (
-    (connection.proxyConnection ? connection.graphDbUrl : connection.url) ?? ""
-  ).toLowerCase();
+  const dbUrl = (connection.graphDbUrl ?? "").toLowerCase();
   const queryEngine = connection.queryEngine ?? "gremlin";
 
   return {
@@ -128,28 +135,30 @@ export async function parseExportedGraph(blob: Blob) {
   const connection = payload.connection;
 
   // Do some basic validation and skip any invalid IDs
-  const vertices = new Set(
-    payload.vertices
-      .values()
-      .map(trimIfString)
-      .filter(isNotEmptyIfString)
-      .filter(isNotMaliciousIfSparql(connection.queryEngine))
-      .map(escapeIfPropertyGraphAndString(connection.queryEngine))
-      .map(createVertexId),
-  );
+  const vertices = new Set<VertexId>();
+  const isValidVertexId = isNotMaliciousIfSparql(connection.queryEngine);
+  const escapeVertexId = escapeIfPropertyGraphAndString(connection.queryEngine);
+  for (const rawId of payload.vertices) {
+    const id = trimIfString(rawId);
+    if (!isNotEmptyIfString(id) || !isValidVertexId(id)) {
+      continue;
+    }
+    vertices.add(createVertexId(escapeVertexId(id)));
+  }
 
   // Do some basic validation and skip any invalid IDs
-  const edges = new Set(
-    payload.edges
-      .values()
-      .map(trimIfString)
-      .filter(isNotEmptyIfString)
-      .filter(isValidRdfEdgeIdIfSparql(connection.queryEngine))
-      .map(escapeIfPropertyGraphAndString(connection.queryEngine))
-      .map(createEdgeId),
-  );
+  const edges = new Set<EdgeId>();
+  const isValidEdgeId = isValidRdfEdgeIdIfSparql(connection.queryEngine);
+  const escapeEdgeId = escapeIfPropertyGraphAndString(connection.queryEngine);
+  for (const rawId of payload.edges) {
+    const id = trimIfString(rawId);
+    if (!isNotEmptyIfString(id) || !isValidEdgeId(id)) {
+      continue;
+    }
+    edges.add(createEdgeId(escapeEdgeId(id)));
+  }
 
-  return { connection, vertices, edges };
+  return { connection, vertices, edges, layout: payload.layout };
 }
 
 function isNotEmptyIfString(value: EntityRawId) {

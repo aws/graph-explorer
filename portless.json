@@ -1,0 +1,14 @@
+{
+  "apps": {
+    "packages/graph-explorer": {
+      "name": "graph-explorer"
+    },
+    "packages/graph-explorer-proxy-server": {
+      "name": "api.graph-explorer",
+      "portVar": "PROXY_SERVER_PORT"
+    },
+    "packages/docs": {
+      "script": "dev:portless-skip"
+    }
+  }
+}

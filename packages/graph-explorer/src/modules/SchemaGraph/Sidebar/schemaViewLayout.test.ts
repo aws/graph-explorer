@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
+
 import { act } from "react";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { SchemaViewLayout } from "@/core/StateProvider/schemaViewLayoutDefaults";
 
+import { getAppStore } from "@/core";
 import { DEFAULT_SIDEBAR_WIDTH } from "@/core/StateProvider/graphViewLayoutDefaults";
+import { schemaViewLayoutAtom } from "@/core/StateProvider/storageAtoms";
 import { DbState, renderHookWithState } from "@/utils/testing";
 
-import { useSchemaViewSidebar } from "./schemaViewLayout";
+import { useSchemaViewMinimap, useSchemaViewSidebar } from "./schemaViewLayout";
 
 const baseLayout: SchemaViewLayout = {
   activeSidebarItem: "details",
   sidebar: { width: DEFAULT_SIDEBAR_WIDTH },
+  layoutAlgorithm: "F_COSE",
 };
 
 /** Seeds a schema view layout, overriding only the fields a test pins. */
@@ -180,5 +185,42 @@ describe("useSchemaViewSidebar", () => {
     act(() => result.current.toggleDetailsAutoOpen());
 
     expect(result.current.detailsAutoOpenOnSelection).toBe(false);
+  });
+});
+
+describe("useSchemaViewMinimap", () => {
+  it("is shown when the stored layout has no value (older data)", () => {
+    const { result } = renderHookWithState(
+      () => useSchemaViewMinimap(),
+      stateWithLayout(),
+    );
+
+    expect(result.current[0]).toBe(true);
+  });
+
+  it("is hidden when stored hidden", () => {
+    const { result } = renderHookWithState(
+      () => useSchemaViewMinimap(),
+      stateWithLayout({ showMinimap: false }),
+    );
+
+    expect(result.current[0]).toBe(false);
+  });
+
+  it("stores what it sets in the Schema View Layout", () => {
+    const { result } = renderHookWithState(
+      () => useSchemaViewMinimap(),
+      stateWithLayout(),
+    );
+
+    act(() => result.current[1](false));
+    expect(result.current[0]).toBe(false);
+    expect(getAppStore().get(schemaViewLayoutAtom)).toStrictEqual({
+      ...baseLayout,
+      showMinimap: false,
+    });
+
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
   });
 });

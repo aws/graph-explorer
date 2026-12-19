@@ -2,7 +2,10 @@ export * from "./Alert";
 export * from "./AlertDialog";
 export * from "./Button";
 
+export * from "./Combobox";
+
 export * from "./Checkbox";
+export * from "./CheckboxField";
 
 export { default as CheckboxList } from "./CheckboxList";
 export * from "./CheckboxList";
@@ -26,6 +29,7 @@ export * from "./PanelEmptyState";
 export { default as PanelError } from "./PanelError";
 
 export * from "./Dialog";
+export * from "./DiscardChangesDialog";
 export { default as Divider } from "./Divider";
 
 export * from "./EdgePreview";
@@ -35,7 +39,8 @@ export * from "./EmptyState";
 
 export * from "./Field";
 export * from "./FileButton";
-export * from "./Form";
+export * from "./FormError";
+export * from "./FormItem";
 export * from "./Group";
 
 export * from "./IconPicker";
@@ -45,6 +50,7 @@ export * from "./numberFormat";
 export * from "./icons";
 
 export * from "./Input";
+export * from "./InputGroup";
 export * from "./NumberInput";
 export * from "./LabelledSetting";
 export * from "./LabelPreview";
@@ -65,6 +71,7 @@ export * from "./PersistenceStatusIndicator/PersistenceStatusIndicator";
 
 export * from "./Toaster";
 
+export * from "./RadioGroup";
 export * from "./RouteButton";
 export * from "./SchemaDiscoveryBoundary";
 export * from "./Spinner";

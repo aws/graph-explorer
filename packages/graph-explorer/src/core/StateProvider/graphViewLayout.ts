@@ -1,6 +1,7 @@
 import { useAtom } from "jotai";
 
-import { useQueryEngine } from "../connector";
+import { useQueryEngine } from "@/connections";
+
 import {
   DEFAULT_SIDEBAR_WIDTH,
   DEFAULT_TABLE_VIEW_HEIGHT,
@@ -44,6 +45,32 @@ export function useViewToggles() {
     toggleGraphVisibility: () => toggleView("graph-viewer"),
     toggleTableVisibility: () => toggleView("table-view"),
   };
+}
+
+/** Whether an expand rings the nodes it adds and the nodes that gained an edge. */
+export function useHighlightOnExpand() {
+  const [layout, setLayout] = useAtom(graphViewLayoutAtom);
+
+  const highlightOnExpand = layout.highlightOnExpand ?? true;
+
+  function setHighlightOnExpand(highlight: boolean) {
+    setLayout(prev => ({ ...prev, highlightOnExpand: highlight }));
+  }
+
+  return [highlightOnExpand, setHighlightOnExpand] as const;
+}
+
+/** Whether the Graph View shows its minimap. */
+export function useGraphViewMinimap() {
+  const [layout, setLayout] = useAtom(graphViewLayoutAtom);
+
+  const showMinimap = layout.showMinimap ?? true;
+
+  function setShowMinimap(show: boolean) {
+    setLayout(prev => ({ ...prev, showMinimap: show }));
+  }
+
+  return [showMinimap, setShowMinimap] as const;
 }
 
 export function useTableViewSize() {

@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { globalMockFetch } from "@/connector/testUtils/globalMockFetch";
 import mockGremlinFetch from "@/connector/testUtils/mockGremlinFetch";
 import { createEdge, createVertex, createVertexId } from "@/core";

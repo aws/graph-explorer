@@ -3,6 +3,7 @@ import {
   createRandomDouble,
   createRandomInteger,
 } from "@shared/utils/testing";
+import { describe, expect, it } from "vite-plus/test";
 
 import { LABELS } from "@/utils";
 
@@ -10,6 +11,7 @@ import {
   createResultScalar,
   createTypedValue,
   getDisplayValueForScalar,
+  parseDate,
   type ResultScalar,
 } from "./scalar";
 
@@ -191,27 +193,27 @@ describe("scalar", () => {
       expect(getDisplayValueForScalar(1234567.0123456789)).toBe(
         "1,234,567.0123",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(12345678.00123456789)).toBe(
         "12,345,678.0012",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(123456789.000123456789)).toBe(
         "123,456,789.0001",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(1234567890.0000123456789)).toBe(
         "1.235E9",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(12345678901.00000123456789)).toBe(
         "1.235E10",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(123456789012.000000123456789)).toBe(
         "1.235E11",
       );
-      // oxlint-disable-next-line no-loss-of-precision
+      // oxlint-disable-next-line no-loss-of-precision -- digits past double precision don't change the parsed value whose display the test checks
       expect(getDisplayValueForScalar(1234567890123.0000000123456789)).toBe(
         "1.235E12",
       );
@@ -271,6 +273,37 @@ describe("scalar", () => {
     it("should return date for date scalar", () => {
       const result = getDisplayValueForScalar(new Date("2023-12-25T10:30:00Z"));
       expect(result).toBe("Dec 25 2023, 10:30 AM");
+    });
+  });
+
+  describe("parseDate", () => {
+    it("should return a Date for a parseable string", () => {
+      expect(parseDate("2023-12-25T10:30:00Z")).toEqual(
+        new Date("2023-12-25T10:30:00Z"),
+      );
+    });
+
+    it("should return a Date for an epoch number", () => {
+      const value = new Date();
+      expect(parseDate(value.getTime())).toEqual(value);
+    });
+
+    it.each(["1901-12-10+02:00", "1955-00-00", "not-a-date"])(
+      "should keep the raw string %j when it does not parse",
+      value => {
+        expect(parseDate(value)).toBe(value);
+      },
+    );
+
+    it("should keep the raw number when it is out of the Date range", () => {
+      const value = 8.64e15 + 1;
+      expect(parseDate(value)).toBe(value);
+    });
+
+    it("should give a value the display formatter can always render", () => {
+      expect(getDisplayValueForScalar(parseDate("1955-00-00"))).toBe(
+        "1955-00-00",
+      );
     });
   });
 });

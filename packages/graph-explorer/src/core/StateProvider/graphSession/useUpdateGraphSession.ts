@@ -1,10 +1,13 @@
 import { useAtomCallback } from "jotai/utils";
 import { useCallback } from "react";
 
+import type { EdgeId, VertexId } from "@/core";
+
 import { logger } from "@/utils";
 
 import { edgesAtom } from "../edges";
 import { nodesAtom } from "../nodes";
+import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
 import {
   activeGraphSessionAtom,
   type GraphSessionStorageModel,
@@ -23,27 +26,26 @@ export function useUpdateGraphSession() {
       const edgesInGraph = get(edgesAtom);
 
       // Get the entity IDs, ignoring blank nodes
-      const vertices = new Set(
-        nodesInGraph
-          .entries()
-          .filter(([_key, node]) => !node.isBlankNode)
-          .map(([key]) => key),
-      );
-      const edges = new Set(
-        edgesInGraph
-          .entries()
-          .filter(([_key, edge]) => {
-            const source = nodesInGraph.get(edge.sourceId);
-            const target = nodesInGraph.get(edge.targetId);
-            return !source?.isBlankNode && !target?.isBlankNode;
-          })
-          .map(([key]) => key),
-      );
+      const vertices = new Set<VertexId>();
+      for (const [key, node] of nodesInGraph) {
+        if (!node.isBlankNode) {
+          vertices.add(key);
+        }
+      }
+      const edges = new Set<EdgeId>();
+      for (const [key, edge] of edgesInGraph) {
+        const source = nodesInGraph.get(edge.sourceId);
+        const target = nodesInGraph.get(edge.targetId);
+        if (!source?.isBlankNode && !target?.isBlankNode) {
+          edges.add(key);
+        }
+      }
 
       // Construct the graph storage model
       const graphSession: GraphSessionStorageModel = {
         vertices,
         edges,
+        layout: get(graphViewLayoutAlgorithmAtom),
       };
 
       // Update the session

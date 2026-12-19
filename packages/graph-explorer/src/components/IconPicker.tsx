@@ -79,7 +79,7 @@ export function IconPicker({
         className="flex flex-col gap-4"
       >
         <Input
-          placeholder="Search icons..."
+          placeholder="Search icons…"
           value={search}
           onChange={e => handleSearchChange(e.target.value)}
         />

@@ -1,0 +1,122 @@
+name: Docker Image Audit
+
+on:
+  workflow_dispatch:
+  # Scan after publishing so the pull gets the image this commit built.
+  workflow_run:
+    workflows: ["Build Docker image and publish to ECR"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    # Every day at 9:00 UTC
+    - cron: "0 9 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  docker-image-audit:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Scan the copy the pull step fetched, so a scan never fetches the image again.
+      TRIVY_IMAGE_SRC: docker
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull the snapshot image
+        run: bash scripts/pullImage.sh public.ecr.aws/neptune/graph-explorer:latest-SNAPSHOT
+
+      - name: Scan Docker image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: public.ecr.aws/neptune/graph-explorer:latest-SNAPSHOT
+          vuln-type: os
+          format: sarif
+          output: trivy-image-results.sarif
+
+      - name: Upload Trivy image results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-image-results.sarif
+          category: docker-image-scan
+
+      - name: Fail on fixable OS package findings at MEDIUM or higher
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: public.ecr.aws/neptune/graph-explorer:latest-SNAPSHOT
+          vuln-type: os
+          format: table
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+
+  # Only the newest release is supported. The job scans `latest`, then checks
+  # that the newest version tag and the `sagemaker-` tag the notebook lifecycle
+  # script pulls point to the same image. Snapshot publishes don't move release
+  # tags, so `workflow_run` is skipped and the schedule picks up a new release.
+  release-image-audit:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Scan the copy the pull step fetched, so a scan never fetches the image again.
+      TRIVY_IMAGE_SRC: docker
+      # Where scripts/releaseImage.ts reads.
+      IMAGE: public.ecr.aws/neptune/graph-explorer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Pull the latest image
+        run: bash scripts/pullImage.sh "$IMAGE:latest"
+
+      - name: Scan the latest image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: public.ecr.aws/neptune/graph-explorer:latest
+          vuln-type: os
+          format: sarif
+          severity: CRITICAL
+          limit-severities-for-sarif: true
+          output: trivy-latest-results.sarif
+
+      - name: Upload the latest image results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-latest-results.sarif
+          category: docker-image-scan-latest
+
+      # A fixable CRITICAL finding is what calls for a patch release, so the
+      # release scan reports and fails on CRITICAL only. The snapshot scan above
+      # keeps every severity.
+      - name: Fail on fixable CRITICAL OS package findings in latest
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: public.ecr.aws/neptune/graph-explorer:latest
+          vuln-type: os
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+
+      # The scan above covers the newest version's tags only when they point
+      # to the same image as `latest`. Runs after a failed scan too, so both
+      # show.
+      - name: Fail when release tags point to different images
+        if: ${{ !cancelled() }}
+        run: node scripts/releaseImage.ts verify-latest

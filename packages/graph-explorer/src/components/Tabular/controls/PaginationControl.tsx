@@ -8,6 +8,8 @@ import {
 import { Button, Label, SelectField, toHumanString } from "@/components";
 import { cn } from "@/utils";
 
+import { DEFAULT_PAGE_OPTIONS } from "../pageOptions";
+
 export type PaginationControlProps = {
   className?: string;
   totalRows: number;
@@ -18,7 +20,6 @@ export type PaginationControlProps = {
   pageOptions?: number[];
 };
 
-const DEFAULT_PAGE_OPTIONS = [10, 20, 50];
 export function PaginationControl({
   className,
   totalRows,
@@ -88,6 +89,7 @@ export function PaginationControl({
           <Button
             disabled={pageIndex - 1 < 0}
             variant="ghost"
+            tooltip="First page"
             size="icon-small"
             onClick={() => onPageIndexChange(0)}
           >
@@ -96,6 +98,7 @@ export function PaginationControl({
           <Button
             disabled={pageIndex - 1 < 0}
             variant="ghost"
+            tooltip="Previous page"
             size="icon-small"
             onClick={() => onPageIndexChange(pageIndex - 1)}
           >
@@ -117,6 +120,7 @@ export function PaginationControl({
           <Button
             disabled={pageIndex + 1 >= pageCount}
             variant="ghost"
+            tooltip="Next page"
             size="icon-small"
             onClick={() => onPageIndexChange(pageIndex + 1)}
           >
@@ -125,6 +129,7 @@ export function PaginationControl({
           <Button
             disabled={pageIndex + 1 >= pageCount}
             variant="ghost"
+            tooltip="Last page"
             size="icon-small"
             onClick={() => onPageIndexChange(pageCount - 1)}
           >

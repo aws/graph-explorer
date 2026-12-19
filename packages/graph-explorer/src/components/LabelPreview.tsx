@@ -6,6 +6,8 @@ import type { LabelVisualStyle } from "@/core";
 
 import { cn } from "@/utils";
 
+import { canvasStrokeDash } from "./canvasStrokeDash";
+
 /**
  * Cytoscape model-unit constants for label rendering.
  * Matches defaultNodeStyle.ts and defaultEdgeStyle.ts.
@@ -43,33 +45,48 @@ export function LabelPreview({
   className,
   style: styleProp,
 }: LabelPreviewProps) {
+  const borderWidth = labelStyle.labelBorderWidth * scale;
+  const borderRadius = BORDER_RADIUS * scale;
+
   return (
     <span
-      className={cn(
-        "block w-fit max-w-full overflow-hidden text-center leading-none font-medium text-ellipsis whitespace-nowrap",
-        className,
-      )}
-      style={{
-        fontSize: FONT_SIZE * scale,
-        padding: PADDING * scale,
-        borderRadius: BORDER_RADIUS * scale,
-        color: new Color(labelStyle.labelColor).isDark()
-          ? "#ffffff"
-          : "#000000",
-        backgroundColor: `color-mix(in srgb, ${labelStyle.labelColor} ${labelStyle.labelBackgroundOpacity * 100}%, transparent)`,
-        borderWidth: labelStyle.labelBorderWidth * scale || undefined,
-        borderStyle:
-          labelStyle.labelBorderWidth > 0
-            ? labelStyle.labelBorderStyle
-            : undefined,
-        borderColor:
-          labelStyle.labelBorderWidth > 0
-            ? labelStyle.labelBorderColor
-            : undefined,
-        ...styleProp,
-      }}
+      className={cn("relative block w-fit max-w-full", className)}
+      style={styleProp}
     >
-      {children}
+      <span
+        className="block overflow-hidden text-center leading-none font-medium text-ellipsis whitespace-nowrap"
+        style={{
+          fontSize: FONT_SIZE * scale,
+          padding: PADDING * scale,
+          borderRadius,
+          color: new Color(labelStyle.labelColor).isDark()
+            ? "#ffffff"
+            : "#000000",
+          backgroundColor: `color-mix(in srgb, ${labelStyle.labelColor} ${labelStyle.labelBackgroundOpacity * 100}%, transparent)`,
+        }}
+      >
+        {children}
+      </span>
+      {/* Cytoscape strokes a label border centered on the label box, so the box keeps its size and half the border falls outside it. */}
+      {borderWidth > 0 && (
+        <svg
+          aria-hidden
+          className="pointer-events-none absolute inset-0 size-full overflow-visible"
+        >
+          <rect
+            width="100%"
+            height="100%"
+            rx={borderRadius}
+            fill="none"
+            stroke={labelStyle.labelBorderColor}
+            strokeWidth={borderWidth}
+            strokeDasharray={canvasStrokeDash(
+              labelStyle.labelBorderStyle,
+              scale,
+            )}
+          />
+        </svg>
+      )}
     </span>
   );
 }

@@ -22,7 +22,9 @@ the type as `Map` or `Set` to disambiguate from proper arrays.
 */
 
 /** Serializes JSON data to a form suitable for a file that can be more easily deserialized later. */
-export function serializeData(data: any): any {
+export function serializeData(data: object): object;
+export function serializeData(data: unknown): unknown;
+export function serializeData(data: unknown): unknown {
   if (data instanceof Date) {
     // Wrap dates in an object describing the type and convert to string
     return { __type: "Date", value: data.toISOString() };
@@ -30,16 +32,15 @@ export function serializeData(data: any): any {
     // Wrap maps in an object describing the type and convert to array of array
     return {
       __type: "Map",
-      value: Array.from(data.entries()).map(([key, value]) => [
-        key,
-        serializeData(value),
-      ]),
+      value: Array.from(data.entries()).map(
+        ([key, value]): [unknown, unknown] => [key, serializeData(value)],
+      ),
     };
   } else if (data instanceof Set) {
     // Wrap sets in an object describing the type and convert to array of array
     return {
       __type: "Set",
-      value: Array.from(data.values()).map(value => serializeData(value)),
+      value: Array.from(data).map((value): unknown => serializeData(value)),
     };
   } else if (Array.isArray(data)) {
     // Recursively serialize array items

@@ -4,16 +4,9 @@ import { useLayer, useMousePositionAsTrigger } from "react-laag";
 import type {
   ElementEventCallback,
   GraphEventCallback,
-} from "@/components/Graph/hooks/useAddClickEvents";
+} from "@/components/Graph/canvas/canvasEvents";
+import type { EdgeId, RenderedEdge, RenderedVertex, VertexId } from "@/core";
 
-import {
-  type EdgeId,
-  getEdgeIdFromRenderedEdgeId,
-  getVertexIdFromRenderedVertexId,
-  type RenderedEdge,
-  type RenderedVertex,
-  type VertexId,
-} from "@/core";
 import { useClickOutside } from "@/utils";
 
 function useContextMenu() {
@@ -66,7 +59,7 @@ function useContextMenu() {
       top: 0,
       left: 0,
     };
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event
@@ -75,7 +68,7 @@ function useContextMenu() {
       clientY: parentBounds.top + bounds.top + bounds.height / 2,
       clientX: parentBounds.left + bounds.left + bounds.width,
     });
-    setContextNodeId(getVertexIdFromRenderedVertexId(node.id));
+    setContextNodeId(node.vertexId);
   };
 
   const onEdgeRightClick: ElementEventCallback<RenderedEdge["data"]> = (
@@ -86,7 +79,7 @@ function useContextMenu() {
       top: 0,
       left: 0,
     };
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event
@@ -95,7 +88,7 @@ function useContextMenu() {
       clientY: event.renderedPosition.y + parentBounds.top,
       clientX: event.renderedPosition.x + parentBounds.left,
     });
-    setContextEdgeId(getEdgeIdFromRenderedEdgeId(edge.id));
+    setContextEdgeId(edge.edgeId);
     event.preventDefault();
   };
 
@@ -107,7 +100,7 @@ function useContextMenu() {
     event.stopPropagation();
 
     clearAllLayers();
-    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment
+    // oxlint-disable-next-line @typescript-eslint/ban-ts-comment -- handleMouseEvent takes a React MouseEvent, and the spread native event lacks nativeEvent, persist, and the other synthetic members
     // @ts-ignore
     handleMouseEvent({
       // oxlint-disable-next-line typescript/no-misused-spread -- Intentionally extracting MouseEvent properties for synthetic event

@@ -1,0 +1,50 @@
+name: CodeQL
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "packages/docs/src/content/**"
+      - "**/*.md"
+  schedule:
+    # Every Monday at 9:00 UTC, so new CodeQL queries run against unchanged code
+    - cron: "0 9 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pull request scans replace each other. Every other scan is grouped by
+  # commit, so each commit on main keeps its own finished scan.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          # Matches the category default setup used, so existing alerts carry over
+          category: /language:javascript-typescript

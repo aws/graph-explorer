@@ -1,4 +1,9 @@
-import { query, stripCommonIndent } from "./sanitizeQuery";
+import { describe, expect, it } from "vite-plus/test";
+
+import { type QueryFragment, toQueryFragment } from "@/connector/queryFragment";
+import { createVertexType } from "@/core/entities/vertex";
+
+import { joinFragments, query, stripCommonIndent } from "./sanitizeQuery";
 
 describe("sanitizeQuery", () => {
   it("should remove leading space evenly across all lines and remove empty lines", () => {
@@ -8,7 +13,7 @@ describe("sanitizeQuery", () => {
         ?subject a ?subjectClass;
                  ?pred ?value .
       }
-      ${"LIMIT 10"}
+      ${toQueryFragment("LIMIT 10")}
     `;
 
     expect(value).toEqual(
@@ -27,9 +32,9 @@ describe("sanitizeQuery", () => {
       WHERE {
         ?subject a ?subjectClass;
                  ?pred ?value .
-        ${'FILTER (\n  ?subject = <http://example.org/subject>\n  && ?pred = <http://example.org/predicate>\n  && ?value = "value"\n)'}
+        ${toQueryFragment('FILTER (\n  ?subject = <http://example.org/subject>\n  && ?pred = <http://example.org/predicate>\n  && ?value = "value"\n)')}
       }
-      ${"LIMIT 10\nOFFSET 10"}
+      ${toQueryFragment("LIMIT 10\nOFFSET 10")}
     `;
 
     expect(value).toEqual(
@@ -50,7 +55,7 @@ describe("sanitizeQuery", () => {
 
   it("preserves a value's trailing space while still trimming scaffolding trailing space", () => {
     const value = query`
-      PREFIX a: ${"trailing-space "}
+      PREFIX a: ${toQueryFragment("trailing-space ")}
       END
     `;
 
@@ -61,7 +66,7 @@ describe("sanitizeQuery", () => {
     const value = query`
       START
 
-      ${"line1\n\nline3"}
+      ${toQueryFragment("line1\n\nline3")}
       END
     `;
 
@@ -71,7 +76,7 @@ describe("sanitizeQuery", () => {
   it("preserves an all-whitespace value instead of collapsing its line", () => {
     const value = query`
       START
-      ${"   "}
+      ${toQueryFragment("   ")}
       END
     `;
 
@@ -81,7 +86,7 @@ describe("sanitizeQuery", () => {
   it("preserves a value that is only a newline", () => {
     const value = query`
       START
-      ${"\n"}
+      ${toQueryFragment("\n")}
       END
     `;
 
@@ -101,11 +106,114 @@ zeroindent
   it("re-indents a multi-line value's continuation lines to the interpolation column", () => {
     const value = query`
       WHERE {
-        ${"a\nb\nc"}
+        ${toQueryFragment("a\nb\nc")}
       }
     `;
 
     expect(value).toEqual(`WHERE {\n  a\n  b\n  c\n}`);
+  });
+});
+
+describe("query placeholders", () => {
+  it("rejects a plain string placeholder at compile time", () => {
+    const value = "x";
+    // @ts-expect-error a placeholder must be a Query Fragment
+    expect(query`g.V(${value})`).toBe("g.V(x)");
+  });
+
+  it("rejects a number placeholder at compile time", () => {
+    const value = 1;
+    // @ts-expect-error a placeholder must be a Query Fragment
+    const rejected = () => query`g.V(${value})`;
+
+    expect(rejected).toBeTypeOf("function");
+  });
+});
+
+describe("query composition", () => {
+  it("nests a query result inside another query", () => {
+    const inner: QueryFragment = query`b`;
+    const outer: QueryFragment = query`a ${inner} c`;
+
+    expect(outer).toBe("a b c");
+  });
+});
+
+describe("joinFragments", () => {
+  it("joins fragments with the separator verbatim", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+
+    expect(joinFragments(parts, ",\n        ")).toBe("x,\n        y");
+  });
+
+  it("returns an empty fragment for no fragments", () => {
+    expect(joinFragments([], ", ")).toBe("");
+  });
+
+  it("returns a single fragment unchanged", () => {
+    expect(joinFragments([toQueryFragment("only")], ", ")).toBe("only");
+  });
+
+  it("rejects a separator that is not a string literal", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+    const separator: string = ",";
+
+    // @ts-expect-error the separator must be a string literal
+    expect(joinFragments(parts, separator)).toBe("x,y");
+  });
+
+  it("rejects a branded string separator", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+
+    // @ts-expect-error a branded string is a runtime value, not a literal
+    expect(joinFragments(parts, createVertexType(","))).toBe("x,y");
+  });
+
+  it("rejects a Query Fragment separator", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+
+    // @ts-expect-error a Query Fragment is a runtime value, not a literal
+    expect(joinFragments(parts, toQueryFragment(","))).toBe("x,y");
+  });
+
+  it("rejects a template-literal pattern type separator", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+    const separator: `,${string}` = ",";
+
+    // @ts-expect-error a pattern type admits arbitrary runtime text
+    expect(joinFragments(parts, separator)).toBe("x,y");
+  });
+
+  it("rejects a union of a literal and a pattern type separator", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+    function separator(): "," | `;${string}` {
+      return ",";
+    }
+
+    // @ts-expect-error every member of a union separator must be a literal
+    expect(joinFragments(parts, separator())).toBe("x,y");
+  });
+
+  it("accepts a union of literals", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+    function separator(): "," | ";" {
+      return ",";
+    }
+
+    expect(joinFragments(parts, separator())).toBe("x,y");
+  });
+
+  it("accepts an empty literal", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+
+    expect(joinFragments(parts, "")).toBe("xy");
+  });
+
+  it("accepts a const literal", () => {
+    const parts = [toQueryFragment("x"), toQueryFragment("y")];
+    const separator = " | ";
+
+    expect(joinFragments(parts, separator)).toBe("x | y");
   });
 });
 

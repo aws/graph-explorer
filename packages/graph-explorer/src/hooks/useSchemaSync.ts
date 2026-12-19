@@ -1,12 +1,9 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { useActiveSavedConnection } from "@/connections";
 import { edgeConnectionsQuery, schemaSyncQuery } from "@/connector";
-import {
-  activeConfigurationAtom,
-  maybeActiveSchemaAtom,
-  useConfiguration,
-} from "@/core";
+import { activeConnectionIdAtom, maybeActiveSchemaAtom } from "@/core";
 import { logger } from "@/utils";
 
 /** Returns true if any schema sync query is running. Will not trigger the query to run. */
@@ -28,26 +25,27 @@ export function useCancelSchemaSync() {
  *
  * Both queries use `staleTime: Infinity` and `initialData` from the Jotai
  * store. This means:
- * - If cached data exists in localforage, it seeds the query cache and no
+ * - If a synced schema exists in localforage, it seeds the query cache and no
  *   fetch occurs.
- * - If no cached data exists, TanStack Query fetches automatically.
+ * - If none exists, TanStack Query fetches automatically unless the last sync
+ *   failed.
  * - Manual refetch is available via `refreshSchema()`.
  * - On refetch failure, TanStack Query preserves the previous successful data.
  */
 export function useSchemaSync() {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
   // Read the atom directly instead of useMaybeActiveSchema() because that hook
   // wraps the value in useDeferredValue, which delays the update by one render.
   // The schema and connectionId must update in the same render so the query
   // options stay consistent when switching connections.
   const activeSchema = useAtomValue(maybeActiveSchemaAtom);
-  const connectionId = useAtomValue(activeConfigurationAtom);
+  const connectionId = useAtomValue(activeConnectionIdAtom);
 
   const schemaDiscoveryQuery = useQuery(
     schemaSyncQuery({
       connectionId,
       activeSchema,
-      hasConnection: config != null,
+      hasConnection: savedConnection != null,
     }),
   );
   const edgeDiscoveryQuery = useQuery(

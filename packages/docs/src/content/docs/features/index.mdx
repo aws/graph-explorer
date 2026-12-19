@@ -1,0 +1,79 @@
+---
+title: "Features"
+description: Key capabilities and detailed guides for each part of the application.
+sidebar:
+  label: "Overview"
+---
+
+import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Graph Explorer provides a visual interface for exploring and analyzing graph data without writing queries.
+
+## Feature highlights
+
+<CardGrid>
+  <Card title="Multiple query languages" icon="translate">
+
+    Graph Explorer supports property graphs through [Gremlin](https://tinkerpop.apache.org/gremlin.html) and [openCypher](https://opencypher.org), and RDF graphs through [SPARQL](https://www.w3.org/TR/sparql11-overview/). Connect to [Amazon Neptune](https://aws.amazon.com/neptune/), [Apache TinkerPop Gremlin Server](https://tinkerpop.apache.org/), [JanusGraph](https://janusgraph.org/), or any database that supports these protocols over HTTP.
+
+  </Card>
+  <Card title="No centralized database" icon="laptop">
+
+    All user data, including connections, styles, the discovered schema, and settings, is stored client-side in the browser using IndexedDB. Each browser tab keeps its own active connection and view layout, such as the open sidebar panel and the chosen layout, in sessionStorage. Graph Explorer also saves the most recent ones in IndexedDB to start a new tab from them. The proxy server handles SigV4 request signing and request routing but stores no user data. There is no external database to set up or manage.
+
+  </Card>
+  <Card title="Interactive graph exploration" icon="magnifier">
+
+    Double-click any node to expand its first-order neighbors directly on the canvas. Use the **Expand** sidebar panel for more control: filter by neighbor type, narrow by attribute value, or limit the number of results returned. As the graph grows, use the **Filters** panel to show or hide specific node and edge types without removing them from the graph.
+
+  </Card>
+  <Card title="Query editor" icon="pencil">
+
+    Run raw Gremlin, openCypher, or SPARQL queries from the **Query** tab of the **Search** panel. Results appear inline, and you can add them to the graph one at a time or all at once.
+
+  </Card>
+  <Card title="Customizable styles" icon="setting">
+
+    Customize how each node and edge type appears on the canvas. Change colors, shapes, borders, icons, and which property is displayed as the label. You can also rename how type names appear throughout the application without changing the underlying data. For example, show the `airport` label as "Airport" or a `route` edge as "Flies To". You can [export and import styles](./settings/#styles) from the **Settings** > **Styles** page to share a visual configuration across machines or with teammates.
+
+  </Card>
+  <Card title="Save and load graphs" icon="document">
+
+    Export the current graph as a JSON file to save your work, share it with a colleague, or reload it later. Anyone with the same database connection can import the file and load the same graph.
+
+  </Card>
+</CardGrid>
+
+## Feature details
+
+Each of these pages covers one part of the application in detail.
+
+<CardGrid>
+  <LinkCard
+    title="Connections"
+    href="./connections/"
+    description="Create and manage connections to graph databases."
+  />
+  <LinkCard
+    title="Graph View"
+    href="./graph-view/"
+    description="Search, browse, expand, and customize views of your graph data."
+  />
+  <LinkCard
+    title="Data Table"
+    href="./data-table/"
+    description="View tabular data for specific node types."
+  />
+  <LinkCard
+    title="Schema View"
+    href="./schema-view/"
+    description="Visualize the schema of your graph database."
+  />
+  <LinkCard
+    title="Settings"
+    href="./settings/"
+    description="Configure application-wide preferences."
+  />
+</CardGrid>
+
+To see where Graph Explorer is headed, read the [roadmap](https://github.com/aws/graph-explorer/blob/main/ROADMAP.md) and [join the discussions](https://github.com/aws/graph-explorer/discussions).

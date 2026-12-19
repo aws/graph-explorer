@@ -1,3 +1,10 @@
+// @vitest-environment happy-dom
+
+import { describe, expect, test, vi } from "vite-plus/test";
+
+import { logger, ReverseProxyMisconfiguredError } from "@/utils";
+import { stubDocumentUrl } from "@/utils/testing";
+
 import {
   ClientLoggerConnector,
   ServerLoggerConnector,
@@ -15,53 +22,84 @@ describe("ClientLoggerConnector", () => {
 });
 
 describe("ServerLoggerConnector", () => {
-  test("should send logs to the server", () => {
+  test.each([
+    { method: "error", consoleMethod: "error" },
+    { method: "warn", consoleMethod: "warn" },
+    { method: "info", consoleMethod: "log" },
+    { method: "debug", consoleMethod: "debug" },
+    { method: "trace", consoleMethod: "log" },
+  ] as const)(
+    "$method writes to console $consoleMethod and sends the $method level",
+    ({ method, consoleMethod }) => {
+      const mockFetch = vi.fn().mockResolvedValue({});
+      vi.stubGlobal("fetch", mockFetch);
+      stubDocumentUrl("https://example.com/explorer/");
+
+      new ServerLoggerConnector()[method](`${method} msg`);
+
+      for (const name of ["error", "warn", "log", "debug"] as const) {
+        expect(vi.mocked(logger[name]).mock.calls).toStrictEqual(
+          name === consoleMethod ? [[`${method} msg`]] : [],
+        );
+      }
+      expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ href: "https://example.com/logger" }),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ level: method, message: `${method} msg` }),
+        },
+      );
+    },
+  );
+
+  test("should resolve the logger path relative to baseURI", () => {
     const mockFetch = vi.fn().mockResolvedValue({});
     vi.stubGlobal("fetch", mockFetch);
+    stubDocumentUrl("https://example.com/proxy/9250/explorer/");
 
-    const connector = new ServerLoggerConnector("https://example.com/");
-
-    connector.error("error msg");
-    expect(mockFetch).toHaveBeenCalledWith("https://example.com/logger", {
-      method: "POST",
-      headers: { level: "error", message: JSON.stringify("error msg") },
-    });
-
-    connector.warn("warn msg");
-    expect(mockFetch).toHaveBeenCalledWith("https://example.com/logger", {
-      method: "POST",
-      headers: { level: "warn", message: JSON.stringify("warn msg") },
-    });
-
-    connector.info("info msg");
-    expect(mockFetch).toHaveBeenCalledWith("https://example.com/logger", {
-      method: "POST",
-      headers: { level: "info", message: JSON.stringify("info msg") },
-    });
-
-    connector.debug("debug msg");
-    expect(mockFetch).toHaveBeenCalledWith("https://example.com/logger", {
-      method: "POST",
-      headers: { level: "debug", message: JSON.stringify("debug msg") },
-    });
-
-    connector.trace("trace msg");
-    expect(mockFetch).toHaveBeenCalledWith("https://example.com/logger", {
-      method: "POST",
-      headers: { level: "trace", message: JSON.stringify("trace msg") },
-    });
-  });
-
-  test("should strip trailing slash from connection URL", () => {
-    const mockFetch = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("fetch", mockFetch);
-
-    const connector = new ServerLoggerConnector("https://example.com/");
+    const connector = new ServerLoggerConnector();
     connector.info("test");
 
     expect(mockFetch).toHaveBeenCalledWith(
-      "https://example.com/logger",
+      expect.objectContaining({
+        href: "https://example.com/proxy/9250/logger",
+      }),
       expect.any(Object),
+    );
+  });
+
+  test("sends a message with backslashes and newlines unchanged", () => {
+    const mockFetch = vi.fn().mockResolvedValue({});
+    vi.stubGlobal("fetch", mockFetch);
+    stubDocumentUrl("https://example.com/explorer/");
+
+    const connector = new ServerLoggerConnector();
+    connector.info("C:\\Users\\kris\nnext");
+
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        body: JSON.stringify({
+          level: "info",
+          message: "C:\\Users\\kris\nnext",
+        }),
+      }),
+    );
+  });
+
+  test("does not throw when the API URL can't be resolved", () => {
+    const mockFetch = vi.fn().mockResolvedValue({});
+    vi.stubGlobal("fetch", mockFetch);
+    stubDocumentUrl("https://example.com/renamed/");
+
+    const connector = new ServerLoggerConnector();
+
+    expect(() => connector.error("error msg")).not.toThrow();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+      "Failed to send log to server",
+      expect.any(ReverseProxyMisconfiguredError),
     );
   });
 });

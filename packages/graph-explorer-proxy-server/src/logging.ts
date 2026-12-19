@@ -70,13 +70,42 @@ export function logRequestAndResponse(req: Request, res: Response) {
   }
 }
 
+function unicodeEscape(char: string) {
+  return `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}
+
+/**
+ * Replaces DEL and the C1 control characters with `\uXXXX` escapes. Pino's
+ * JSON serialization already escapes the C0 characters, but not these.
+ */
+export function escapeControlCharacters(text: string) {
+  return text.replace(/[\u007f-\u009f]/g, unicodeEscape);
+}
+
+/**
+ * Replaces every control character, line breaks and tabs included, and the
+ * Unicode line and paragraph separators with `\uXXXX` escapes, for a value
+ * inside a multi-line message, which pino-pretty prints as it is.
+ */
+export function escapeEveryControlCharacter(text: string) {
+  return text.replace(/[\p{Cc}\u2028\u2029]/gu, unicodeEscape);
+}
+
+/** Path of the route that records log entries sent by the browser. */
+export const CLIENT_LOG_PATH = "/logger";
+
+/** True for the client log path in any casing, with or without a trailing slash. */
+function isClientLogPath(path: string) {
+  return path.toLowerCase().replace(/\/$/, "") === CLIENT_LOG_PATH;
+}
+
 /** Creates the pino-http middleware with the given logger and appropriate options. */
 export function requestLoggingMiddleware() {
   return (req: Request, res: Response, next: NextFunction) => {
     const logger = req.app.locals.logger;
 
-    // Ignore requests to logger endpoint
-    if (req.path.includes("/logger")) {
+    // Ignore requests to the client log endpoint
+    if (isClientLogPath(req.path)) {
       next();
       return;
     }

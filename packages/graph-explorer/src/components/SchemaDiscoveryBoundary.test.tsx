@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { SchemaDiscoveryBoundary } from "./SchemaDiscoveryBoundary";
 
@@ -11,9 +11,13 @@ vi.mock("@/core", async () => {
     ...actual,
     useHasActiveSchema: vi.fn(),
     useMaybeActiveSchema: vi.fn(),
-    useConfiguration: vi.fn(),
   };
 });
+
+vi.mock("@/connections", async () => ({
+  ...(await vi.importActual("@/connections")),
+  useActiveSavedConnection: vi.fn(),
+}));
 
 vi.mock("@/hooks/useSchemaSync", () => ({
   useSchemaSync: vi.fn(),
@@ -28,15 +32,15 @@ vi.mock("@/hooks", async () => {
   };
 });
 
-import {
-  useConfiguration,
-  useHasActiveSchema,
-  useMaybeActiveSchema,
-} from "@/core";
+import { useActiveSavedConnection } from "@/connections";
+import { useHasActiveSchema, useMaybeActiveSchema } from "@/core";
 import { useSchemaSync } from "@/hooks/useSchemaSync";
-import { createRandomEdgeConnection } from "@/utils/testing/randomData";
+import {
+  createRandomEdgeConnection,
+  createRandomSavedConnection,
+} from "@/utils/testing/randomData";
 
-const mockedUseConfiguration = vi.mocked(useConfiguration);
+const mockedUseActiveSavedConnection = vi.mocked(useActiveSavedConnection);
 const mockedUseHasActiveSchema = vi.mocked(useHasActiveSchema);
 const mockedUseMaybeActiveSchema = vi.mocked(useMaybeActiveSchema);
 const mockedUseSchemaSync = vi.mocked(useSchemaSync);
@@ -72,8 +76,8 @@ function mockSchema({
   hasConnection?: boolean;
   edgeConnections?: ReturnType<typeof createRandomEdgeConnection>[];
 } = {}) {
-  mockedUseConfiguration.mockReturnValue(
-    hasConnection ? ({} as ReturnType<typeof useConfiguration>) : undefined,
+  mockedUseActiveSavedConnection.mockReturnValue(
+    hasConnection ? createRandomSavedConnection() : null,
   );
   mockedUseHasActiveSchema.mockReturnValue(hasSchema);
   mockedUseMaybeActiveSchema.mockReturnValue(
@@ -133,7 +137,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary();
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 
@@ -145,7 +149,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary();
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 
@@ -222,7 +226,7 @@ describe("SchemaDiscoveryBoundary", () => {
 
       renderBoundary({ requireEdgeConnections: true });
 
-      expect(screen.getByText("Synchronizing...")).toBeInTheDocument();
+      expect(screen.getByText("Synchronizing…")).toBeInTheDocument();
       expect(screen.queryByText("Children")).not.toBeInTheDocument();
     });
 

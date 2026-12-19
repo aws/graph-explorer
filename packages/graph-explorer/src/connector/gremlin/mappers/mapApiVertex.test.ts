@@ -5,6 +5,7 @@ import {
   createRandomInteger,
   createRandomName,
 } from "@shared/utils/testing";
+import { describe, expect, it } from "vite-plus/test";
 
 import { createVertexType } from "@/core";
 import {

@@ -1,6 +1,6 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 
-import type { EnvironmentValues } from "./env.ts";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createLogger,
@@ -8,35 +8,7 @@ import {
   logRequestAndResponse,
   requestLoggingMiddleware,
 } from "./logging.ts";
-
-function createMockEnv(
-  overrides: Partial<EnvironmentValues> = {},
-): EnvironmentValues {
-  return {
-    HOST: "localhost",
-    PROXY_SERVER_HTTPS_CONNECTION: false,
-    PROXY_SERVER_HTTPS_PORT: 443,
-    PROXY_SERVER_HTTP_PORT: 80,
-    LOG_LEVEL: "silent",
-    LOG_STYLE: "default",
-    ...overrides,
-  };
-}
-
-const sharedLogger = createLogger(createMockEnv());
-
-function createMockRequest(overrides: Partial<Request> = {}) {
-  return {
-    method: "GET",
-    path: "/test",
-    app: {
-      locals: {
-        logger: sharedLogger,
-      },
-    },
-    ...overrides,
-  } as unknown as Request;
-}
+import { createMockRequest, createTestEnvironment } from "./testing.ts";
 
 function createMockResponse(statusCode: number) {
   return {
@@ -49,12 +21,12 @@ function createMockResponse(statusCode: number) {
 
 describe("createLogger", () => {
   it("creates a logger with the configured log level", () => {
-    const logger = createLogger(createMockEnv({ LOG_LEVEL: "warn" }));
+    const logger = createLogger(createTestEnvironment({ LOG_LEVEL: "warn" }));
     expect(logger.level).toBe("warn");
   });
 
   it("creates a logger with debug level by default", () => {
-    const logger = createLogger(createMockEnv({ LOG_LEVEL: "debug" }));
+    const logger = createLogger(createTestEnvironment({ LOG_LEVEL: "debug" }));
     expect(logger.level).toBe("debug");
   });
 
@@ -69,7 +41,7 @@ describe("createLogger", () => {
       "silent",
     ] as const;
     for (const level of levels) {
-      const logger = createLogger(createMockEnv({ LOG_LEVEL: level }));
+      const logger = createLogger(createTestEnvironment({ LOG_LEVEL: level }));
       expect(logger.level).toBe(level);
     }
   });
@@ -161,19 +133,39 @@ describe("requestLoggingMiddleware", () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it("skips logging for /logger endpoint", () => {
-    const middleware = requestLoggingMiddleware();
-    const req = createMockRequest({ method: "POST", path: "/logger" });
-    const logger = req.app.locals.logger;
-    const traceSpy = vi.spyOn(logger, "trace");
-    const res = createMockResponse(200);
-    const next = vi.fn();
+  it.each(["/logger", "/LOGGER", "/logger/"])(
+    "skips logging for the client log endpoint at %s",
+    path => {
+      const middleware = requestLoggingMiddleware();
+      const req = createMockRequest({ method: "POST", path });
+      const logger = req.app.locals.logger;
+      const traceSpy = vi.spyOn(logger, "trace");
+      const res = createMockResponse(200);
+      const next = vi.fn();
 
-    middleware(req, res, next);
+      middleware(req, res, next);
 
-    expect(next).toHaveBeenCalled();
-    expect(traceSpy).not.toHaveBeenCalled();
-  });
+      expect(next).toHaveBeenCalled();
+      expect(traceSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/loggers", "/v2/logger", "/logger/extra"])(
+    "logs requests to %s",
+    path => {
+      const middleware = requestLoggingMiddleware();
+      const req = createMockRequest({ method: "POST", path });
+      const logger = req.app.locals.logger;
+      const traceSpy = vi.spyOn(logger, "trace");
+      const res = createMockResponse(200);
+      const next = vi.fn();
+
+      middleware(req, res, next);
+
+      expect(next).toHaveBeenCalled();
+      expect(traceSpy).toHaveBeenCalled();
+    },
+  );
 
   it("skips logging for OPTIONS requests", () => {
     const middleware = requestLoggingMiddleware();

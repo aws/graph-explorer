@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { waitFor } from "@testing-library/react";
+
+import { act, waitFor } from "@testing-library/react";
+import cytoscape from "cytoscape";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
+  createEdge,
   createEdgeId,
+  createEdgeType,
+  createVertex,
   createVertexId,
   createVertexType,
 } from "@/core/entities";
@@ -10,87 +16,87 @@ import {
   createRandomEdge,
   createRandomVertex,
   createTestableVertex,
+  createRandomVertexId,
   DbState,
   renderHookWithJotai,
+  renderHookWithState,
 } from "@/utils/testing";
 
+import { getAppStore } from "./appStore";
 import {
   createRenderedEdgeId,
   createRenderedVertexId,
   getEdgeIdFromRenderedEdgeId,
   getVertexIdFromRenderedVertexId,
-  type RenderedEdgeId,
-  type RenderedVertexId,
   useRenderedEntities,
 } from "./renderedEntities";
+import { userEdgeStylesAtom, userVertexStylesAtom } from "./storageAtoms";
 
 describe("createRenderedVertexId", () => {
   it("should create a rendered vertex id out of a string", () => {
     const id = createRenderedVertexId(createVertexId("123"));
-    expect(id).toBe("(str)123");
+    expect(id).toBe("vs:123");
   });
 
   it("should create a rendered vertex id out of a number", () => {
     const id = createRenderedVertexId(createVertexId(123));
-    expect(id).toBe("(num)123");
+    expect(id).toBe("vn:123");
   });
 });
 
 describe("createRenderedEdgeId", () => {
   it("should create a rendered edge id out of a string", () => {
     const id = createRenderedEdgeId(createEdgeId("123"));
-    expect(id).toBe("(str)123");
+    expect(id).toBe("es:123");
   });
 
   it("should create a rendered edge id out of a number", () => {
     const id = createRenderedEdgeId(createEdgeId(123));
-    expect(id).toBe("(num)123");
+    expect(id).toBe("en:123");
+  });
+
+  it("should not match the rendered id of a vertex with the same id", () => {
+    expect(createRenderedEdgeId(createEdgeId("1"))).not.toBe(
+      createRenderedVertexId(createVertexId("1")),
+    );
+    expect(createRenderedEdgeId(createEdgeId(1))).not.toBe(
+      createRenderedVertexId(createVertexId(1)),
+    );
   });
 });
 
+const roundTripIds = [
+  "123",
+  123,
+  "",
+  "vn:1",
+  "a:b:c",
+  "(num)1",
+  -3,
+  1.5,
+  1e21,
+  Number.MAX_SAFE_INTEGER,
+];
+
 describe("getVertexIdFromRenderedVertexId", () => {
-  it("should return the raw string id without the prefix", () => {
-    const id = getVertexIdFromRenderedVertexId(
-      createRenderedVertexId(createVertexId("123")),
-    );
-    expect(id).toBe("123");
-  });
-
-  it("should return the raw number id without the prefix", () => {
-    const id = getVertexIdFromRenderedVertexId(
-      createRenderedVertexId(createVertexId(123)),
-    );
-    expect(id).toBe(123);
-  });
-
-  it("should return the id as is if it is not marked as a string or number", () => {
-    const id = getVertexIdFromRenderedVertexId("123" as RenderedVertexId);
-    expect(id).toBe("123");
+  it.each(roundTripIds)("should return the original id %j", raw => {
+    const vertexId = createVertexId(raw);
+    expect(
+      getVertexIdFromRenderedVertexId(createRenderedVertexId(vertexId)),
+    ).toBe(vertexId);
   });
 });
 
 describe("getEdgeIdFromRenderedEdgeId", () => {
-  it("should return the raw string id without the prefix", () => {
-    const id = getEdgeIdFromRenderedEdgeId(
-      createRenderedEdgeId(createEdgeId("123")),
+  it.each(roundTripIds)("should return the original id %j", raw => {
+    const edgeId = createEdgeId(raw);
+    expect(getEdgeIdFromRenderedEdgeId(createRenderedEdgeId(edgeId))).toBe(
+      edgeId,
     );
-    expect(id).toBe("123");
-  });
-
-  it("should return the raw number id without the prefix", () => {
-    const id = getEdgeIdFromRenderedEdgeId(
-      createRenderedEdgeId(createEdgeId(123)),
-    );
-    expect(id).toBe(123);
-  });
-
-  it("should return the id as is if it is not marked as a string or number", () => {
-    const id = getEdgeIdFromRenderedEdgeId("123" as RenderedEdgeId);
-    expect(id).toBe("123");
   });
 });
 
-describe("useRenderedVertices", () => {
+describe("useRenderedEntities vertices", () => {
   it("should return the filtered vertices by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());
@@ -137,9 +143,33 @@ describe("useRenderedVertices", () => {
       expect(vertexIds).toStrictEqual([vertex3.id]);
     });
   });
+
+  it("should hide a vertex when any of its types is filtered", async () => {
+    const dbState = new DbState();
+
+    const multiTypeVertex = createTestableVertex().with({
+      types: [createVertexType("Person"), createVertexType("Employee")],
+    });
+    const plainVertex = createTestableVertex();
+
+    dbState.addTestableVertexToGraph(multiTypeVertex);
+    dbState.addTestableVertexToGraph(plainVertex);
+
+    dbState.filterVertexType(createVertexType("Employee"));
+
+    const { result } = renderHookWithJotai(
+      () => useRenderedEntities(),
+      store => dbState.applyTo(store),
+    );
+
+    await waitFor(() => {
+      const vertexIds = result.current.vertices.map(v => v.data.vertexId);
+      expect(vertexIds).toStrictEqual([plainVertex.id]);
+    });
+  });
 });
 
-describe("useRenderedEdges", () => {
+describe("useRenderedEntities edges", () => {
   it("should return the filtered edges by ID", async () => {
     const dbState = new DbState();
     dbState.addVertexToGraph(createRandomVertex());
@@ -292,4 +322,132 @@ describe("useRenderedEdges", () => {
       expect(edgeIds).toEqual(expectedRenderedEdges);
     });
   });
+});
+
+describe("useRenderedEntities", () => {
+  it("keeps the drawn vertices and edges when an undrawn type's style changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph(createRandomEdge(source, target));
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+    dbState.addEdgeStyle(worksAt, { lineColor: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, { type: company, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
+  });
+
+  it("keeps the drawn vertices and edges when a drawn type's color changes", async () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const worksAt = createEdgeType("WORKS_AT");
+    const source = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const target = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(source);
+    dbState.addVertexToGraph(target);
+    dbState.addEdgeToGraph({
+      ...createRandomEdge(source, target),
+      type: worksAt,
+    });
+
+    const { result } = renderHookWithState(
+      () => useRenderedEntities(),
+      dbState,
+    );
+    await waitFor(() => {
+      expect(result.current.edges).toHaveLength(1);
+    });
+    const { vertices, edges } = result.current;
+
+    act(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, { type: person, color: "#0000ff" }),
+      );
+      getAppStore().set(userEdgeStylesAtom, prev =>
+        new Map(prev).set(worksAt, { type: worksAt, lineColor: "#0000ff" }),
+      );
+    });
+
+    expect(result.current.vertices).toBe(vertices);
+    expect(result.current.edges).toBe(edges);
+  });
+});
+
+describe("useRenderedEntities ids shared by a vertex and an edge", () => {
+  it.each([
+    { kind: "string", ids: ["1", "2"] as const },
+    { kind: "number", ids: [1, 2] as const },
+  ])(
+    "draws an edge whose $kind id matches a vertex id",
+    async ({ ids: [firstId, secondId] }) => {
+      const dbState = new DbState();
+      const first = createVertex({ id: firstId, types: ["person"] });
+      const second = createVertex({ id: secondId, types: ["person"] });
+      const edge = createEdge({
+        id: firstId,
+        type: "knows",
+        sourceId: firstId,
+        targetId: secondId,
+      });
+      dbState.addVertexToGraph(first);
+      dbState.addVertexToGraph(second);
+      dbState.addEdgeToGraph(edge);
+
+      const { result } = renderHookWithState(
+        () => useRenderedEntities(),
+        dbState,
+      );
+      await waitFor(() => {
+        expect(result.current.edges).toHaveLength(1);
+      });
+
+      const { vertices, edges } = result.current;
+      const cy = cytoscape({
+        headless: true,
+        elements: [...vertices, ...edges],
+      });
+      expect(cy.nodes().map(node => node.id())).toStrictEqual(
+        vertices.map(vertex => vertex.data.id),
+      );
+      expect(cy.edges().map(e => e.id())).toStrictEqual(
+        edges.map(e => e.data.id),
+      );
+      cy.destroy();
+    },
+  );
 });

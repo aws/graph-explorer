@@ -9,6 +9,8 @@ import {
   type VertexId,
 } from "@/core";
 
+import { nextZoomLevel, type ZoomDirection } from "./helpers/nextZoomLevel";
+
 const ANIMATION_DURATION = 150;
 const ANIMATION_EASING = "ease-in-out-cubic";
 
@@ -38,9 +40,7 @@ export function useGraphGlobalActions() {
         cy.off("zoom", updateFunction);
       };
     }
-    // graphRef is a reference that doesn't change but cytoscape can
-    // oxlint-disable-next-line react/exhaustive-deps
-    // oxlint-disable-next-line react-compiler/refs
+    // oxlint-disable-next-line react-compiler/refs -- graphRef never changes, so the deps read its cytoscape instance, which can change
   }, [graphRef?.current?.cytoscape]);
 
   const onFitSelectionToCanvas = () => {
@@ -147,7 +147,11 @@ export function useGraphGlobalActions() {
   };
 
   const onRunLayout = () => {
-    graphRef.current?.runLayout();
+    void graphRef.current?.runLayout();
+  };
+
+  const onCancelLayout = (runId: number) => {
+    graphRef.current?.cancelLayout(runId);
   };
 
   const onCenterEntireGraph = () => {
@@ -202,30 +206,24 @@ export function useGraphGlobalActions() {
     saveAs(data, `graph-${new Date().getTime()}.png`);
   };
 
-  const onZoomIn = () => {
+  const zoomAboutViewportCenter = (direction: ZoomDirection) => {
     const cy = graphRef?.current?.cytoscape;
     if (!cy) {
       return;
     }
 
     cy.animate({
-      zoom: cy.zoom() + 0.5,
+      zoom: {
+        level: nextZoomLevel(cy.zoom(), direction, cy.minZoom(), cy.maxZoom()),
+        renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+      },
       duration: ANIMATION_DURATION,
       easing: ANIMATION_EASING,
     });
   };
 
-  const onZoomOut = () => {
-    const cy = graphRef?.current?.cytoscape;
-    if (!cy) {
-      return;
-    }
-    cy.animate({
-      zoom: cy.zoom() - 0.5,
-      duration: ANIMATION_DURATION,
-      easing: ANIMATION_EASING,
-    });
-  };
+  const onZoomIn = () => zoomAboutViewportCenter("in");
+  const onZoomOut = () => zoomAboutViewportCenter("out");
 
   return {
     onFitSelectionToCanvas,
@@ -233,6 +231,7 @@ export function useGraphGlobalActions() {
     onFitEdgeToCanvas,
     onFitAllToCanvas,
     onRunLayout,
+    onCancelLayout,
     onCenterGraph,
     onCenterVertex,
     onCenterEdge,

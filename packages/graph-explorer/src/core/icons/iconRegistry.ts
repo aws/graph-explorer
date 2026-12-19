@@ -1,22 +1,13 @@
-import DOMPurify from "dompurify";
-
-import { logger } from "@/utils";
+import logger from "@/utils/logger";
 import { getLucideSvgString } from "@/utils/lucideIcons";
 
 import { type IconSource, type IconSourceId, iconSourceId } from "./iconSource";
+import { sanitizeSvg } from "./svgMarkup";
 
 /** An icon resolved to a renderable form, with no color applied yet. */
 export type ResolvedIcon =
   | { kind: "raster"; url: string }
   | { kind: "svg"; svg: string };
-
-/**
- * Bounded so a permanently broken icon stops re-fetching, but not one-shot: a
- * single transient failure must not blank an icon for the life of the page.
- * Attempts run back to back with no backoff, so this is a cap on wasted work
- * rather than a recovery strategy for a flaky endpoint.
- */
-const MAX_ATTEMPTS = 3;
 
 /**
  * Identity-keyed store of resolved icons, shared by every surface that draws a
@@ -29,7 +20,8 @@ const MAX_ATTEMPTS = 3;
 class IconRegistry {
   #resolved: ReadonlyMap<IconSourceId, ResolvedIcon> = new Map();
   #inFlight = new Set<IconSourceId>();
-  #failures = new Map<IconSourceId, number>();
+  /** Every icon value is a lucide name or a data url, so a failure is final. */
+  #unresolvable = new Set<IconSourceId>();
   #listeners = new Set<() => void>();
   #epoch = 0;
 
@@ -41,31 +33,46 @@ class IconRegistry {
     return () => this.#listeners.delete(listener);
   };
 
-  /** Resolutions still running. Tests only. */
+  /** Whether the icon failed to resolve, which is final. */
+  isUnresolvable(id: IconSourceId): boolean {
+    return this.#unresolvable.has(id);
+  }
+
+  /** Lucide resolutions still running. Tests only. */
   get pendingCount(): number {
     return this.#inFlight.size;
   }
 
-  /** Idempotent: starts only what is neither resolved, running, nor exhausted. */
+  /**
+   * Idempotent: starts only what is neither resolved, running, nor known to
+   * fail. Everything but a lucide icon resolves before this returns, because
+   * its data url already holds the markup.
+   */
   request(sources: Iterable<IconSource>): void {
     let next: Map<IconSourceId, ResolvedIcon> | undefined;
 
     for (const source of sources) {
       const id = iconSourceId(source);
-      if (id === null || this.#resolved.has(id) || this.#inFlight.has(id)) {
+      if (
+        id === null ||
+        this.#resolved.has(id) ||
+        this.#inFlight.has(id) ||
+        this.#unresolvable.has(id)
+      ) {
         continue;
       }
-      if (source.kind === "raster") {
-        // A url needs no work, so resolve it now rather than a render later.
-        next ??= new Map(this.#resolved);
-        next.set(id, { kind: "raster", url: source.url });
+      if (source.kind === "lucide") {
+        this.#inFlight.add(id);
+        void this.#resolveLucide(id, source.name, this.#epoch);
         continue;
       }
-      if ((this.#failures.get(id) ?? 0) >= MAX_ATTEMPTS) {
+      const resolved = resolveDataUrlIcon(source);
+      if (resolved === null) {
+        this.#unresolvable.add(id);
         continue;
       }
-      this.#inFlight.add(id);
-      void this.#resolve(id, source, this.#epoch);
+      next ??= new Map(this.#resolved);
+      next.set(id, resolved);
     }
 
     if (next) {
@@ -86,37 +93,29 @@ class IconRegistry {
     this.#epoch++;
     this.#resolved = new Map();
     this.#inFlight.clear();
-    this.#failures.clear();
+    this.#unresolvable.clear();
   }
 
-  async #resolve(
+  async #resolveLucide(
     id: IconSourceId,
-    source: IconSource,
+    name: string,
     epoch: number,
   ): Promise<void> {
-    try {
-      const resolved = await resolveIconSource(source);
-      if (epoch !== this.#epoch) {
-        return;
-      }
-      if (resolved) {
-        this.#resolved = new Map(this.#resolved).set(id, resolved);
-        this.#failures.delete(id);
-      } else {
-        this.#countFailure(id);
-      }
-    } catch (e) {
-      if (epoch !== this.#epoch) {
-        return;
-      }
-      this.#countFailure(id);
-      logger.error("Failed to resolve icon", e, id);
-    } finally {
-      if (epoch === this.#epoch) {
-        this.#inFlight.delete(id);
-        this.#notify();
-      }
+    const svg = await getLucideSvgString(name);
+    if (epoch !== this.#epoch) {
+      return;
     }
+    this.#inFlight.delete(id);
+    if (svg === null) {
+      logger.warn("Failed to resolve lucide icon", name);
+      this.#unresolvable.add(id);
+      // The snapshot is unchanged, but whoever waits on this icon must learn it settled.
+      this.#notify();
+      return;
+    }
+    // Lucide markup always carries a viewBox.
+    this.#resolved = new Map(this.#resolved).set(id, { kind: "svg", svg });
+    this.#notify();
   }
 
   #notify(): void {
@@ -124,48 +123,49 @@ class IconRegistry {
       listener();
     }
   }
-
-  /** A failure is never stored as a result, so the count is what bounds retries. */
-  #countFailure(id: IconSourceId): void {
-    this.#failures.set(id, (this.#failures.get(id) ?? 0) + 1);
-  }
 }
 
 export const iconRegistry = new IconRegistry();
 
-async function resolveIconSource(
-  source: IconSource,
-): Promise<ResolvedIcon | null> {
+function resolveDataUrlIcon(
+  source: Exclude<IconSource, { kind: "lucide" }>,
+): ResolvedIcon | null {
   switch (source.kind) {
     case "none":
       return null;
     case "raster":
       return { kind: "raster", url: source.url };
-    case "lucide": {
-      const svg = await getLucideSvgString(source.name);
+    case "svg": {
+      // Untrusted: a user-supplied SVG, sanitized before it is used anywhere.
+      const markup = decodeBase64DataUrl(source.url);
+      const svg = markup === null ? null : sanitizeSvg(markup);
       if (svg === null) {
-        logger.warn("Unknown lucide icon", source.name);
+        logger.warn(`Unusable svg icon "${source.url.slice(0, 100)}"`);
         return null;
       }
       return { kind: "svg", svg };
     }
-    case "svg": {
-      // Untrusted: a user-supplied SVG, sanitized before it is used anywhere.
-      const response = await fetch(source.url);
-      const svg = DOMPurify.sanitize(await response.text(), {
-        USE_PROFILES: { svg: true, svgFilters: true },
-      });
-      // A 404 body sanitizes to something that is not SVG. Reject it here so
-      // consumers can treat `ResolvedIcon` as renderable.
-      return isParseableSvg(svg) ? { kind: "svg", svg } : null;
-    }
   }
 }
 
-function isParseableSvg(svg: string): boolean {
-  const doc = new DOMParser().parseFromString(svg, "application/xml");
-  return (
-    doc.querySelector("parsererror") === null &&
-    doc.documentElement.localName === "svg"
+const BASE64_MARKER = ";base64,";
+
+/**
+ * The UTF-8 text of a base64 `data:` url, or `null` when it does not decode.
+ * The icon allowlist checks only the prefix, so the payload is unvalidated.
+ */
+function decodeBase64DataUrl(url: string): string | null {
+  const markerAt = url.indexOf(BASE64_MARKER);
+  if (markerAt === -1) {
+    return null;
+  }
+  let binary: string;
+  try {
+    binary = atob(url.slice(markerAt + BASE64_MARKER.length));
+  } catch {
+    return null;
+  }
+  return new TextDecoder().decode(
+    Uint8Array.from(binary, char => char.charCodeAt(0)),
   );
 }

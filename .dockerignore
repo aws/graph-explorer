@@ -5,11 +5,47 @@ node_modules
 # Ignore development related files
 .git
 .github
-.husky
+.vite-hooks
 .vscode
-coverage
+.scratch
+.agents
+.claude
+.kiro
+.zed
 
 # Ignore documentation related files
 docs
+# The lockfile lists the docs site, so its manifest stays for vp install
+# --frozen-lockfile. The site itself never goes into the image.
+packages/docs/*
+!packages/docs/package.json
 images
 *.md
+
+# Ignore local dev artifacts that may contain secrets or stale build output,
+# such as a developer's own .env and .env.local. cert-info/cert.conf and
+# csr.conf are tracked templates that certificate generation reads at
+# startup; only the generated cert material is excluded.
+**/.env
+**/.env.local
+**/defaultConnection.json
+/config.json
+**/cert-info/*.key
+**/cert-info/*.crt
+**/cert-info/*.csr
+**/cert-info/*.srl
+# Left behind when certificate generation is stopped partway, with its keys.
+**/cert-info/.generating-*
+**/*.local.*
+**/dist
+
+# Tests and their helpers. The build bundles only what the client imports, and
+# the server image ships src as-is, so leaving these out keeps them out of the
+# image and keeps a test-only edit from invalidating the build layer.
+**/*.test.ts
+**/*.test.tsx
+**/setupTests.ts
+**/test-setup.ts
+**/testing.ts
+**/testing
+samples

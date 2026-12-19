@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { TooltipProvider } from "@/components";
-import { configurationAtom, getAppStore } from "@/core";
+import { savedConnectionsAtom, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import { TestProvider } from "@/utils/testing";
 
@@ -16,7 +16,7 @@ vi.mock("@/modules/CreateConnection", () => ({
 describe("AvailableConnections", () => {
   test("renders empty state when there are no connections", () => {
     const store = getAppStore();
-    store.set(configurationAtom, new Map());
+    store.set(savedConnectionsAtom, new Map());
     const queryClient = createQueryClient();
 
     render(

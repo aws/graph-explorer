@@ -23,7 +23,7 @@ import useTranslations from "@/hooks/useTranslations";
 import { cn } from "@/utils";
 
 export default function ConnectionData() {
-  const vtConfigs = useDisplayVertexTypeConfigs().values().toArray();
+  const vtConfigs = Array.from(useDisplayVertexTypeConfigs().values());
 
   const { filteredItems, search, setSearch } = useSearchItems(
     vtConfigs,
@@ -107,7 +107,10 @@ function Row({ config }: { config: DisplayVertexTypeConfig }) {
   const unit = config.attributes.length === 1 ? t("property") : t("properties");
 
   return (
-    <Link to={`/data-explorer/${encodeURIComponent(config.type)}`}>
+    <Link
+      to={`/data-explorer/${encodeURIComponent(config.type)}`}
+      className="focus-visible:focus-ring block"
+    >
       <div className="@container/vertex-row flex min-h-12 items-center gap-4 px-4 py-2 hover:cursor-pointer">
         <VertexIcon vertexStyle={vertexStyle} className="@max-md:hidden" />
         <ListRowContent>

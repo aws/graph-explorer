@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 
 import { TooltipProvider } from "@/components";
 import { persistenceStatusStore } from "@/core/StateProvider/persistence";
@@ -66,7 +66,7 @@ describe("PersistenceStatusIndicator", () => {
       screen.getByRole("button", { name: /changes not saved/i }),
     );
 
-    expect(screen.getByRole("dialog")).toHaveTextContent(/failed writes/i);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Failed writes");
   });
 
   test("offers to save the configuration when storage is full", async () => {

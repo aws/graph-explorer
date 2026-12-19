@@ -1,16 +1,19 @@
-import { useAtom } from "jotai";
+import { useSelector } from "@tanstack/react-form";
+import { useAtomValue, useSetAtom } from "jotai";
 import localforage from "localforage";
 import { CogIcon, SaveAllIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { z } from "zod";
 
 import {
   Button,
+  FieldContent,
+  FieldControl,
   Group,
   GroupHeader,
   GroupItem,
   GroupTitle,
   ImportantBlock,
-  Input,
   LabelledSetting,
   NotInProduction,
   SettingsPageDescription,
@@ -18,40 +21,43 @@ import {
   SettingsPageIcon,
   SettingsPageTitle,
   SettingsPage,
-  Switch,
 } from "@/components";
 import { addRemoveAnimationProps } from "@/components/CommonAnimationProps";
+import { useAppForm, useAutoSaveListeners } from "@/components/form";
 import {
   allowLoggingDbQueryAtom,
   defaultNeighborExpansionLimitAtom,
   defaultNeighborExpansionLimitEnabledAtom,
   diagnosticLoggingAtom,
+  positiveWholeNumberSchema,
   showDebugActionsAtom,
 } from "@/core";
 import { saveLocalForageToFile } from "@/core/StateProvider/localDb";
 
 import LoadConfigButton from "./LoadConfigButton";
 
+const AUTO_SAVE_DEBOUNCE_MS = 150;
+
+const settingRowClassName = "gap-8";
+// Match the label of `LabelledSetting`, which the other settings pages still use. The switch's FieldControl takes the same line, so it centers on the label.
+const settingLineClassName = "text-base leading-none";
+const settingLabelClassName = `text-foreground text-pretty ${settingLineClassName}`;
+
+const canvasBehaviorSchema = z.object({
+  limitEnabled: z.boolean(),
+  limit: positiveWholeNumberSchema,
+});
+
+/** The canvas settings as edited, before the schema accepts the limit. */
+type CanvasBehaviorDraft = { limitEnabled: boolean; limit: number | undefined };
+
+const diagnosticsSchema = z.object({
+  diagnosticLogging: z.boolean(),
+  allowLoggingDbQuery: z.boolean(),
+  showDebugActions: z.boolean(),
+});
+
 export default function SettingsGeneral() {
-  const [isDebugOptionsEnabled, setIsDebugOptionsEnabled] =
-    useAtom(showDebugActionsAtom);
-
-  const [allowLoggingDbQuery, setAllowLoggingDbQuery] = useAtom(
-    allowLoggingDbQueryAtom,
-  );
-
-  const [diagnosticLogging, setDiagnosticLogging] = useAtom(
-    diagnosticLoggingAtom,
-  );
-
-  const [defaultNeighborExpansionLimit, setDefaultNeighborExpansionLimit] =
-    useAtom(defaultNeighborExpansionLimitAtom);
-
-  const [
-    defaultNeighborExpansionLimitEnabled,
-    setDefaultNeighborExpansionLimitEnabled,
-  ] = useAtom(defaultNeighborExpansionLimitEnabledAtom);
-
   return (
     <SettingsPage>
       <SettingsPageHeader>
@@ -65,55 +71,7 @@ export default function SettingsGeneral() {
         </SettingsPageDescription>
       </SettingsPageHeader>
 
-      <Group>
-        <GroupHeader>
-          <GroupTitle>Canvas Behavior</GroupTitle>
-        </GroupHeader>
-        <GroupItem>
-          <LabelledSetting
-            htmlFor="defaultNeighborExpansionLimitEnabled"
-            label="Default limit for neighbor expansion"
-            description="Applies when expanding nodes with double click or with the expand button. This value can be overridden at the connection level and in the expand sidebar."
-          >
-            <Switch
-              id="defaultNeighborExpansionLimitEnabled"
-              value="defaultNeighborExpansionLimitEnabled"
-              checked={defaultNeighborExpansionLimitEnabled}
-              onCheckedChange={isSelected => {
-                setDefaultNeighborExpansionLimitEnabled(Boolean(isSelected));
-              }}
-            />
-          </LabelledSetting>
-        </GroupItem>
-
-        <AnimatePresence initial={false}>
-          {defaultNeighborExpansionLimitEnabled ? (
-            <motion.div {...addRemoveAnimationProps} key="defaultNeighborLimit">
-              <GroupItem className="bg-neutral-subtle/50">
-                <LabelledSetting
-                  htmlFor="defaultNeighborExpansionLimit"
-                  label="Neighbor expansion limit"
-                  description="Maximum number of neighbors to expand per expansion."
-                >
-                  <Input
-                    id="defaultNeighborExpansionLimit"
-                    aria-label="Default neighbor expansion limit"
-                    className="max-w-64"
-                    type="number"
-                    value={defaultNeighborExpansionLimit}
-                    onChange={e =>
-                      setDefaultNeighborExpansionLimit(
-                        parseInt(e.target.value) ?? 0,
-                      )
-                    }
-                    min={0}
-                  />
-                </LabelledSetting>
-              </GroupItem>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-      </Group>
+      <CanvasBehaviorSettings />
 
       <Group>
         <GroupHeader>
@@ -126,7 +84,7 @@ export default function SettingsGeneral() {
           >
             <Button
               className="min-w-28"
-              onClick={async () => await saveLocalForageToFile(localforage)}
+              onClick={() => void saveLocalForageToFile(localforage)}
             >
               <SaveAllIcon />
               Save
@@ -141,7 +99,7 @@ export default function SettingsGeneral() {
             <LoadConfigButton />
           </LabelledSetting>
           <ImportantBlock>
-            <p>
+            <p className="text-pretty">
               Loading configuration data will overwrite all of your current data
               with the data within the configuration file.
             </p>
@@ -149,43 +107,206 @@ export default function SettingsGeneral() {
         </GroupItem>
       </Group>
 
+      <DiagnosticsSettings />
+    </SettingsPage>
+  );
+}
+
+function CanvasBehaviorSettings() {
+  const limitEnabled = useAtomValue(defaultNeighborExpansionLimitEnabledAtom);
+  const limit = useAtomValue(defaultNeighborExpansionLimitAtom);
+  const setLimitEnabled = useSetAtom(defaultNeighborExpansionLimitEnabledAtom);
+  const setLimit = useSetAtom(defaultNeighborExpansionLimitAtom);
+
+  const defaultValues: CanvasBehaviorDraft = { limitEnabled, limit };
+  const autoSave = useAutoSaveListeners(AUTO_SAVE_DEBOUNCE_MS);
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: canvasBehaviorSchema },
+    listeners: autoSave,
+    onSubmit: ({ value }) => {
+      const settings = canvasBehaviorSchema.parse(value);
+      setLimitEnabled(settings.limitEnabled);
+      setLimit(settings.limit);
+    },
+  });
+  const isLimitEnabled = useSelector(
+    form.store,
+    state => state.values.limitEnabled,
+  );
+
+  return (
+    <form
+      noValidate
+      onSubmit={event => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <Group>
+        <GroupHeader>
+          <GroupTitle>Canvas Behavior</GroupTitle>
+        </GroupHeader>
+        <GroupItem>
+          <form.AppField
+            name="limitEnabled"
+            listeners={{
+              // Restores the saved limit over an invalid draft, so it never blocks saving the switch. A valid draft is kept and saved.
+              onChange: ({ value }) => {
+                if (
+                  !value &&
+                  !positiveWholeNumberSchema.safeParse(
+                    form.getFieldValue("limit"),
+                  ).success
+                ) {
+                  form.resetField("limit");
+                }
+              },
+            }}
+          >
+            {field => (
+              <field.Wrapper
+                orientation="horizontal"
+                className={settingRowClassName}
+              >
+                <FieldContent className="gap-1">
+                  <field.Label className={settingLabelClassName}>
+                    Default limit for neighbor expansion
+                  </field.Label>
+                  <field.Description className="text-pretty">
+                    Applies when expanding nodes with double click or with the
+                    expand button. This value can be overridden at the
+                    connection level and in the expand sidebar.
+                  </field.Description>
+                </FieldContent>
+                <FieldControl className={settingLineClassName}>
+                  <field.Switch />
+                </FieldControl>
+              </field.Wrapper>
+            )}
+          </form.AppField>
+        </GroupItem>
+
+        <AnimatePresence initial={false}>
+          {isLimitEnabled ? (
+            <motion.div {...addRemoveAnimationProps} key="defaultNeighborLimit">
+              <GroupItem className="bg-neutral-subtle/50">
+                <form.AppField name="limit">
+                  {field => (
+                    <field.Wrapper
+                      orientation="horizontal"
+                      className={settingRowClassName}
+                    >
+                      <FieldContent className="gap-1">
+                        <field.Label className={settingLabelClassName}>
+                          Neighbor expansion limit
+                        </field.Label>
+                        <field.Description className="text-pretty">
+                          Maximum number of neighbors to expand per expansion,
+                          as a whole number greater than 0.
+                        </field.Description>
+                      </FieldContent>
+                      <div className="flex w-full max-w-64 flex-col gap-2">
+                        <field.NumberInput
+                          aria-label="Default neighbor expansion limit"
+                          min={1}
+                          step={1}
+                        />
+                        <field.Error />
+                      </div>
+                    </field.Wrapper>
+                  )}
+                </form.AppField>
+              </GroupItem>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </Group>
+    </form>
+  );
+}
+
+function DiagnosticsSettings() {
+  const diagnosticLogging = useAtomValue(diagnosticLoggingAtom);
+  const allowLoggingDbQuery = useAtomValue(allowLoggingDbQueryAtom);
+  const showDebugActions = useAtomValue(showDebugActionsAtom);
+  const setDiagnosticLogging = useSetAtom(diagnosticLoggingAtom);
+  const setAllowLoggingDbQuery = useSetAtom(allowLoggingDbQueryAtom);
+  const setShowDebugActions = useSetAtom(showDebugActionsAtom);
+
+  const autoSave = useAutoSaveListeners(AUTO_SAVE_DEBOUNCE_MS);
+  const form = useAppForm({
+    defaultValues: { diagnosticLogging, allowLoggingDbQuery, showDebugActions },
+    validators: { onChange: diagnosticsSchema },
+    listeners: autoSave,
+    onSubmit: ({ value }) => {
+      const settings = diagnosticsSchema.parse(value);
+      setDiagnosticLogging(settings.diagnosticLogging);
+      setAllowLoggingDbQuery(settings.allowLoggingDbQuery);
+      setShowDebugActions(settings.showDebugActions);
+    },
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={event => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <Group>
         <GroupHeader>
           <GroupTitle>Diagnostics</GroupTitle>
         </GroupHeader>
         <GroupItem>
-          <LabelledSetting
-            htmlFor="isDiagnosticLoggingEnabled"
-            label="Diagnostic logging"
-            description="Enables verbose logging to the browser console for troubleshooting."
-          >
-            <Switch
-              id="isDiagnosticLoggingEnabled"
-              value="isDiagnosticLoggingEnabled"
-              checked={diagnosticLogging}
-              onCheckedChange={isSelected => {
-                setDiagnosticLogging(Boolean(isSelected));
-              }}
-            />
-          </LabelledSetting>
+          <form.AppField name="diagnosticLogging">
+            {field => (
+              <field.Wrapper
+                orientation="horizontal"
+                className={settingRowClassName}
+              >
+                <FieldContent className="gap-1">
+                  <field.Label className={settingLabelClassName}>
+                    Diagnostic logging
+                  </field.Label>
+                  <field.Description className="text-pretty">
+                    Enables verbose logging to the browser console for
+                    troubleshooting.
+                  </field.Description>
+                </FieldContent>
+                <FieldControl className={settingLineClassName}>
+                  <field.Switch />
+                </FieldControl>
+              </field.Wrapper>
+            )}
+          </form.AppField>
         </GroupItem>
         <GroupItem>
-          <LabelledSetting
-            htmlFor="isLoggingDbQueryEnabled"
-            label="Enable database query logging on proxy server"
-            description="Logs the generated database queries to the servers logger. If you have encountered an issue this might be helpful with diagnosing the root cause."
-          >
-            <Switch
-              id="isLoggingDbQueryEnabled"
-              value="isLoggingDbQueryEnabled"
-              checked={allowLoggingDbQuery}
-              onCheckedChange={isSelected => {
-                setAllowLoggingDbQuery(Boolean(isSelected));
-              }}
-            />
-          </LabelledSetting>
+          <form.AppField name="allowLoggingDbQuery">
+            {field => (
+              <field.Wrapper
+                orientation="horizontal"
+                className={settingRowClassName}
+              >
+                <FieldContent className="gap-1">
+                  <field.Label className={settingLabelClassName}>
+                    Enable database query logging on proxy server
+                  </field.Label>
+                  <field.Description className="text-pretty">
+                    Logs the generated database queries to the servers logger.
+                    If you have encountered an issue this might be helpful with
+                    diagnosing the root cause.
+                  </field.Description>
+                </FieldContent>
+                <FieldControl className={settingLineClassName}>
+                  <field.Switch />
+                </FieldControl>
+              </field.Wrapper>
+            )}
+          </form.AppField>
           <ImportantBlock>
-            <p>
+            <p className="text-pretty">
               This <b>will not</b> log any data returned by the database
               queries. However, the node & edge labels, ID values, and any value
               filters will be present in the queries.
@@ -195,23 +316,31 @@ export default function SettingsGeneral() {
 
         <NotInProduction>
           <GroupItem>
-            <LabelledSetting
-              htmlFor="isDebugOptionsEnabled"
-              label="Show debug actions"
-              description="Shows debug actions in various places around the app such as buttons to delete the schema or reset the last sync time."
-            >
-              <Switch
-                id="isDebugOptionsEnabled"
-                value="isDebugOptionsEnabled"
-                checked={isDebugOptionsEnabled}
-                onCheckedChange={isSelected => {
-                  setIsDebugOptionsEnabled(Boolean(isSelected));
-                }}
-              />
-            </LabelledSetting>
+            <form.AppField name="showDebugActions">
+              {field => (
+                <field.Wrapper
+                  orientation="horizontal"
+                  className={settingRowClassName}
+                >
+                  <FieldContent className="gap-1">
+                    <field.Label className={settingLabelClassName}>
+                      Show debug actions
+                    </field.Label>
+                    <field.Description className="text-pretty">
+                      Shows debug actions in various places around the app such
+                      as buttons to delete the schema or reset the last sync
+                      time.
+                    </field.Description>
+                  </FieldContent>
+                  <FieldControl className={settingLineClassName}>
+                    <field.Switch />
+                  </FieldControl>
+                </field.Wrapper>
+              )}
+            </form.AppField>
           </GroupItem>
         </NotInProduction>
       </Group>
-    </SettingsPage>
+    </form>
   );
 }

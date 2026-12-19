@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { explorerForTestingAtom, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import {

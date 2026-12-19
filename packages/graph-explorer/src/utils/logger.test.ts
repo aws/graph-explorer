@@ -1,5 +1,5 @@
-/* oxlint-disable no-console */
-import { beforeEach, describe, expect, test, vi } from "vitest";
+/* oxlint-disable no-console -- the tests spy on console.debug and console.log to check what the logger writes */
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 // Unmock logger so we test the real implementation
 vi.unmock("@/utils/logger");

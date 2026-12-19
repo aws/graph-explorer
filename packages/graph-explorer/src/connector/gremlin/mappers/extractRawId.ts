@@ -2,7 +2,7 @@ import type { EntityRawId } from "@/core";
 
 import type { GInt64, JanusID } from "../types";
 
-function isJanusID(id: any): id is JanusID {
+function isJanusID(id: string | GInt64 | JanusID): id is JanusID {
   return (
     typeof id === "object" &&
     "@type" in id &&

@@ -3,29 +3,33 @@ packages:
 
 overrides:
   semver@<7.0.0: ">=7.7.3"
-  "@babel/core@<7.29.1": ">=7.29.1"
+  "@babel/core@<7.29.1": ">=7.29.1 <8"
   brace-expansion@>=5.0.0 <5.0.7: ">=5.0.7"
-  dompurify@<3.4.12: ">=3.4.12"
+  css-what@<8.1.0: ">=8.1.0"
+  dompurify@<3.5.0: ">=3.5.0"
   esbuild@>=0.17.0 <0.28.1: ">=0.28.1"
-  fast-xml-parser@<5.7.0: ">=5.7.0"
   flatted@<3.4.2: ">=3.4.2"
   form-data@>=4.0.0 <4.0.6: ">=4.0.6"
-  minimatch@<10.2.3: ">=10.2.3"
+  minimatch@<11.0.1: ">=11.0.1"
   path-to-regexp@>=8.0.0 <8.4.0: ">=8.4.0"
-  picomatch@<2.3.2: ">=2.3.2"
   picomatch@>=4.0.0 <4.0.4: ">=4.0.4"
-  undici@>=7.0.0 <7.28.0: ">=7.28.0 <8"
-  yaml@>=1.0.0 <1.10.3: ">=1.10.3"
   yaml@>=2.0.0 <2.8.3: ">=2.8.3"
+  vite@*: "catalog:"
 
 # This prevents malicious packages from being installed by waiting 24 hours
 # after a package is published. See https://pnpm.io/settings#minimumreleaseage
 minimumReleaseAge: 1440
+# `vp migrate` adds a minimumReleaseAgeExclude list for the Vite+ toolchain on
+# every upgrade. Delete it so Vite+ releases wait out the same 24 hours.
 
 # Explicitly allow or deny packages running build scripts
 allowBuilds:
   esbuild: true
-  core-js: false
+
+# Collapse compatible duplicate versions whenever the lockfile is written, so
+# `pnpm dedupe --check` in CI rarely fails. Frozen installs skip it, which is
+# why CI keeps that check.
+autoDedupe: true
 
 # Prevent transitive dependencies from using git or tarball URLs
 blockExoticSubdeps: true
@@ -33,3 +37,34 @@ blockExoticSubdeps: true
 # Refuse to install a package version whose trust evidence is weaker than a
 # previously published version of that package
 trustPolicy: no-downgrade
+
+# Declare type packages that these dependencies import without declaring.
+# pnpm's default layout hoists every package into node_modules/.pnpm/node_modules,
+# where TypeScript finds them anyway. The global virtual store
+# (`virtualStoreType: global`, see https://pnpm.io/git-worktrees) hoists only
+# through NODE_PATH, which TypeScript ignores. There, some of these packages
+# fail `vp check` without their entry, and the rest silently type `react` as
+# `any`.
+packageExtensions:
+  "@expressive-code/core":
+    dependencies:
+      "@types/hast": "^3.0.0"
+  "@floating-ui/react-dom": &typesReactPeer
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@monaco-editor/react": *typesReactPeer
+  "@tanstack/react-form": *typesReactPeer
+  "@tanstack/react-pacer": *typesReactPeer
+  framer-motion: *typesReactPeer
+  re-resizable: *typesReactPeer
+  react-aria: *typesReactPeer
+  react-colorful: *typesReactPeer
+  react-laag: *typesReactPeer
+  react-virtuoso: *typesReactPeer
+  use-deep-compare-effect: *typesReactPeer
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite-plus: 1.10.0

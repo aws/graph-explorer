@@ -4,12 +4,12 @@ import { atomFamily } from "jotai-family";
 import { useAtomCallback } from "jotai/utils";
 import { useCallback, useMemo } from "react";
 
-import type { VertexId, VertexType } from "@/core";
+import type { Vertex, VertexId, VertexType } from "@/core";
 
 import { bulkNeighborCountsQuery, neighborsCountQuery } from "@/connector";
 
 import { edgesAtom } from "./edges";
-import { nodesAtom, toNodeMap } from "./nodes";
+import { nodesAtom } from "./nodes";
 
 export type NeighborCounts = {
   all: number;
@@ -97,10 +97,10 @@ export function useNeighborByType(vertexId: VertexId, type: VertexType) {
 
 export function useAllNeighbors() {
   const vertices = useAtomValue(nodesAtom);
-  const vertexIds = useMemo(() => vertices.keys().toArray(), [vertices]);
+  const vertexIds = useMemo(() => Array.from(vertices.keys()), [vertices]);
 
   const queryClient = useQueryClient();
-  const fetchedNeighbors = useAtomValue(allFetchedNeighborsSelector(vertexIds));
+  const fetchedNeighbors = useAtomValue(allFetchedNeighborsAtom);
   const { data } = useQuery(bulkNeighborCountsQuery(vertexIds, queryClient));
 
   return useMemo(() => {
@@ -108,18 +108,18 @@ export function useAllNeighbors() {
       return new Map(vertexIds.map(id => [id, defaultNeighborCounts]));
     }
 
-    return new Map(
-      data
-        .values()
-        .filter(d => d != null)
-        .map(data => {
-          const neighbors = fetchedNeighbors.get(data.vertexId) ?? [];
-          return [
-            data.vertexId,
-            calculateNeighbors(data.totalCount, data.counts, neighbors),
-          ];
-        }),
-    );
+    const result = new Map<VertexId, NeighborCounts>();
+    for (const d of data.values()) {
+      if (d == null) {
+        continue;
+      }
+      const neighbors = fetchedNeighbors.get(d.vertexId) ?? [];
+      result.set(
+        d.vertexId,
+        calculateNeighbors(d.totalCount, d.counts, neighbors),
+      );
+    }
+    return result;
   }, [data, fetchedNeighbors, vertexIds]);
 }
 
@@ -144,17 +144,18 @@ export function calculateNeighbors(
     unfetched: Math.max(0, total - fetchedTotal),
   };
 
-  const fetchedNeighborsByType = fetchNeighborsMap
-    .values()
-    .reduce((map, neighbor) => {
-      for (const type of neighbor.types) {
-        map.set(type, (map.get(type) ?? 0) + 1);
-      }
-      return map;
-    }, new Map<string, number>());
+  const fetchedNeighborsByType = new Map<string, number>();
+  for (const neighbor of fetchNeighborsMap.values()) {
+    for (const type of neighbor.types) {
+      fetchedNeighborsByType.set(
+        type,
+        (fetchedNeighborsByType.get(type) ?? 0) + 1,
+      );
+    }
+  }
 
   const byType = new Map(
-    totalByType.entries().map(([type, count]) => {
+    Array.from(totalByType.entries()).map(([type, count]) => {
       // Count of unique neighbors that have been fetched
       const fetched = fetchedNeighborsByType.get(type) ?? 0;
 
@@ -178,31 +179,40 @@ export function calculateNeighbors(
   };
 }
 
+/** Each vertex's neighbor ids across every edge on the canvas, built once per edge change. */
+const neighborIdsByVertexAtom = atom(get => {
+  const neighborIdsByVertex = new Map<VertexId, Set<VertexId>>();
+  for (const edge of get(edgesAtom).values()) {
+    addNeighborId(neighborIdsByVertex, edge.sourceId, edge.targetId);
+    addNeighborId(neighborIdsByVertex, edge.targetId, edge.sourceId);
+  }
+  return neighborIdsByVertex;
+});
+
+function addNeighborId(
+  neighborIdsByVertex: Map<VertexId, Set<VertexId>>,
+  vertexId: VertexId,
+  neighborId: VertexId,
+) {
+  const neighborIds = neighborIdsByVertex.get(vertexId);
+  if (neighborIds) {
+    neighborIds.add(neighborId);
+  } else {
+    neighborIdsByVertex.set(vertexId, new Set([neighborId]));
+  }
+}
+
 const fetchedNeighborsSelector = atomFamily((id: VertexId) =>
   atom(get => {
     const nodes = get(nodesAtom);
-    const edges = get(edgesAtom);
-
-    const neighbors = toNodeMap([]);
-
-    for (const edge of edges.values()) {
-      // This edge is not related to the given vertex id
-      if (id !== edge.sourceId && id !== edge.targetId) {
-        continue;
-      }
-
-      const neighborId = edge.sourceId === id ? edge.targetId : edge.sourceId;
+    const neighbors: Vertex[] = [];
+    for (const neighborId of get(neighborIdsByVertexAtom).get(id) ?? []) {
       const neighbor = nodes.get(neighborId);
-
-      if (!neighbor) {
-        // The neighbor is not in the graph
-        continue;
+      if (neighbor) {
+        neighbors.push(neighbor);
       }
-
-      neighbors.set(neighbor.id, neighbor);
     }
-
-    return neighbors.values().toArray();
+    return neighbors;
   }),
 );
 
@@ -226,8 +236,13 @@ const fetchedNeighborIdsAtom = atomFamily((id: VertexId) =>
   }),
 );
 
-const allFetchedNeighborsSelector = atomFamily((ids: VertexId[]) =>
-  atom(get => {
-    return new Map(ids.map(id => [id, get(fetchedNeighborsSelector(id))]));
-  }),
+/** Each canvas vertex's fetched neighbors, keyed by its id. */
+const allFetchedNeighborsAtom = atom(
+  get =>
+    new Map(
+      Array.from(get(nodesAtom).keys(), id => [
+        id,
+        get(fetchedNeighborsSelector(id)),
+      ]),
+    ),
 );

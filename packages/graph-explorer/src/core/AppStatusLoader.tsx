@@ -7,38 +7,38 @@ import {
   useEffect,
 } from "react";
 
-import { PanelEmptyState, Spinner } from "@/components";
+import { PanelEmptyState, PanelError, Spinner } from "@/components";
+import { fetchDefaultConnection } from "@/connections";
 import { logger } from "@/utils";
 
-import { fetchDefaultConnection } from "./defaultConnection";
-import { activeConfigurationAtom, configurationAtom } from "./StateProvider";
+import { activeConnectionIdAtom, savedConnectionsAtom } from "./StateProvider";
 
 function AppStatusLoader({ children }: PropsWithChildren) {
   return (
     <Suspense fallback={<PreparingEnvironment />}>
-      <LoadDefaultConfig>{children}</LoadDefaultConfig>
+      <LoadDefaultConnection>{children}</LoadDefaultConnection>
     </Suspense>
   );
 }
 
-function LoadDefaultConfig({ children }: PropsWithChildren) {
-  const setActiveConfig = useSetAtom(activeConfigurationAtom);
-  const [configuration, setConfiguration] = useAtom(configurationAtom);
+function LoadDefaultConnection({ children }: PropsWithChildren) {
+  const setActiveConnectionId = useSetAtom(activeConnectionIdAtom);
+  const [savedConnections, setSavedConnections] = useAtom(savedConnectionsAtom);
 
   // An empty store is what drives the whole default-connection flow: the query
   // fetches, the effect seeds, and the loading states show only while it holds.
   // Emptying the store (e.g. deleting the last connection) re-arms all three.
-  const storeIsEmpty = configuration.size === 0;
+  const storeIsEmpty = savedConnections.size === 0;
 
-  const defaultConfigQuery = useQuery({
+  const defaultConnectionQuery = useQuery({
     queryKey: ["default-connection"],
-    queryFn: fetchDefaultConnection,
+    queryFn: () => fetchDefaultConnection(),
     staleTime: Infinity,
     enabled: storeIsEmpty,
   });
 
-  const defaultConnectionConfigs = defaultConfigQuery.data;
-  const hasDefaultConnection = Boolean(defaultConnectionConfigs?.length);
+  const defaultConnections = defaultConnectionQuery.data;
+  const hasDefaultConnection = Boolean(defaultConnections?.length);
 
   useEffect(() => {
     // Seed the default connection only into an empty store. The size guard lets
@@ -48,48 +48,52 @@ function LoadDefaultConfig({ children }: PropsWithChildren) {
       return;
     }
 
-    if (!defaultConnectionConfigs) {
+    if (!defaultConnections) {
       // Query hasn't run yet
       return;
     }
 
-    if (!defaultConnectionConfigs.length) {
+    if (!defaultConnections.length) {
       logger.debug("No default connections found");
       return;
     }
 
     startTransition(() => {
-      logger.debug("Adding default connections", defaultConnectionConfigs);
-      setConfiguration(prev => {
-        const updatedConfig = new Map(prev);
-        defaultConnectionConfigs.forEach(config => {
-          updatedConfig.set(config.id, config);
+      logger.debug("Adding default connections", defaultConnections);
+      setSavedConnections(prev => {
+        const updatedConnections = new Map(prev);
+        defaultConnections.forEach(connection => {
+          updatedConnections.set(connection.id, connection);
         });
-        return updatedConfig;
+        return updatedConnections;
       });
-      setActiveConfig(defaultConnectionConfigs[0].id);
+      setActiveConnectionId(defaultConnections[0].id);
     });
   }, [
     storeIsEmpty,
-    setActiveConfig,
-    setConfiguration,
-    defaultConnectionConfigs,
+    setActiveConnectionId,
+    setSavedConnections,
+    defaultConnections,
   ]);
 
-  if (storeIsEmpty && defaultConfigQuery.isLoading) {
+  if (storeIsEmpty && defaultConnectionQuery.isLoading) {
     return (
       <PanelEmptyState
-        title="Loading default connection..."
+        title="Loading default connection…"
         subtitle="We are checking for a default connection"
         icon={<Spinner />}
       />
     );
   }
 
+  if (storeIsEmpty && defaultConnectionQuery.isError) {
+    return <PanelError error={defaultConnectionQuery.error} />;
+  }
+
   if (storeIsEmpty && hasDefaultConnection) {
     return (
       <PanelEmptyState
-        title="Reading configuration..."
+        title="Reading configuration…"
         subtitle="We are loading the configuration from the file"
         icon={<Spinner />}
       />
@@ -102,7 +106,7 @@ function LoadDefaultConfig({ children }: PropsWithChildren) {
 function PreparingEnvironment() {
   return (
     <PanelEmptyState
-      title="Preparing environment..."
+      title="Preparing environment…"
       subtitle="We are loading all components"
       icon={<Spinner />}
     />

@@ -1,10 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import { z } from "zod";
 
 import {
   Button,
   CheckIcon,
+  Combobox,
   EmptyState,
   EmptyStateContent,
   EmptyStateDescription,
@@ -30,6 +37,7 @@ import {
 } from "@/components";
 import {
   type ColumnDefinition,
+  nearestPageOption,
   PaginationControl,
   TabularEmptyBodyControls,
   TabularFooterControls,
@@ -37,6 +45,7 @@ import {
 } from "@/components/Tabular";
 import { ExternalExportControl } from "@/components/Tabular/controls/ExportControl/ExternalExportControl";
 import Tabular from "@/components/Tabular/Tabular";
+import { useActiveSavedConnection } from "@/connections";
 import {
   type KeywordSearchRequest,
   nodeCountByNodeTypeQuery,
@@ -44,19 +53,20 @@ import {
 } from "@/connector";
 import {
   createVertexType,
+  positiveWholeNumberSchema,
   type DisplayVertex,
-  useConfiguration,
   useDisplayVertexTypeConfig,
   useDisplayVertexTypeConfigs,
   useDisplayVerticesFromVertices,
   useUpdateSchemaFromEntities,
+  useVertexTypeConfig,
   type Vertex,
   type VertexType,
 } from "@/core";
-import { useVertexTypeConfig } from "@/core/ConfigurationProvider/useConfiguration";
 import { useVertexStyling } from "@/core/StateProvider/graphStyles";
 import { useAddVertexToGraph, useHasVertexBeenAddedToGraph } from "@/hooks";
 import useTranslations from "@/hooks/useTranslations";
+import { digitStringSchema } from "@/utils";
 import {
   LABELS,
   RESERVED_ID_PROPERTY,
@@ -71,15 +81,23 @@ const DEFAULT_COLUMN = {
 export default function DataExplorer() {
   const { vertexType } = useParams();
   const navigate = useNavigate();
-  const vtConfigs = useDisplayVertexTypeConfigs().values().toArray();
+  const vtConfigs = useDisplayVertexTypeConfigs();
+  const [searchParams] = useSearchParams();
+  const pagingSearch = normalizedPagingSearch(searchParams);
 
-  if (!vertexType && vtConfigs.length > 0) {
-    navigate(`/data-explorer/${encodeURIComponent(vtConfigs[0].type)}`, {
-      replace: true,
-    });
-  }
+  useEffect(() => {
+    if (vertexType) {
+      return;
+    }
+    const firstConfig = [...vtConfigs.values()][0];
+    if (firstConfig) {
+      void navigate(`/data-explorer/${encodeURIComponent(firstConfig.type)}`, {
+        replace: true,
+      });
+    }
+  }, [navigate, vertexType, vtConfigs]);
 
-  if (vtConfigs.length === 0 || !vertexType) {
+  if (vtConfigs.size === 0 || !vertexType) {
     return (
       <Layout>
         <PanelGroup className="grid">
@@ -95,9 +113,13 @@ export default function DataExplorer() {
 
   return (
     <Layout>
-      <PanelGroup className="grid">
-        <DataExplorerContent vertexType={createVertexType(vertexType)} />
-      </PanelGroup>
+      {pagingSearch !== null ? (
+        <Navigate to={{ search: pagingSearch }} replace />
+      ) : (
+        <PanelGroup className="grid">
+          <DataExplorerContent vertexType={createVertexType(vertexType)} />
+        </PanelGroup>
+      )}
     </Layout>
   );
 }
@@ -119,21 +141,19 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
   const columns = useColumnDefinitions(vertexType);
 
   const query = useDataExplorerQuery(vertexType, pageSize, pageIndex);
-  const displayVertices = useDisplayVerticesFromVertices(
+  const displayVerticesMap = useDisplayVerticesFromVertices(
     query.data?.vertices ?? [],
-  )
-    .values()
-    .toArray();
+  );
+  const displayVertices = Array.from(displayVerticesMap.values());
 
-  const vtConfigs = useDisplayVertexTypeConfigs().values().toArray();
-  const vertexTypeOptions = vtConfigs.map(config => ({
+  const vtConfigs = useDisplayVertexTypeConfigs();
+  const vertexTypeOptions = [...vtConfigs.values()].map(config => ({
     value: config.type,
     label: config.displayLabel,
   }));
 
-  const onVertexTypeChange = (value: string | string[]) => {
-    const newType = Array.isArray(value) ? value[0] : value;
-    navigate(`/data-explorer/${encodeURIComponent(newType)}`, {
+  const onVertexTypeChange = (newType: string) => {
+    void navigate(`/data-explorer/${encodeURIComponent(newType)}`, {
       replace: true,
     });
   };
@@ -141,13 +161,12 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
   return (
     <Panel>
       <PanelHeader className="justify-between py-3">
-        <SelectField
+        <Combobox
           className="w-64"
           value={vertexType}
           onValueChange={onVertexTypeChange}
           options={vertexTypeOptions}
           label={t("node-type")}
-          labelPlacement="inner"
         />
         <div className="flex items-center gap-2">
           <DisplayNameAndDescriptionOptions vertexType={vertexType} />
@@ -176,10 +195,13 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
       >
         <TabularEmptyBodyControls>
           {query.isPending ? (
-            <PanelEmptyState title="Loading data..." icon={<Spinner />} />
+            <PanelEmptyState title="Loading data…" icon={<Spinner />} />
           ) : null}
           {query.isError ? (
-            <PanelError error={query.error} onRetry={query.refetch} />
+            <PanelError
+              error={query.error}
+              onRetry={() => void query.refetch()}
+            />
           ) : null}
           {query.data?.vertices.length === 0 && (
             <EmptyState>
@@ -207,7 +229,7 @@ function DataExplorerContent({ vertexType }: { vertexType: VertexType }) {
 }
 
 function Layout({ children }: { children: React.ReactNode }) {
-  const config = useConfiguration();
+  const savedConnection = useActiveSavedConnection();
 
   return (
     <Workspace>
@@ -215,7 +237,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         <NavBarContent>
           <NavBarTitle
             title="Data Explorer"
-            subtitle={`Connection: ${config?.displayLabel || config?.id}`}
+            subtitle={`Connection: ${savedConnection?.displayLabel || savedConnection?.id || "none"}`}
           />
           <PersistenceStatusIndicator />
         </NavBarContent>
@@ -234,7 +256,7 @@ function DisplayNameAndDescriptionOptions({
   vertexType: VertexType;
 }) {
   const t = useTranslations();
-  const vertexConfig = useVertexTypeConfig(vertexType);
+  const { vertexStyle, setVertexStyle } = useVertexStyling(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
   const selectOptions = (() => {
     const options = displayConfig.attributes.map(attr => ({
@@ -254,7 +276,6 @@ function DisplayNameAndDescriptionOptions({
     return options;
   })();
 
-  const { setVertexStyle } = useVertexStyling(vertexType);
   const onDisplayNameChange =
     (field: "name" | "longName") => (value: string | string[]) => {
       if (field === "name") {
@@ -270,7 +291,7 @@ function DisplayNameAndDescriptionOptions({
     <div className="flex flex-wrap gap-2">
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.displayNameAttribute || ""}
+        value={vertexStyle.displayNameAttribute}
         onValueChange={onDisplayNameChange("name")}
         options={selectOptions}
         label="Display Name"
@@ -278,7 +299,7 @@ function DisplayNameAndDescriptionOptions({
       />
       <SelectField
         className="w-[200px]"
-        value={vertexConfig?.longDisplayNameAttribute || ""}
+        value={vertexStyle.longDisplayNameAttribute}
         onValueChange={onDisplayNameChange("longName")}
         options={selectOptions}
         label="Display Description"
@@ -297,7 +318,7 @@ function AddToExplorerButton({ vertex }: { vertex: Vertex }) {
       disabled={isInExplorer}
       variant="outline"
       size="small"
-      onClick={addToGraph}
+      onClick={() => void addToGraph()}
       className="text-nowrap"
     >
       {isInExplorer ? <CheckIcon /> : <SendIcon />}
@@ -342,32 +363,67 @@ function useColumnDefinitions(vertexType: VertexType) {
   return columns;
 }
 
+const DEFAULT_PAGE = 1;
+const DEFAULT_PAGE_SIZE = 20;
+
+const pagingSearchParamsSchema = z.object({
+  page: digitStringSchema.pipe(positiveWholeNumberSchema).catch(DEFAULT_PAGE),
+  pageSize: digitStringSchema
+    .refine(size => size >= 1)
+    .transform(nearestPageOption)
+    .catch(DEFAULT_PAGE_SIZE),
+});
+
+/**
+ * Reads the page and page size from the URL. A page that is not a whole
+ * number of at least 1 reads as the first page. A page size of digits worth
+ * at least 1 reads as the nearest size the table offers, however large, and
+ * any other reads as the default.
+ */
+function parsePagingSearchParams(searchParams: URLSearchParams) {
+  return pagingSearchParamsSchema.parse({
+    page: searchParams.get("page"),
+    pageSize: searchParams.get("pageSize"),
+  });
+}
+
+/**
+ * The URL's search string with its page and page size written as they read,
+ * or null when the URL already says what it reads as. A paging param the URL
+ * leaves out stays out.
+ */
+function normalizedPagingSearch(searchParams: URLSearchParams): string | null {
+  const paging = parsePagingSearchParams(searchParams);
+  const normalized = new URLSearchParams(searchParams);
+  for (const key of ["page", "pageSize"] as const) {
+    if (searchParams.has(key)) {
+      normalized.set(key, String(paging[key]));
+    }
+  }
+  const search = normalized.toString();
+  return search === searchParams.toString() ? null : search;
+}
+
 function usePagingOptions() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const pageIndex = Number(searchParams.get("page") || 1) - 1;
-  const pageSize = Number(searchParams.get("pageSize") || 20);
+  const { page, pageSize } = parsePagingSearchParams(searchParams);
+  const pageIndex = page - 1;
   const onPageIndexChange = (pageIndex: number) => {
     setSearchParams(
-      prevState => {
-        const currPageSize = Number(prevState.get("pageSize") || 20);
-        return {
-          page: String(pageIndex + 1),
-          pageSize: String(currPageSize),
-        };
-      },
+      prevState => ({
+        page: String(pageIndex + 1),
+        pageSize: String(parsePagingSearchParams(prevState).pageSize),
+      }),
       { replace: true },
     );
   };
 
   const onPageSizeChange = (pageSize: number) => {
     setSearchParams(
-      prevState => {
-        const currPageIndex = Number(prevState.get("page") || 1);
-        return {
-          page: String(currPageIndex),
-          pageSize: String(pageSize),
-        };
-      },
+      prevState => ({
+        page: String(parsePagingSearchParams(prevState).page),
+        pageSize: String(pageSize),
+      }),
       { replace: true },
     );
   };

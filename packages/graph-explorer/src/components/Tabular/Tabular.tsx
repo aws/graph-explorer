@@ -19,7 +19,8 @@ import {
   TabularEmptyBodyControls,
   TabularFooterControls,
 } from "./controls";
-import tableInstanceToTabularInstance from "./helpers/tableInstanceToTabularInstance";
+import { useTabularInstance } from "./helpers/tableInstanceToTabularInstance";
+import { DEFAULT_PAGE_OPTIONS } from "./pageOptions";
 import TabularControlsProvider, {
   useTabularControl,
 } from "./TabularControlsProvider";
@@ -38,7 +39,7 @@ export const Tabular = <T extends object>({
   className,
   data,
   disablePagination,
-  paginationOptions = [10, 20, 50],
+  paginationOptions = DEFAULT_PAGE_OPTIONS,
   pageIndex = 0,
   pageSize = 10,
   onDataFilteredChange,
@@ -70,10 +71,13 @@ export const Tabular = <T extends object>({
     tableInstance.setGlobalFilter(globalSearch);
   }, [globalSearch, tableInstance]);
 
-  const tabularInstance = tableInstanceToTabularInstance(
-    tableInstance,
-    tabularContentProps,
-  );
+  // A new handle on every render loops a parent that stores it in state.
+  const tabularInstance = useTabularInstance(tableInstance, {
+    data,
+    disablePagination,
+    paginationOptions,
+    ...useTabularOptions,
+  });
 
   // This hook is only triggered when filter change
   useDeepCompareEffect(() => {

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { logger } from "@/utils";
 
@@ -20,9 +20,9 @@ describe("createInMemorySessionStorage", () => {
 });
 
 describe("resolveSessionStorage", () => {
-  // The default test environment is non-DOM, so globalThis.sessionStorage is
-  // undefined and resolveSessionStorage exercises the in-memory fallback.
   test("warns and falls back to in-memory storage when sessionStorage is unavailable", () => {
+    vi.stubGlobal("sessionStorage", undefined);
+
     const storage = resolveSessionStorage();
 
     expect(vi.mocked(logger.warn)).toHaveBeenCalledOnce();

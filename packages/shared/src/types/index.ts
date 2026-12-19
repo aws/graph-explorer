@@ -7,25 +7,36 @@ export const neptuneServiceTypeOptions = [
 ] as const;
 export type NeptuneServiceType = (typeof neptuneServiceTypeOptions)[number];
 
+/** Whether text is an AWS region name, such as `us-east-1`, `us-gov-west-1`, `cn-north-1`, or `eusc-de-east-1`. */
+export function isAwsRegionName(text: string): boolean {
+  return /^[a-z]+(-[a-z]+)+-\d+$/.test(text);
+}
+
+export const logLevelOptions = [
+  "error",
+  "warn",
+  "info",
+  "debug",
+  "trace",
+] as const;
+export type LogLevel = (typeof logLevelOptions)[number];
+
 export type ConnectionConfig = {
   /**
-   * Base URL to access to the database through HTTPs endpoints
+   * The URL of the graph database endpoint.
    */
-  url: string;
+  graphDbUrl: string;
+  /**
+   * Absent or `true` sends requests through the Graph Explorer server. `false`
+   * is a direct connection, where the browser calls `graphDbUrl`
+   * itself.
+   */
+  proxyConnection?: boolean;
   /**
    * Choose between gremlin or sparQL engines.
    * By default, it uses gremlin
    */
   queryEngine?: QueryEngine;
-  /**
-   * If the service is Neptune,
-   * all requests should be sent through the nodejs proxy-server.
-   */
-  proxyConnection?: boolean;
-  /**
-   * If it is Neptune, the URL of the database.
-   */
-  graphDbUrl?: string;
   /**
    * If it is Neptune, it could need authentication.
    */
@@ -51,4 +62,10 @@ export type ConnectionConfig = {
    * This value overrides the app wide default limit.
    */
   nodeExpansionLimit?: number;
+};
+
+/** Legacy connection config that may still exist in stored data. */
+export type LegacyConnectionConfig = Omit<ConnectionConfig, "graphDbUrl"> & {
+  graphDbUrl?: string;
+  url?: string;
 };

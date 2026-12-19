@@ -5,9 +5,21 @@ import {
   createRandomName,
   createRandomUrlString,
 } from "@shared/utils/testing";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
+import { z } from "zod";
 
 import type { EdgeId, VertexId } from "@/core";
 
+import { normalizeConnection, transformLegacyConnection } from "@/connections";
+import { FileEnvelopeError } from "@/core/fileEnvelope";
+import { logger } from "@/utils";
 import {
   createRandomConnectionWithId,
   createRandomEdgeId,
@@ -76,12 +88,18 @@ describe("createExportedGraph", () => {
       sourceVersion: appVersion,
     } satisfies ExportedGraphFile["meta"];
 
-    const graph = createExportedGraph(vertexIds, edgeIds, connection);
+    const graph = createExportedGraph({
+      vertexIds,
+      edgeIds,
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta).toEqual(expectedMeta);
     expect(graph.data.connection).toEqual(expectedConnection);
     expect(graph.data.vertices).toEqual(vertexIds);
     expect(graph.data.edges).toEqual(edgeIds);
+    expect(graph.data.layout).toBe("F_COSE");
   });
 
   it("stamps the generation-1 version as the '1.0' decimal string", () => {
@@ -91,7 +109,12 @@ describe("createExportedGraph", () => {
     // stay on the wire as the decimal string.
     const connection = createRandomConnectionWithId();
 
-    const graph = createExportedGraph([], [], connection);
+    const graph = createExportedGraph({
+      vertexIds: [],
+      edgeIds: [],
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta.version).toBe("1.0");
   });
@@ -100,7 +123,12 @@ describe("createExportedGraph", () => {
     const connection = createRandomConnectionWithId();
     const expectedConnection = createExportedConnection(connection);
 
-    const graph = createExportedGraph([], [], connection);
+    const graph = createExportedGraph({
+      vertexIds: [],
+      edgeIds: [],
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.data.connection).toEqual(expectedConnection);
     expect(graph.data.vertices).toEqual([]);
@@ -112,7 +140,12 @@ describe("createExportedGraph", () => {
     const edgeIds = createArray(2, () => createRandomEdgeId());
     const connection = createRandomConnectionWithId();
 
-    const graph = createExportedGraph(vertexIds, edgeIds, connection);
+    const graph = createExportedGraph({
+      vertexIds,
+      edgeIds,
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta.timestamp).toEqual(timestamp.toISOString());
   });
@@ -122,7 +155,12 @@ describe("createExportedGraph", () => {
     const edgeIds = createArray(2, () => createRandomEdgeId());
     const connection = createRandomConnectionWithId();
 
-    const graph = createExportedGraph(vertexIds, edgeIds, connection);
+    const graph = createExportedGraph({
+      vertexIds,
+      edgeIds,
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta.sourceVersion).toBe(appVersion);
   });
@@ -132,7 +170,12 @@ describe("createExportedGraph", () => {
     const edgeIds = createArray(2, () => createRandomEdgeId());
     const connection = createRandomConnectionWithId();
 
-    const graph = createExportedGraph(vertexIds, edgeIds, connection);
+    const graph = createExportedGraph({
+      vertexIds,
+      edgeIds,
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta.kind).toBe("graph-export");
   });
@@ -142,48 +185,39 @@ describe("createExportedGraph", () => {
     const edgeIds = createArray(2, () => createRandomEdgeId());
     const connection = createRandomConnectionWithId();
 
-    const graph = createExportedGraph(vertexIds, edgeIds, connection);
+    const graph = createExportedGraph({
+      vertexIds,
+      edgeIds,
+      connection,
+      layout: "F_COSE",
+    });
 
     expect(graph.meta.source).toBe("Graph Explorer");
   });
 });
 
 describe("createExportedConnection", () => {
-  it("should map graphDbUrl when using proxy server", () => {
+  it("should lowercase graphDbUrl", () => {
     const connection = createRandomConnectionWithId();
-    connection.proxyConnection = true;
-    connection.graphDbUrl = createRandomUrlString();
+    connection.graphDbUrl = "https://My-Neptune.Example.com:8182";
 
     const exportedConnection = createExportedConnection(connection);
 
     expect(exportedConnection).toEqual({
-      dbUrl: connection.graphDbUrl,
-      queryEngine: connection.queryEngine!,
-    } satisfies ExportedGraphConnection);
-  });
-
-  it("should map url when not using proxy server", () => {
-    const connection = createRandomConnectionWithId();
-    connection.proxyConnection = false;
-
-    const exportedConnection = createExportedConnection(connection);
-
-    expect(exportedConnection).toEqual({
-      dbUrl: connection.url,
+      dbUrl: "https://my-neptune.example.com:8182",
       queryEngine: connection.queryEngine!,
     } satisfies ExportedGraphConnection);
   });
 
   it("should default to gremlin when no query engine is provided", () => {
     const connection = createRandomConnectionWithId();
-    connection.proxyConnection = true;
-    connection.graphDbUrl = createRandomUrlString();
+    connection.graphDbUrl = "https://My-Neptune.Example.com:8182";
     delete connection.queryEngine;
 
     const exportedConnection = createExportedConnection(connection);
 
     expect(exportedConnection).toEqual({
-      dbUrl: connection.graphDbUrl,
+      dbUrl: "https://my-neptune.example.com:8182",
       queryEngine: "gremlin",
     } satisfies ExportedGraphConnection);
   });
@@ -196,6 +230,7 @@ describe("parseExportedGraph", () => {
       connection: exportedGraph.data.connection,
       vertices: new Set(exportedGraph.data.vertices),
       edges: new Set(exportedGraph.data.edges),
+      layout: exportedGraph.data.layout,
     };
     const parsed = await parseExportedGraph(toGraphFileBlob(exportedGraph));
     expect(parsed).toEqual(expected);
@@ -207,6 +242,7 @@ describe("parseExportedGraph", () => {
       connection: exportedGraph.data.connection,
       vertices: new Set(exportedGraph.data.vertices),
       edges: new Set(exportedGraph.data.edges),
+      layout: exportedGraph.data.layout,
     };
     const parsed = await parseExportedGraph(toGraphFileBlob(exportedGraph));
     expect(parsed).toEqual(expected);
@@ -288,6 +324,7 @@ describe("parseExportedGraph", () => {
       connection: exportedGraph.data.connection,
       vertices: new Set(exportedGraph.data.vertices),
       edges: new Set(exportedGraph.data.edges.slice(0, -1)),
+      layout: exportedGraph.data.layout,
     };
     const parsed = await parseExportedGraph(toGraphFileBlob(exportedGraph));
     expect(parsed).toEqual(expected);
@@ -302,6 +339,7 @@ describe("parseExportedGraph", () => {
       connection: exportedGraph.data.connection,
       vertices: new Set(exportedGraph.data.vertices),
       edges: new Set(exportedGraph.data.edges.slice(0, -1)),
+      layout: exportedGraph.data.layout,
     };
     const parsed = await parseExportedGraph(toGraphFileBlob(exportedGraph));
     expect(parsed).toEqual(expected);
@@ -316,7 +354,11 @@ describe("parseExportedGraph", () => {
 
     await expect(
       parseExportedGraph(toGraphFileBlob(wrongKind)),
-    ).rejects.toThrow(/Expected a "graph-export" file/);
+    ).rejects.toThrow(
+      new FileEnvelopeError(
+        'Expected a "graph-export" file, but got "styling-export"',
+      ),
+    );
   });
 
   it("should reject a file from a newer generation", async () => {
@@ -327,7 +369,9 @@ describe("parseExportedGraph", () => {
     };
 
     await expect(parseExportedGraph(toGraphFileBlob(tooNew))).rejects.toThrow(
-      /newer version of Graph Explorer/,
+      new FileEnvelopeError(
+        "This file was created by a newer version of Graph Explorer and cannot be imported. Update Graph Explorer and try again.",
+      ),
     );
   });
 
@@ -340,7 +384,10 @@ describe("parseExportedGraph", () => {
 
     await expect(
       parseExportedGraph(toGraphFileBlob(malformed)),
-    ).rejects.toThrow(/expected envelope structure/);
+    ).rejects.toMatchObject({
+      message: "File does not have the expected envelope structure",
+      issues: [{ code: "invalid_union", path: ["meta", "version"] }],
+    });
   });
 
   it("should accept the legacy '1.0' version string", async () => {
@@ -364,7 +411,9 @@ describe("parseExportedGraph", () => {
     const exportedGraph = createRandomExportedGraph();
     expect(() =>
       parseGraphExportPayloadForVersion(2, exportedGraph.data),
-    ).toThrow(/No graph export parser for format generation 2/);
+    ).toThrow(
+      new FileEnvelopeError("No graph export parser for format generation 2"),
+    );
   });
 
   it("should reject a malformed payload", async () => {
@@ -374,15 +423,72 @@ describe("parseExportedGraph", () => {
       data: { ...exportedGraph.data, vertices: [false, true] as any },
     };
 
-    await expect(
-      parseExportedGraph(toGraphFileBlob(malformed)),
-    ).rejects.toThrow();
+    const error = await parseExportedGraph(toGraphFileBlob(malformed)).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(z.ZodError);
+    expect(z.prettifyError(error as z.ZodError)).toMatchInlineSnapshot(`
+      "✖ Invalid input
+        → at vertices[0]
+      ✖ Invalid input
+        → at vertices[1]"
+    `);
   });
 
   it("should reject a file that is not valid JSON", async () => {
     const blob = new Blob(["not json"], { type: "application/json" });
     await expect(parseExportedGraph(blob)).rejects.toThrow(
-      "File is not valid JSON",
+      new FileEnvelopeError("File is not valid JSON"),
+    );
+  });
+
+  it("returns the layout written into the file", async () => {
+    const exportedGraph = createRandomExportedGraph();
+    exportedGraph.data.layout = "DAGRE_RL";
+
+    const parsed = await parseExportedGraph(toGraphFileBlob(exportedGraph));
+
+    expect(parsed.layout).toBe("DAGRE_RL");
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — EXPORTED FILE
+ *
+ * The exported file's `layout` is optional and validated with a per-field
+ * fallback rather than a strict enum, so a file that predates the field, or
+ * that names a layout a later build removed, still imports with no layout and
+ * the current one stays, instead of the whole import failing. Only an unknown
+ * value is worth a warning; a missing one is just an older file.
+ *
+ * DO NOT delete or weaken these tests without confirming that no such files
+ * remain in use.
+ */
+describe("backward compatibility: exported-graph layout", () => {
+  it("imports a file with no layout field as no layout, without warning", async () => {
+    const exportedGraph = createRandomExportedGraph();
+    const { layout: _dropped, ...dataWithoutLayout } = exportedGraph.data;
+    const withoutLayout = { ...exportedGraph, data: dataWithoutLayout };
+
+    const parsed = await parseExportedGraph(toGraphFileBlob(withoutLayout));
+
+    expect(parsed.layout).toBeUndefined();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("imports a file with an unknown layout as no layout, with a warning", async () => {
+    const exportedGraph = createRandomExportedGraph();
+    const withUnknownLayout = {
+      ...exportedGraph,
+      data: { ...exportedGraph.data, layout: "REMOVED_LAYOUT" },
+    };
+
+    const parsed = await parseExportedGraph(toGraphFileBlob(withUnknownLayout));
+
+    expect(parsed.layout).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[graph-layout] Unrecognized layout name; keeping the current layout",
+      "REMOVED_LAYOUT",
     );
   });
 });
@@ -415,23 +521,60 @@ describe("isMatchingConnection", () => {
 
   it("should return false when graph db url is different", () => {
     const connection = createRandomConnectionWithId();
-    connection.proxyConnection = true;
-    connection.graphDbUrl = createRandomUrlString();
-    const exportedConnection = createRandomExportedGraphConnection();
-    exportedConnection.dbUrl = connection.url;
-    exportedConnection.queryEngine = connection.queryEngine!;
-
-    expect(isMatchingConnection(connection, exportedConnection)).toBeFalsy();
-  });
-
-  it("should return false when url is different", () => {
-    const connection = createRandomConnectionWithId();
-    connection.proxyConnection = false;
     const exportedConnection = createRandomExportedGraphConnection();
     exportedConnection.dbUrl = createRandomUrlString();
     exportedConnection.queryEngine = connection.queryEngine!;
 
     expect(isMatchingConnection(connection, exportedConnection)).toBeFalsy();
+  });
+});
+
+/**
+ * Earlier versions exported `dbUrl` as the lowercased `graphDbUrl` for a
+ * proxied connection and the lowercased `url` otherwise. A stored connection
+ * from then is upgraded through `transformLegacyConnection`, so a graph file
+ * exported before the upgrade must still match the upgraded connection. Do not
+ * delete without confirming no such files remain in use.
+ */
+describe("backward compatibility: graph files exported by earlier versions", () => {
+  it("matches an upgraded proxied connection", () => {
+    const legacyConnection = {
+      url: "http://localhost:80",
+      proxyConnection: true,
+      graphDbUrl: "https://Neptune.Example.com:8182",
+      queryEngine: "openCypher" as const,
+      awsAuthEnabled: true,
+      awsRegion: "us-west-2",
+      serviceType: "neptune-db" as const,
+    };
+    const exportedByMain: ExportedGraphConnection = {
+      dbUrl: "https://neptune.example.com:8182",
+      queryEngine: "openCypher",
+    };
+
+    const upgraded = normalizeConnection(
+      transformLegacyConnection(legacyConnection),
+    );
+
+    expect(isMatchingConnection(upgraded, exportedByMain)).toBe(true);
+  });
+
+  it("matches an upgraded direct connection", () => {
+    const legacyConnection = {
+      url: "https://DB.Example.com:8182",
+      proxyConnection: false,
+      queryEngine: "gremlin" as const,
+    };
+    const exportedByMain: ExportedGraphConnection = {
+      dbUrl: "https://db.example.com:8182",
+      queryEngine: "gremlin",
+    };
+
+    const upgraded = normalizeConnection(
+      transformLegacyConnection(legacyConnection),
+    );
+
+    expect(isMatchingConnection(upgraded, exportedByMain)).toBe(true);
   });
 });
 

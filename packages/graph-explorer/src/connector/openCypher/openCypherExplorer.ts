@@ -1,6 +1,9 @@
-import type { FeatureFlags, NormalizedConnection } from "@/core";
+import type { NeptuneServiceType } from "@shared/types";
 
-import { createLoggerFromConnection } from "@/core/connector";
+import type { NormalizedConnection } from "@/connections";
+import type { FeatureFlags } from "@/core";
+
+import { serverLogger } from "@/core/connector";
 import { env, logger } from "@/utils";
 import { DEFAULT_SERVICE_TYPE } from "@/utils/constants";
 
@@ -23,12 +26,12 @@ function _openCypherFetch(
   featureFlags: FeatureFlags,
   options?: ExplorerRequestOptions,
 ) {
-  return async (queryTemplate: string) => {
+  return async <TResult>(queryTemplate: string) => {
     logger.debug(queryTemplate);
-    return fetchDatabaseRequest(
+    return fetchDatabaseRequest<TResult>(
       connection,
       featureFlags,
-      `${connection.url}/openCypher`,
+      "openCypher",
       {
         method: "POST",
         headers: {
@@ -45,12 +48,11 @@ export function createOpenCypherExplorer(
   connection: NormalizedConnection,
   featureFlags: FeatureFlags,
 ): Explorer {
-  const remoteLogger = createLoggerFromConnection(connection);
   const serviceType = connection.serviceType || DEFAULT_SERVICE_TYPE;
   return {
     connection,
     async fetchSchema(options) {
-      remoteLogger.info("[openCypher Explorer] Fetching schema...");
+      serverLogger.info("[openCypher Explorer] Fetching schema...");
       const summary = await fetchSummary(
         serviceType,
         connection,
@@ -59,12 +61,12 @@ export function createOpenCypherExplorer(
       );
       return fetchSchema(
         _openCypherFetch(connection, featureFlags, options),
-        remoteLogger,
+        serverLogger,
         summary,
       );
     },
     async fetchVertexCountsByType(req, options) {
-      remoteLogger.info(
+      serverLogger.info(
         "[openCypher Explorer] Fetching vertex counts by type...",
       );
       return fetchVertexTypeCounts(
@@ -73,46 +75,46 @@ export function createOpenCypherExplorer(
       );
     },
     async fetchNeighbors(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching neighbors...");
+      serverLogger.info("[openCypher Explorer] Fetching neighbors...");
       return fetchNeighbors(
         _openCypherFetch(connection, featureFlags, options),
         req,
       );
     },
     async neighborCounts(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching neighbors count...");
+      serverLogger.info("[openCypher Explorer] Fetching neighbors count...");
       return neighborCounts(
         _openCypherFetch(connection, featureFlags, options),
         req,
       );
     },
     async keywordSearch(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching keyword search...");
+      serverLogger.info("[openCypher Explorer] Fetching keyword search...");
       return keywordSearch(
         _openCypherFetch(connection, featureFlags, options),
         req,
       );
     },
     async vertexDetails(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching vertex details...");
+      serverLogger.info("[openCypher Explorer] Fetching vertex details...");
       return vertexDetails(
         _openCypherFetch(connection, featureFlags, options),
         req,
       );
     },
     async edgeDetails(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching edge details...");
+      serverLogger.info("[openCypher Explorer] Fetching edge details...");
       return edgeDetails(
         _openCypherFetch(connection, featureFlags, options),
         req,
       );
     },
     async rawQuery(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching raw query...");
+      serverLogger.info("[openCypher Explorer] Fetching raw query...");
       return rawQuery(_openCypherFetch(connection, featureFlags, options), req);
     },
     async fetchEdgeConnections(req, options) {
-      remoteLogger.info("[openCypher Explorer] Fetching edge connections...");
+      serverLogger.info("[openCypher Explorer] Fetching edge connections...");
       return fetchEdgeConnections(
         _openCypherFetch(connection, featureFlags, options),
         req,
@@ -121,35 +123,58 @@ export function createOpenCypherExplorer(
   } satisfies Explorer;
 }
 
+/** Response of Neptune Database's `pg/statistics/summary` endpoint. */
+type NeptuneDbSummaryResponse = { payload: { graphSummary: GraphSummary } };
+
+/** Response of Neptune Analytics' `summary` endpoint. */
+type NeptuneAnalyticsSummaryResponse = { graphSummary: GraphSummary };
+
 async function fetchSummary(
-  serviceType: string,
+  serviceType: NeptuneServiceType,
   connection: NormalizedConnection,
   featureFlags: FeatureFlags,
   options?: RequestInit,
 ) {
   try {
-    const endpoint =
-      serviceType === DEFAULT_SERVICE_TYPE
-        ? `${connection.url}/pg/statistics/summary?mode=basic`
-        : `${connection.url}/summary?mode=basic`;
-    const response = await fetchDatabaseRequest(
+    if (serviceType === DEFAULT_SERVICE_TYPE) {
+      return await fetchNeptuneDbSummary(connection, featureFlags, options);
+    }
+    return await fetchNeptuneAnalyticsSummary(
       connection,
       featureFlags,
-      endpoint,
-      {
-        method: "GET",
-        ...options,
-      },
-    );
-
-    return (
-      (response.payload
-        ? (response.payload.graphSummary as GraphSummary)
-        : (response.graphSummary as GraphSummary)) || undefined
+      options,
     );
   } catch (e) {
     if (env.DEV) {
       logger.error("[Summary API]", e);
     }
   }
+}
+
+async function fetchNeptuneDbSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneDbSummaryResponse>(
+    connection,
+    featureFlags,
+    "pg/statistics/summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.payload.graphSummary;
+}
+
+async function fetchNeptuneAnalyticsSummary(
+  connection: NormalizedConnection,
+  featureFlags: FeatureFlags,
+  options?: RequestInit,
+) {
+  const response = await fetchDatabaseRequest<NeptuneAnalyticsSummaryResponse>(
+    connection,
+    featureFlags,
+    "summary?mode=basic",
+    { method: "GET", ...options },
+  );
+  return response.graphSummary;
 }

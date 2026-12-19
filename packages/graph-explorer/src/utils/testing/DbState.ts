@@ -1,11 +1,14 @@
+import type { SavedConnection } from "@/connections";
 import type { Explorer } from "@/connector";
 import type { SchemaViewLayout } from "@/core/StateProvider/schemaViewLayoutDefaults";
 
 import {
-  activeConfigurationAtom,
+  activeConnectionIdAtom,
   allGraphSessionsAtom,
+  allowLoggingDbQueryAtom,
   type AppStore,
-  configurationAtom,
+  savedConnectionsAtom,
+  defaultNeighborExpansionLimitAtom,
   type Edge,
   type EdgeId,
   type EdgeStyleStorage,
@@ -14,7 +17,6 @@ import {
   edgesTypesFilteredAtom,
   type EdgeType,
   explorerForTestingAtom,
-  type GraphSessionStorageModel,
   type GraphViewLayout,
   graphViewLayoutAtom,
   mapEdgeToTypeConfig,
@@ -22,7 +24,6 @@ import {
   nodesAtom,
   nodesFilteredIdsAtom,
   nodesTypesFilteredAtom,
-  type RawConfiguration,
   schemaAtom,
   type SchemaStorageModel,
   schemaViewLayoutAtom,
@@ -40,7 +41,7 @@ import { createMockExplorer } from "./createMockExplorer";
 import {
   createRandomEdge,
   createRandomGraphViewLayout,
-  createRandomRawConfiguration,
+  createRandomSavedConnection,
   createRandomSchema,
   createRandomSchemaViewLayout,
   createRandomVertex,
@@ -55,8 +56,11 @@ import {
  */
 export class DbState {
   #activeSchema: SchemaStorageModel | null;
-  #graphSession: GraphSessionStorageModel | undefined;
-  activeConfig: RawConfiguration;
+  #hasActiveConnection = true;
+  #inactiveConnections: SavedConnection[] = [];
+  #allowLoggingDbQuery: boolean | undefined;
+  #defaultNeighborExpansionLimit: number | undefined;
+  activeConnection: SavedConnection;
   vertexStyles: Map<VertexType, VertexStyleStorage>;
   edgeStyles: Map<EdgeType, EdgeStyleStorage>;
   graphViewLayout: GraphViewLayout;
@@ -75,7 +79,7 @@ export class DbState {
   constructor(explorer: Explorer = createMockExplorer()) {
     this.#activeSchema = createRandomSchema();
 
-    this.activeConfig = createRandomRawConfiguration();
+    this.activeConnection = createRandomSavedConnection();
 
     this.vertexStyles = createRandomVertexStyles();
     this.edgeStyles = createRandomEdgeStyles();
@@ -112,9 +116,15 @@ export class DbState {
     return this;
   }
 
-  /** Sets the persisted graph session independently from the current graph. */
-  withGraphSession(graphSession: GraphSessionStorageModel) {
-    this.#graphSession = graphSession;
+  /** Simulates a fresh deployment with no connection configured as active. */
+  withNoActiveConnection() {
+    this.#hasActiveConnection = false;
+    return this;
+  }
+
+  /** Stores a connection alongside the active one without activating it. */
+  addInactiveConnection(connection: SavedConnection) {
+    this.#inactiveConnections.push(connection);
     return this;
   }
 
@@ -223,22 +233,43 @@ export class DbState {
     return this;
   }
 
+  /* Settings Helpers */
+
+  /** Sets whether the proxy server logs the generated database queries. */
+  withAllowLoggingDbQuery(allowed: boolean) {
+    this.#allowLoggingDbQuery = allowed;
+    return this;
+  }
+
+  /** Sets the default limit for neighbor expansion. */
+  withDefaultNeighborExpansionLimit(limit: number) {
+    this.#defaultNeighborExpansionLimit = limit;
+    return this;
+  }
+
   /** Applies the state to the given Jotai store. */
   applyTo(store: AppStore) {
-    // Config
+    // Connections
     store.set(
-      configurationAtom,
-      new Map([[this.activeConfig.id, this.activeConfig]]),
+      savedConnectionsAtom,
+      new Map(
+        [this.activeConnection, ...this.#inactiveConnections].map(
+          connection => [connection.id, connection],
+        ),
+      ),
     );
     if (this.#activeSchema) {
       store.set(
         schemaAtom,
-        new Map([[this.activeConfig.id, this.#activeSchema]]),
+        new Map([[this.activeConnection.id, this.#activeSchema]]),
       );
     } else {
       store.set(schemaAtom, new Map());
     }
-    store.set(activeConfigurationAtom, this.activeConfig.id);
+    store.set(
+      activeConnectionIdAtom,
+      this.#hasActiveConnection ? this.activeConnection.id : null,
+    );
 
     // Styling
     store.set(userVertexStylesAtom, this.vertexStyles);
@@ -263,10 +294,11 @@ export class DbState {
       allGraphSessionsAtom,
       new Map([
         [
-          this.activeConfig.id,
-          this.#graphSession ?? {
+          this.activeConnection.id,
+          {
             vertices: new Set(this.vertices.map(v => v.id)),
             edges: new Set(this.edges.map(e => e.id)),
+            layout: this.graphViewLayout.layoutAlgorithm,
           },
         ],
       ]),
@@ -274,5 +306,16 @@ export class DbState {
 
     // Explorer
     store.set(explorerForTestingAtom, this.explorer);
+
+    // Settings, left at their defaults unless a test sets them
+    if (this.#allowLoggingDbQuery !== undefined) {
+      store.set(allowLoggingDbQueryAtom, this.#allowLoggingDbQuery);
+    }
+    if (this.#defaultNeighborExpansionLimit !== undefined) {
+      store.set(
+        defaultNeighborExpansionLimitAtom,
+        this.#defaultNeighborExpansionLimit,
+      );
+    }
   }
 }

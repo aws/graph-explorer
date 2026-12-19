@@ -1,28 +1,42 @@
 // @vitest-environment happy-dom
+
 import type { QueryEngine } from "@shared/types";
 
 import { createRandomDate, createRandomName } from "@shared/utils/testing";
+import { act as actOnStore } from "@testing-library/react";
+import { describe, expect, it } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { getDisplayValueForScalar } from "@/connector/entities";
 import {
-  activeConfigurationAtom,
+  activeConnectionIdAtom,
   type AppStore,
-  configurationAtom,
+  savedConnectionsAtom,
   createVertex,
   createVertexId,
   createVertexType,
   type DisplayAttribute,
+  displayVertexSelector,
+  getAppStore,
   getRawId,
+  nodesAtom,
   schemaAtom,
   type SchemaStorageModel,
   useDisplayVertexFromVertex,
+  useDisplayVerticesFromVertices,
+  useDisplayVerticesInCanvas,
+  userVertexStylesAtom,
   type Vertex,
 } from "@/core";
-import { formatDate, LABELS } from "@/utils";
 import {
-  createRandomRawConfiguration,
+  formatDate,
+  LABELS,
+  RESERVED_ID_PROPERTY,
+  RESERVED_TYPES_PROPERTY,
+} from "@/utils";
+import {
+  createRandomSavedConnection,
   createRandomSchema,
   createRandomVertex,
   createRandomVertexId,
@@ -91,6 +105,19 @@ describe("useDisplayVertexFromVertex", () => {
     expect(result.current.displayTypes).toStrictEqual(userPrefs.displayLabel);
   });
 
+  it("falls back to the type when the stored display label is empty", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+    dbState.addVertexStyle(vertex.type, { displayLabel: "" });
+
+    const { result } = renderHookWithState(
+      () => useDisplayVertexFromVertex(vertex),
+      dbState,
+    );
+
+    expect(result.current.displayTypes).toStrictEqual(vertex.type);
+  });
+
   it("should have display types that list all types in gremlin", () => {
     const vertex = createRandomVertex();
     const schema = createRandomSchema();
@@ -154,17 +181,16 @@ describe("useDisplayVertexFromVertex", () => {
     const vertex = createRandomVertex();
     const schema = createRandomSchema();
 
+    const created = createRandomDate();
     vertex.attributes = {
       ...vertex.attributes,
-      created: createRandomDate(),
+      created,
     };
 
     const actualAttribute = act(vertex, withSchema(schema)).attributes.find(
       attr => attr.name === "created",
     );
-    expect(actualAttribute?.displayValue).toStrictEqual(
-      formatDate(new Date(vertex.attributes.created as any)),
-    );
+    expect(actualAttribute?.displayValue).toStrictEqual(formatDate(created));
   });
 
   it("should not add missing attributes from schema config", () => {
@@ -217,11 +243,11 @@ describe("useDisplayVertexFromVertex", () => {
   }
 
   function withSchema(schema: SchemaStorageModel) {
-    const config = createRandomRawConfiguration();
+    const config = createRandomSavedConnection();
     return (store: AppStore) => {
-      store.set(configurationAtom, new Map([[config.id, config]]));
+      store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConfigurationAtom, config.id);
+      store.set(activeConnectionIdAtom, config.id);
     };
   }
 
@@ -229,12 +255,282 @@ describe("useDisplayVertexFromVertex", () => {
     schema: SchemaStorageModel,
     queryEngine: QueryEngine,
   ) {
-    const config = createRandomRawConfiguration();
+    const config = createRandomSavedConnection();
     config.connection!.queryEngine = queryEngine;
     return (store: AppStore) => {
-      store.set(configurationAtom, new Map([[config.id, config]]));
+      store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConfigurationAtom, config.id);
+      store.set(activeConnectionIdAtom, config.id);
     };
   }
+});
+
+describe("useDisplayVerticesFromVertices", () => {
+  it("maps vertices that are not on the canvas", () => {
+    const first = createRandomVertex();
+    const second = createRandomVertex();
+
+    const { result } = renderHookWithState(() =>
+      useDisplayVerticesFromVertices([first, second]),
+    );
+
+    expect(
+      Array.from(result.current, ([id, vertex]) => [id, vertex.displayTypes]),
+    ).toStrictEqual([
+      [first.id, first.type],
+      [second.id, second.type],
+    ]);
+  });
+
+  it("uses the display label from user styles", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+
+    const vtConfig = createRandomVertexTypeConfig();
+    vtConfig.type = vertex.type;
+    vtConfig.displayLabel = createRandomName("schema");
+    dbState.activeSchema.vertices.push(vtConfig);
+
+    const userPrefs = createRandomVertexStyleStorage();
+    userPrefs.type = vertex.type;
+    userPrefs.displayLabel = createRandomName("userPrefs");
+    dbState.vertexStyles.set(userPrefs.type, userPrefs);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesFromVertices([vertex]),
+      dbState,
+    );
+
+    expect(result.current.get(vertex.id)?.displayTypes).toStrictEqual(
+      userPrefs.displayLabel,
+    );
+  });
+});
+
+describe("useDisplayVerticesInCanvas", () => {
+  it("keeps an unchanged vertex's display object when another vertex is added", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(vertex.id);
+
+    const added = createRandomVertex();
+    actOnStore(() => {
+      getAppStore().set(nodesAtom, prev => new Map(prev).set(added.id, added));
+    });
+
+    expect(result.current.has(added.id)).toBe(true);
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("follows a canvas vertex replaced under the same id", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+    dbState.addVertexToGraph(vertex);
+    const attributeName = createRandomName("attribute");
+    const attributeValue = createRandomName("value");
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(nodesAtom, prev =>
+        new Map(prev).set(vertex.id, {
+          ...vertex,
+          attributes: { ...vertex.attributes, [attributeName]: attributeValue },
+        }),
+      );
+    });
+
+    expect(
+      result.current
+        .get(vertex.id)
+        ?.attributes.find(attribute => attribute.name === attributeName)
+        ?.displayValue,
+    ).toBe(attributeValue);
+  });
+
+  it("adds no family entry when a canvas vertex is replaced under the same id", () => {
+    const dbState = new DbState();
+    const vertex = createRandomVertex();
+    dbState.addVertexToGraph(vertex);
+
+    renderHookWithState(() => useDisplayVerticesInCanvas(), dbState);
+    const entriesBefore = Array.from(displayVertexSelector.getParams()).length;
+
+    for (const value of ["first", "second", "third"]) {
+      actOnStore(() => {
+        getAppStore().set(nodesAtom, prev =>
+          new Map(prev).set(vertex.id, {
+            ...vertex,
+            attributes: { ...vertex.attributes, replaced: value },
+          }),
+        );
+      });
+    }
+
+    expect(Array.from(displayVertexSelector.getParams()).length).toBe(
+      entriesBefore,
+    );
+  });
+
+  it("keeps a vertex's display object when another type's style changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+    dbState.addVertexStyle(company, { color: "#00ff00" });
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const before = result.current.get(vertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, {
+          ...prev.get(company),
+          color: "#0000ff",
+          type: company,
+        }),
+      );
+    });
+
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("keeps every display object when a type's color changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const mapBefore = result.current;
+    const before = result.current.get(vertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          color: "#0000ff",
+          type: person,
+        }),
+      );
+    });
+
+    expect(result.current).toBe(mapBefore);
+    expect(result.current.get(vertex.id)).toBe(before);
+  });
+
+  it("re-derives only the edited type's vertices when a display field changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const personVertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    const companyVertex = createVertex({
+      id: createRandomVertexId(),
+      types: [company],
+    });
+    dbState.addVertexToGraph(personVertex);
+    dbState.addVertexToGraph(companyVertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+    const companyBefore = result.current.get(companyVertex.id);
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          displayNameAttribute: RESERVED_TYPES_PROPERTY,
+          type: person,
+        }),
+      );
+    });
+
+    const personAfter = result.current.get(personVertex.id);
+    expect(personAfter?.displayName).toBe(personAfter?.displayTypes);
+    expect(result.current.get(companyVertex.id)).toBe(companyBefore);
+  });
+
+  it("re-derives a vertex when any of its types' display label changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const company = createVertexType("Company");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person, company],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(company, {
+          ...prev.get(company),
+          displayLabel: "Firm",
+          type: company,
+        }),
+      );
+    });
+
+    expect(result.current.get(vertex.id)?.displayTypes).toBe("Person, Firm");
+  });
+
+  it("re-derives a vertex when its type's description attribute changes", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    const vertex = createVertex({
+      id: createRandomVertexId(),
+      types: [person],
+    });
+    dbState.addVertexToGraph(vertex);
+
+    const { result } = renderHookWithState(
+      () => useDisplayVerticesInCanvas(),
+      dbState,
+    );
+
+    actOnStore(() => {
+      getAppStore().set(userVertexStylesAtom, prev =>
+        new Map(prev).set(person, {
+          ...prev.get(person),
+          longDisplayNameAttribute: RESERVED_ID_PROPERTY,
+          type: person,
+        }),
+      );
+    });
+
+    const after = result.current.get(vertex.id);
+    expect(after?.displayDescription).toBe(after?.displayId);
+    expect(after?.displayDescription).not.toBe(after?.displayTypes);
+  });
 });

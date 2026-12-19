@@ -1,3 +1,4 @@
+import { assert, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
 import {
@@ -7,6 +8,11 @@ import {
 } from "@/connector/queryValueError";
 
 import { createErrorDetails } from "./createErrorDetails";
+import { DatabaseTimeoutError } from "./DatabaseTimeoutError";
+import { DatabaseUnreachableError } from "./DatabaseUnreachableError";
+import { FetchTimeoutError } from "./FetchTimeoutError";
+import { InsecureDatabaseUrlError } from "./InsecureDatabaseUrlError";
+import { InvalidDatabaseUrlError } from "./InvalidDatabaseUrlError";
 import { NetworkError } from "./NetworkError";
 import { ServerConnectionError } from "./ServerConnectionError";
 
@@ -101,8 +107,9 @@ describe("createErrorDetails", () => {
     });
 
     it("includes code from Error cause when present", () => {
-      const cause = new Error("connection refused");
-      (cause as any).code = "ECONNREFUSED";
+      const cause = Object.assign(new Error("connection refused"), {
+        code: "ECONNREFUSED",
+      });
       const error = new Error("fetch failed", { cause });
       const details = createErrorDetails(error);
       expect(details.data).toBe(
@@ -116,6 +123,63 @@ describe("createErrorDetails", () => {
           2,
         ),
       );
+    });
+  });
+
+  describe("InvalidDatabaseUrlError", () => {
+    it("includes the URL in the data", () => {
+      const error = new InvalidDatabaseUrlError("localhost:8182");
+      expect(createErrorDetails(error)).toStrictEqual({
+        name: "InvalidDatabaseUrlError",
+        message:
+          "This direct Connection's database URL is not an absolute http or https URL",
+        data: JSON.stringify({ url: "localhost:8182" }, null, 2),
+      });
+    });
+  });
+
+  describe("InsecureDatabaseUrlError", () => {
+    it("includes the URL and cause in the data", () => {
+      const cause = new TypeError("Failed to fetch");
+      const error = new InsecureDatabaseUrlError(
+        "http://db.example.com:8182",
+        cause,
+      );
+      expect(createErrorDetails(error)).toStrictEqual({
+        name: "InsecureDatabaseUrlError",
+        message:
+          "This direct Connection's database URL is http, which the browser likely blocked on an https page",
+        data: JSON.stringify(
+          {
+            url: "http://db.example.com:8182",
+            cause: { name: "TypeError", message: "Failed to fetch" },
+          },
+          null,
+          2,
+        ),
+      });
+    });
+  });
+
+  describe("DatabaseUnreachableError", () => {
+    it("includes the URL and cause in the data", () => {
+      const cause = new TypeError("Failed to fetch");
+      const error = new DatabaseUnreachableError(
+        "https://db.example.com:8182/gremlin",
+        cause,
+      );
+      expect(createErrorDetails(error)).toStrictEqual({
+        name: "DatabaseUnreachableError",
+        message: "Unable to reach the database from the browser",
+        data: JSON.stringify(
+          {
+            url: "https://db.example.com:8182/gremlin",
+            cause: { name: "TypeError", message: "Failed to fetch" },
+          },
+          null,
+          2,
+        ),
+      });
     });
   });
 
@@ -258,6 +322,39 @@ describe("createErrorDetails", () => {
         name: "500 Internal Server Error",
         message: "failed",
         data: '"raw text"',
+      });
+    });
+  });
+
+  describe("DatabaseTimeoutError", () => {
+    it("uses the NetworkError branch, including the status name and data", () => {
+      const data = {
+        requestId: "abc-123",
+        code: "TimeLimitExceededException",
+        detailedMessage: "A timeout occurred during the request.",
+      };
+      const error = new DatabaseTimeoutError(
+        "A timeout occurred during the request.",
+        500,
+        data,
+        "TimeLimitExceededException",
+      );
+      expect(createErrorDetails(error)).toStrictEqual({
+        name: "500 Internal Server Error",
+        message: "A timeout occurred during the request.",
+        data: JSON.stringify(data, null, 2),
+      });
+    });
+  });
+
+  describe("FetchTimeoutError", () => {
+    it("uses the generic Error branch, including the cause as data", () => {
+      const cause = new DOMException("The signal timed out", "TimeoutError");
+      const error = new FetchTimeoutError(5000, cause);
+      expect(createErrorDetails(error)).toStrictEqual({
+        name: "FetchTimeoutError",
+        message: "The request exceeded the fetch timeout of 5,000 ms.",
+        data: JSON.stringify({ name: "TimeoutError" }, null, 2),
       });
     });
   });

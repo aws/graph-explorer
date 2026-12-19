@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+
 import type { PropsWithChildren } from "react";
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { TooltipProvider } from "../Tooltip";
 import { Button, stopPropagation } from "./Button";
@@ -63,28 +65,36 @@ describe("Button", () => {
     render(<Button disabled>Disabled</Button>);
     expect(screen.getByRole("button")).toBeDisabled();
   });
+
+  test.each(["primary", "secondary", "ghost", "outline"] as const)(
+    "should draw the shared focus ring on the %s variant",
+    variant => {
+      render(<Button variant={variant}>Focus me</Button>);
+      expect(screen.getByRole("button")).toHaveClass(
+        "focus-visible:focus-ring",
+      );
+    },
+  );
+
+  test.each(["primary", "primary-danger"] as const)(
+    "should turn the focus edge white on the filled %s variant",
+    variant => {
+      render(<Button variant={variant}>Focus me</Button>);
+      expect(screen.getByRole("button")).toHaveClass(
+        "focus-visible:outline-background",
+      );
+    },
+  );
 });
 
 describe("stopPropagation", () => {
-  test("should stop event propagation and call action", async () => {
+  test("should stop event propagation and call action", () => {
     const action = vi.fn();
     const event = {
       stopPropagation: vi.fn(),
     } as unknown as React.MouseEvent<HTMLButtonElement>;
 
-    await stopPropagation(action)(event);
-
-    expect(event.stopPropagation).toHaveBeenCalled();
-    expect(action).toHaveBeenCalled();
-  });
-
-  test("should handle async actions", async () => {
-    const action = vi.fn().mockResolvedValue(undefined);
-    const event = {
-      stopPropagation: vi.fn(),
-    } as unknown as React.MouseEvent<HTMLButtonElement>;
-
-    await stopPropagation(action)(event);
+    stopPropagation(action)(event);
 
     expect(event.stopPropagation).toHaveBeenCalled();
     expect(action).toHaveBeenCalled();

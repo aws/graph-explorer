@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+
 import { createArray } from "@shared/utils/testing";
 import { waitFor } from "@testing-library/react";
 import { useAtomValue } from "jotai";
 import { act } from "react";
+import { expect, test } from "vite-plus/test";
 
 import {
   activeGraphSessionAtom,
@@ -248,6 +250,7 @@ test("should update graph session", async () => {
   const expected: GraphSessionStorageModel = {
     vertices: new Set([node2.id]),
     edges: new Set(),
+    layout: dbState.graphViewLayout.layoutAlgorithm,
   };
 
   await waitFor(() => {

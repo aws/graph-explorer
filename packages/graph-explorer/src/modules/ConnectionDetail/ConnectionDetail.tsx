@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { RESET } from "jotai/utils";
+import { RESET, useAtomCallback } from "jotai/utils";
 import {
   ClockIcon,
   DatabaseIcon,
@@ -8,7 +8,9 @@ import {
   HammerIcon,
   LinkIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+
+import type { ConnectionId, SavedConnection } from "@/connections";
 
 import {
   Button,
@@ -41,10 +43,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { normalizeUrl, useDeleteActiveConnection } from "@/connections";
 import {
   activeSchemaSelector,
-  type ConfigurationContextProps,
-  type RawConfiguration,
+  schemaAtom,
   showDebugActionsAtom,
   useHasActiveSchema,
   useMaybeActiveSchema,
@@ -53,7 +55,6 @@ import {
   debugForcePersistenceFailure,
   debugResetPersistenceStatus,
 } from "@/core/StateProvider/persistence";
-import { useDeleteActiveConfiguration } from "@/hooks/useDeleteConfig";
 import useEntitiesCounts from "@/hooks/useEntitiesCounts";
 import { useCancelSchemaSync, useSchemaSync } from "@/hooks/useSchemaSync";
 import useTranslations from "@/hooks/useTranslations";
@@ -73,26 +74,27 @@ import {
 } from "./InfoBar";
 
 export type ConnectionDetailProps = {
-  config: ConfigurationContextProps;
+  connection: SavedConnection;
 };
 
-function ConnectionDetail({ config }: ConnectionDetailProps) {
+function ConnectionDetail({ connection }: ConnectionDetailProps) {
   const t = useTranslations();
   const [edit, setEdit] = useState(false);
 
   const { isFetching } = useSchemaSync();
 
-  const onConfigExport = () => exportConnectionWithFeedback(config);
+  const readSchema = useAtomCallback(
+    useCallback((get, _set, id: ConnectionId) => get(schemaAtom).get(id), []),
+  );
+  const onConnectionExport = () =>
+    exportConnectionWithFeedback(connection, readSchema(connection.id));
 
-  const deleteActiveConfig = useDeleteActiveConfiguration();
+  const deleteActiveConnection = useDeleteActiveConnection();
 
-  const dbUrl = config.connection
-    ? config.connection.proxyConnection
-      ? config.connection.graphDbUrl
-      : config.connection.url
-    : LABELS.MISSING_VALUE;
+  const dbUrl =
+    normalizeUrl(connection.connection?.graphDbUrl) || LABELS.MISSING_VALUE;
 
-  const connectionName = config.displayLabel || config.id;
+  const connectionName = connection.displayLabel || connection.id;
 
   return (
     <Panel>
@@ -107,7 +109,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
             variant="ghost"
             size="icon"
             disabled={isFetching}
-            onClick={onConfigExport}
+            onClick={onConnectionExport}
           >
             <TrayArrowIcon />
           </Button>
@@ -124,8 +126,8 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
           <ConnectionDeleteButton
             connectionName={connectionName}
             isSync={isFetching}
-            deleteActiveConfig={deleteActiveConfig}
-            saveCopy={onConfigExport}
+            deleteActiveConnection={deleteActiveConnection}
+            saveCopy={onConnectionExport}
           />
         </PanelHeaderActions>
       </PanelHeader>
@@ -140,14 +142,16 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
               <InfoItemValue>{t("query-language")}</InfoItemValue>
             </InfoItemContent>
           </InfoItem>
-          <InfoItem>
+          <InfoItem className="min-w-0">
             <InfoItemIcon>
               <LinkIcon />
             </InfoItemIcon>
 
-            <InfoItemContent>
+            <InfoItemContent className="min-w-0">
               <InfoItemLabel>Database URL</InfoItemLabel>
-              <InfoItemValue>{dbUrl}</InfoItemValue>
+              <InfoItemValue className="line-clamp-2 break-all" title={dbUrl}>
+                {dbUrl}
+              </InfoItemValue>
             </InfoItemContent>
           </InfoItem>
         </InfoBar>
@@ -169,7 +173,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
         <NotInProduction featureFlag={showDebugActionsAtom}>
           <DebugActions />
         </NotInProduction>
-        <MainContentLayout config={config} />
+        <MainContentLayout connection={connection} />
         <Dialog open={edit} onOpenChange={setEdit}>
           <DialogContent>
             <DialogHeader>
@@ -180,7 +184,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
             </DialogHeader>
             <CreateConnection
               onClose={() => setEdit(false)}
-              existingConfig={config}
+              existingConnection={connection}
             />
           </DialogContent>
         </Dialog>
@@ -195,7 +199,7 @@ function ConnectionDetail({ config }: ConnectionDetailProps) {
  */
 
 /** Shows the vertex list, loading, or error state. */
-function MainContentLayout(_props: { config: RawConfiguration }) {
+function MainContentLayout(_props: { connection: SavedConnection }) {
   const { isFetching, schemaDiscoveryQuery, refreshSchema } = useSchemaSync();
   const hasSchema = useHasActiveSchema();
   const cancel = useCancelSchemaSync();
@@ -205,10 +209,10 @@ function MainContentLayout(_props: { config: RawConfiguration }) {
       <PanelEmptyState
         variant="info"
         icon={<SyncIcon className="animate-spin" />}
-        title="Synchronizing..."
+        title="Synchronizing…"
         subtitle="The connection is being synchronized."
         className="p-6"
-        onAction={cancel}
+        onAction={() => void cancel()}
         actionLabel="Cancel Sync"
       />
     );
@@ -219,7 +223,7 @@ function MainContentLayout(_props: { config: RawConfiguration }) {
     return (
       <PanelError
         error={schemaDiscoveryQuery.error}
-        onRetry={refreshSchema}
+        onRetry={() => void refreshSchema()}
         className="p-6"
       />
     );
@@ -232,7 +236,7 @@ function MainContentLayout(_props: { config: RawConfiguration }) {
         icon={<SyncIcon />}
         title="No Schema Available"
         subtitle="Synchronize the connection to explore the data."
-        onAction={refreshSchema}
+        onAction={() => void refreshSchema()}
         actionLabel="Synchronize"
         className="p-6"
       />
@@ -253,14 +257,14 @@ function LastSyncInfo() {
   const schema = useMaybeActiveSchema();
 
   if (isFetching) {
-    return <InfoItemValue>Synchronizing...</InfoItemValue>;
+    return <InfoItemValue>Synchronizing…</InfoItemValue>;
   }
 
   if (schemaDiscoveryQuery.error || schema?.lastSyncFail) {
     return (
       <InfoItemValue className="inline">
         <span>Synchronization Failed </span>
-        <LinkButton onClick={refreshSchema}>Retry</LinkButton>
+        <LinkButton onClick={() => void refreshSchema()}>Retry</LinkButton>
       </InfoItemValue>
     );
   }
@@ -269,7 +273,7 @@ function LastSyncInfo() {
     return (
       <InfoItemValue className="inline">
         <span>{t("edge-connection")} Discovery Failed </span>
-        <LinkButton onClick={refreshSchema}>Retry</LinkButton>
+        <LinkButton onClick={() => void refreshSchema()}>Retry</LinkButton>
       </InfoItemValue>
     );
   }
@@ -279,7 +283,9 @@ function LastSyncInfo() {
     return (
       <InfoItemValue className="inline">
         <Chip variant="warning">Not Synchronized</Chip>{" "}
-        <LinkButton onClick={refreshSchema}>Synchronize</LinkButton>
+        <LinkButton onClick={() => void refreshSchema()}>
+          Synchronize
+        </LinkButton>
       </InfoItemValue>
     );
   }
@@ -289,7 +295,7 @@ function LastSyncInfo() {
       <TooltipTrigger asChild>
         <InfoItemValue className="inline">
           <span>{formatRelativeDate(lastSyncUpdate)} </span>
-          <LinkButton onClick={refreshSchema}>Refresh</LinkButton>
+          <LinkButton onClick={() => void refreshSchema()}>Refresh</LinkButton>
         </InfoItemValue>
       </TooltipTrigger>
       <TooltipContent>{formatDate(lastSyncUpdate)}</TooltipContent>

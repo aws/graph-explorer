@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vite-plus/test";
+
 import { createEdgeType, createVertexType } from "@/core/entities";
 import {
   resolveEdgeStyle,

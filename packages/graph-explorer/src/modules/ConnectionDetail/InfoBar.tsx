@@ -21,7 +21,7 @@ function InfoItemIcon({
   return (
     <div
       className={cn(
-        "bg-primary-subtle text-primary hidden aspect-square h-12 items-center justify-center rounded-lg @lg:flex [&_svg]:size-6",
+        "bg-primary-subtle text-primary-foreground hidden aspect-square h-12 items-center justify-center rounded-lg @lg:flex [&_svg]:size-6",
         className,
       )}
       {...props}

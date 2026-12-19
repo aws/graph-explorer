@@ -4,6 +4,7 @@ import {
   createRandomInteger,
   createRandomName,
 } from "@shared/utils/testing";
+import { describe, expect, it } from "vite-plus/test";
 
 import { getDisplayValueForScalar } from "@/connector/entities";
 import { formatDate, LABELS } from "@/utils";

@@ -5,6 +5,7 @@ import {
   createRandomInteger,
   createRandomName,
 } from "@shared/utils/testing";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   createResultBundle,
@@ -97,6 +98,12 @@ describe("mapAnyValue", () => {
     it("should map g:Date to scalar", () => {
       const value = new Date();
       const results = mapAnyValue(createGDate(value));
+      expect(results).toStrictEqual([createResultScalar({ value })]);
+    });
+
+    it("should keep the raw value of a g:Date out of the Date range", () => {
+      const value = 8.64e15 + 1;
+      const results = mapAnyValue({ "@type": "g:Date", "@value": value });
       expect(results).toStrictEqual([createResultScalar({ value })]);
     });
 

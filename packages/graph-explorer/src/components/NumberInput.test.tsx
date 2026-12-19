@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useDeferredValue, useState } from "react";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { NumberInput } from "./NumberInput";
 
@@ -84,6 +86,17 @@ describe("NumberInput", () => {
     fireEvent.blur(widthInput());
 
     expect(widthInput()).toHaveValue(1);
+  });
+
+  it("should call onBlur after reformatting", () => {
+    const onBlur = vi.fn();
+    render(<Harness initialValue={1} onBlur={onBlur} />);
+
+    fireEvent.change(widthInput(), { target: { value: "2." } });
+    fireEvent.blur(widthInput());
+
+    expect(onBlur).toHaveBeenCalledOnce();
+    expect(widthInput()).toHaveValue(2);
   });
 
   it("should reflect external value changes when not editing", () => {

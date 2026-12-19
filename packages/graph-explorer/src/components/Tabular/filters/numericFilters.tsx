@@ -58,11 +58,11 @@ const filtersMap: Record<string, <T extends object>() => FilterFn<T>> = {
 };
 
 const placeholdersMap: Record<string, string> = {
-  "=": "Equals to...",
-  ">": "Greater than...",
-  ">=": "Greater or equal than...",
-  "<": "Less than...",
-  "<=": "Less or equal than...",
+  "=": "Equals to…",
+  ">": "Greater than…",
+  ">=": "Greater or equal than…",
+  "<": "Less than…",
+  "<=": "Less or equal than…",
 };
 
 const filtersComponentMap: Record<string, ReactNode> = {

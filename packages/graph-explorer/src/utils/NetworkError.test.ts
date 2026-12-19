@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { NetworkError } from "./NetworkError";
 
 describe("NetworkError", () => {

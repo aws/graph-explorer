@@ -19,7 +19,7 @@ export function TextFilter<T extends object>({
       <div className="relative w-full">
         <Input
           className="h-8 px-2 pl-8"
-          placeholder={placeholder || "Filter..."}
+          placeholder={placeholder || "Filter…"}
           value={column.filterValue || ""}
           onClick={e => {
             // Prevents the click in the input from causing the column to sort

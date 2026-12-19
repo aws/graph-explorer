@@ -1,37 +1,18 @@
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { loadEnv, type PluginOption } from "vite";
-import { coverageConfigDefaults, defineConfig } from "vitest/config";
+import { defineConfig, lazyPlugins, loadEnv } from "vite-plus";
+
+import { browserslistBuildTarget } from "./buildTarget.ts";
+import { proxyServerUrl } from "./proxyServerUrl.ts";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
 
-  // Construct the URL for the express server used by the Vite dev server
-  const expressServerUrl = (() => {
-    const httpPort = env.PROXY_SERVER_HTTP_PORT || 80;
-    const port = httpPort !== 80 ? `:${httpPort}` : "";
-    const baseUrl = `http://localhost${port}`;
-    return baseUrl;
-  })();
-
-  const htmlPlugin = (): PluginOption => {
-    return {
-      name: "html-transform",
-      transformIndexHtml: {
-        order: "pre",
-        handler: (html: string) => {
-          return html.replace(/%(.*?)%/g, function (_match, p1) {
-            return env[p1] ? env[p1] : "";
-          });
-        },
-      },
-    };
-  };
+  const expressServerUrl = proxyServerUrl(env);
 
   return {
     server: {
-      host: true,
       port: Number(env.GRAPH_EXP_DEV_PORT) || undefined,
       strictPort: !!env.GRAPH_EXP_DEV_PORT,
       watch: {
@@ -47,24 +28,42 @@ export default defineConfig(({ mode }) => {
           },
       },
     },
-    base: env.GRAPH_EXP_ENV_ROOT_FOLDER,
+    base: "./",
     envPrefix: "GRAPH_EXP",
     define: {
       __GRAPH_EXP_VERSION__: JSON.stringify(process.env.npm_package_version),
     },
-    plugins: [
-      htmlPlugin(),
-      tailwindcss(),
+    build: {
+      target: browserslistBuildTarget(),
+    },
+    // The layout worker loads its layout engines with a dynamic import, which
+    // needs ES module workers.
+    worker: {
+      format: "es",
+    },
+    // The dev server finds the layout engines only when the worker first
+    // loads, then reloads the page to optimize them, so name them up front.
+    optimizeDeps: {
+      include: [
+        "cytoscape-dagre",
+        "cytoscape-d3-force",
+        "cytoscape-fcose",
+        "cytoscape-klay",
+      ],
+    },
+    plugins: lazyPlugins(() => [
+      // Tailwind's own Lightning CSS pass has fixed browser targets. Vite's CSS
+      // minify compiles for build.cssTarget, which follows .browserslistrc.
+      tailwindcss({ optimize: false }),
       react(),
       babel({
         presets: [reactCompilerPreset()],
       }),
-    ],
+    ]),
     resolve: {
       tsconfigPaths: true,
     },
     test: {
-      globals: true,
       pool: "threads",
 
       // Setup
@@ -77,20 +76,6 @@ export default defineConfig(({ mode }) => {
       restoreMocks: true,
       unstubEnvs: true,
       unstubGlobals: true,
-
-      coverage: {
-        exclude: [
-          "src/components/icons",
-          "src/@types",
-          "src/index.tsx",
-          "src/App.ts",
-          "src/setupTests.ts",
-          "src/**/*.style.ts",
-          "src/**/*.styles.ts",
-          "src/**/*.styles.css.ts",
-          ...coverageConfigDefaults.exclude,
-        ],
-      },
     },
   };
 });

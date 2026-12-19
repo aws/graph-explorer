@@ -77,6 +77,7 @@ export function EdgePreview({
   return (
     <div
       className={cn("flex w-full items-center", className)}
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- the preview holds SVG arrows and a label, so it can't be an <img>
       role="img"
       aria-label={`${label} edge preview`}
     >

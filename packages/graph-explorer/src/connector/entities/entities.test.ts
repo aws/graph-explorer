@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { createTestableEdge, createTestableVertex } from "@/utils/testing";
 
 import { createPatchedResultBundle, createResultBundle } from "./bundle";

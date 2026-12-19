@@ -3,16 +3,15 @@
  */
 
 import "fake-indexeddb/auto";
-import * as matchers from "@testing-library/jest-dom/matchers";
+import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { IDBFactory } from "fake-indexeddb";
 import { createStore } from "jotai";
 import localforage from "localforage";
-import { afterEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vite-plus/test";
 
-import { iconRegistry } from "@/core/icons";
-
-expect.extend(matchers);
+import { iconRegistry } from "@/core/icons/iconRegistry";
+import { seedPersistedAtomsWithDefaults } from "@/core/StateProvider/persistedAtomRegistry";
+import { persistenceStatusStore } from "@/core/StateProvider/persistence";
 
 // Mock getAppStore to return a specific test store
 let store = createStore();
@@ -22,8 +21,11 @@ vi.mock(import("@/core/StateProvider/appStore"), () => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Persisted atom writes flush in the background, so a write left in
+  // flight could land in the next test's freshly dropped store.
+  await persistenceStatusStore.waitForIdle();
 });
 
 beforeEach(async () => {
@@ -35,18 +37,15 @@ beforeEach(async () => {
   // bleed between tests.
   iconRegistry.reset();
 
-  // Give each test a fresh IndexedDB so persisted state never bleeds between
-  // tests. The vitest thread pool reuses workers, so the database must be
-  // swapped out rather than relying on process isolation.
-  //
-  // The reset has to happen in this exact order: localForage caches its open
-  // database handle keyed by name, so simply swapping `indexedDB` would leave
-  // that stale handle pointing at the previous test's data. `dropInstance()`
-  // deletes the database and clears the cached handle, the new `IDBFactory`
-  // gives a clean backing store, and `ready()` re-opens against it.
+  // Give each test an empty localForage store, since the vitest thread pool
+  // reuses workers. `dropInstance()` drops the configured object store;
+  // swapping `globalThis.indexedDB` wouldn't help because localForage captures
+  // the factory at import.
   await localforage.dropInstance();
-  globalThis.indexedDB = new IDBFactory();
-  await localforage.ready();
+
+  // Every test starts from an empty database, so persisted atoms start at
+  // their defaults. A test that seeds storage calls loadPersistedState().
+  seedPersistedAtomsWithDefaults();
 });
 
 // Mock sonner toast notifications to prevent requestAnimationFrame errors

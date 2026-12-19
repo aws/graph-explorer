@@ -1,5 +1,5 @@
 import { createRandomUrlString } from "@shared/utils/testing";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { createVertex } from "@/core";
 import {
@@ -7,14 +7,16 @@ import {
   createQuadSparqlResponse,
   createTestableEdge,
   createTestableVertex,
+  validationErrorFor,
 } from "@/utils/testing";
 
 import type { SPARQLNeighborsRequest } from "../types";
 
+import { sparqlQuadBindingSchema, sparqlResponseSchema } from "../types";
 import fetchNeighbors from "./index";
 
 describe("fetchNeighbors", () => {
-  const mockSparqlFetch = vi.fn() as any;
+  const mockSparqlFetch = vi.fn();
 
   test("should fetch neighbors successfully with valid response", async () => {
     // Arrange
@@ -127,7 +129,12 @@ describe("fetchNeighbors", () => {
     mockSparqlFetch.mockResolvedValue(malformedResponse);
 
     // Act & Assert
-    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow();
+    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow(
+      validationErrorFor(
+        sparqlResponseSchema(sparqlQuadBindingSchema),
+        malformedResponse,
+      ),
+    );
   });
 
   test("should throw validation error for missing required fields", async () => {
@@ -151,7 +158,12 @@ describe("fetchNeighbors", () => {
     mockSparqlFetch.mockResolvedValue(invalidResponse);
 
     // Act & Assert
-    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow();
+    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow(
+      validationErrorFor(
+        sparqlResponseSchema(sparqlQuadBindingSchema),
+        invalidResponse,
+      ),
+    );
   });
 
   test("should throw validation error for response without head", async () => {
@@ -169,7 +181,12 @@ describe("fetchNeighbors", () => {
     mockSparqlFetch.mockResolvedValue(invalidResponse);
 
     // Act & Assert
-    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow();
+    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow(
+      validationErrorFor(
+        sparqlResponseSchema(sparqlQuadBindingSchema),
+        invalidResponse,
+      ),
+    );
   });
 
   test("should throw validation error for response without results", async () => {
@@ -185,7 +202,12 @@ describe("fetchNeighbors", () => {
     mockSparqlFetch.mockResolvedValue(invalidResponse);
 
     // Act & Assert
-    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow();
+    await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow(
+      validationErrorFor(
+        sparqlResponseSchema(sparqlQuadBindingSchema),
+        invalidResponse,
+      ),
+    );
   });
 
   test("should handle blank node vertices correctly", async () => {
@@ -253,7 +275,7 @@ describe("fetchNeighbors", () => {
 
     // Act & Assert
     await expect(fetchNeighbors(mockSparqlFetch, request)).rejects.toThrow(
-      "Network error",
+      new Error("Network error"),
     );
   });
 
@@ -307,6 +329,30 @@ describe("fetchNeighbors", () => {
     // Assert
     expect(result.vertices).toStrictEqual([
       createVertex({ id: edge.target.id }),
+    ]);
+    expect(result.edges).toStrictEqual([edge.asEdge()]);
+  });
+
+  test("should mark a blank node neighbor that has no bindings of its own", async () => {
+    const sourceVertex = createTestableVertex().withRdfValues();
+    const blankVertex = createTestableVertex().withRdfValues({
+      isBlankNode: true,
+    });
+    const edge = createTestableEdge()
+      .withSource(sourceVertex)
+      .withTarget(blankVertex)
+      .withRdfValues();
+    const request: SPARQLNeighborsRequest = {
+      resourceURI: sourceVertex.id,
+    };
+
+    const bindings = createQuadBindingsForEntities([sourceVertex], [edge]);
+    mockSparqlFetch.mockResolvedValue(createQuadSparqlResponse(bindings));
+
+    const result = await fetchNeighbors(mockSparqlFetch, request);
+
+    expect(result.vertices).toStrictEqual([
+      createVertex({ id: blankVertex.id, isBlankNode: true }),
     ]);
     expect(result.edges).toStrictEqual([edge.asEdge()]);
   });

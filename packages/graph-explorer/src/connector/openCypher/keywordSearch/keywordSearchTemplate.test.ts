@@ -1,6 +1,9 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { LABELS, SEARCH_TOKENS } from "@/utils";
 import { normalize } from "@/utils/testing";
 
+import { UnrepresentableNumberError } from "../../queryValueError";
 import keywordSearchTemplate from "./keywordSearchTemplate";
 
 describe("OpenCypher > keywordSearchTemplate", () => {
@@ -39,6 +42,36 @@ describe("OpenCypher > keywordSearchTemplate", () => {
         WHERE (v:\`airport\` OR v:\`country\`) 
         RETURN v AS object 
       `),
+    );
+  });
+
+  // The database, not the template, reports a number its position refuses.
+  it.each([
+    ["a fractional limit", { limit: 1.5 }, "LIMIT 1.5"],
+    ["a negative offset", { limit: 20, offset: -5 }, "SKIP -5 LIMIT 20"],
+  ])("Should emit %s as given", (_label, request, clause) => {
+    expect(normalize(keywordSearchTemplate(request))).toBe(
+      normalize(`
+        MATCH (v)
+        RETURN v AS object
+        ${clause}
+      `),
+    );
+  });
+
+  const nonNumeric = "10 extra" as unknown as number;
+
+  it.each([
+    ["a non-numeric limit", { limit: nonNumeric }, nonNumeric],
+    ["a non-numeric offset", { limit: 20, offset: nonNumeric }, nonNumeric],
+    [
+      "an infinite limit",
+      { limit: Number.POSITIVE_INFINITY },
+      Number.POSITIVE_INFINITY,
+    ],
+  ])("Should refuse %s", (_label, request, value) => {
+    expect(() => keywordSearchTemplate(request)).toThrow(
+      new UnrepresentableNumberError(value),
     );
   });
 
@@ -290,6 +323,70 @@ describe("OpenCypher > keywordSearchTemplate", () => {
         RETURN v AS object
         SKIP 50 LIMIT 100
       `),
+    );
+  });
+
+  it("emits the exact query text with multiple types, a search term, and paging", () => {
+    const template = keywordSearchTemplate({
+      vertexTypes: ["a", "b"],
+      searchTerm: 'J"FK',
+      searchByAttributes: [SEARCH_TOKENS.NODE_ID, "name"],
+      limit: 10,
+      offset: 5,
+    });
+
+    expect(template).toBe(
+      [
+        "MATCH (v)",
+        "WHERE (v:`a` OR v:`b`)",
+        '      AND (toString(id(v)) CONTAINS "J\\"FK" OR v.`name` CONTAINS "J\\"FK")',
+        "RETURN v AS object",
+        "SKIP 5 LIMIT 10",
+      ].join("\n"),
+    );
+  });
+
+  it("emits the exact query text for an exact match on one type", () => {
+    const template = keywordSearchTemplate({
+      vertexTypes: ["a"],
+      searchTerm: 'J"FK',
+      searchByAttributes: [SEARCH_TOKENS.NODE_ID, "name"],
+      exactMatch: true,
+      limit: 10,
+    });
+
+    expect(template).toBe(
+      [
+        "MATCH (v:`a`)",
+        'WHERE (id(v) = "J\\"FK" OR v.`name` = "J\\"FK")',
+        "RETURN v AS object",
+        "LIMIT 10",
+      ].join("\n"),
+    );
+  });
+
+  it("emits the exact query text for a missing type search", () => {
+    const template = keywordSearchTemplate({
+      vertexTypes: [LABELS.MISSING_TYPE],
+    });
+
+    expect(template).toBe(
+      ["MATCH (v)", "WHERE (labels(v) = [])", "RETURN v AS object"].join("\n"),
+    );
+  });
+
+  it("emits the exact query text for a search term with no attributes", () => {
+    const template = keywordSearchTemplate({
+      searchTerm: "x",
+      searchByAttributes: [],
+    });
+
+    expect(template).toBe(["MATCH (v)", "RETURN v AS object"].join("\n"));
+  });
+
+  it("emits the exact query text for an empty request", () => {
+    expect(keywordSearchTemplate({})).toBe(
+      ["MATCH (v)", "RETURN v AS object"].join("\n"),
     );
   });
 });

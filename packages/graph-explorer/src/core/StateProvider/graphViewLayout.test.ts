@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
-import { act } from "react";
 
+import { act } from "react";
+import { describe, expect, it } from "vite-plus/test";
+
+import { DEFAULT_LAYOUT_NAME } from "@/core/graphLayout";
 import { DbState, renderHookWithState } from "@/utils/testing";
 
 import type { GraphViewLayout } from "./graphViewLayout";
 
+import { getAppStore } from "./appStore";
 import {
+  useGraphViewMinimap,
   useGraphViewSidebar,
+  useHighlightOnExpand,
   useTableViewSize,
   useViewToggles,
 } from "./graphViewLayout";
@@ -14,12 +20,14 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   DEFAULT_TABLE_VIEW_HEIGHT,
 } from "./graphViewLayoutDefaults";
+import { graphViewLayoutAtom } from "./storageAtoms";
 
 const baseLayout: GraphViewLayout = {
   activeSidebarItem: "search",
   activeToggles: new Set(["graph-viewer", "table-view"]),
   sidebar: { width: DEFAULT_SIDEBAR_WIDTH },
   tableView: { height: DEFAULT_TABLE_VIEW_HEIGHT },
+  layoutAlgorithm: DEFAULT_LAYOUT_NAME,
 };
 
 /** Seeds a graph view layout, overriding only the fields a test pins. */
@@ -123,7 +131,7 @@ describe("useGraphViewSidebar", () => {
 
   it("should show namespaces when the connection is a SPARQL connection", () => {
     const state = stateWithLayout({ activeSidebarItem: "namespaces" });
-    state.activeConfig.connection!.queryEngine = "sparql";
+    state.activeConnection.connection!.queryEngine = "sparql";
 
     const { result } = renderHookWithState(() => useGraphViewSidebar(), state);
 
@@ -134,7 +142,7 @@ describe("useGraphViewSidebar", () => {
 
   it("should be closed when active item is namespaces but connection is not RDF", () => {
     const state = stateWithLayout({ activeSidebarItem: "namespaces" });
-    state.activeConfig.connection!.queryEngine = "gremlin";
+    state.activeConnection.connection!.queryEngine = "gremlin";
 
     const { result } = renderHookWithState(() => useGraphViewSidebar(), state);
 
@@ -233,6 +241,76 @@ describe("useGraphViewSidebar", () => {
     act(() => result.current.toggleDetailsAutoOpen());
 
     expect(result.current.detailsAutoOpenOnSelection).toBe(false);
+  });
+});
+
+describe("useHighlightOnExpand", () => {
+  it("is on when the stored layout has no value (older data)", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout(),
+    );
+
+    expect(result.current[0]).toBe(true);
+  });
+
+  it("is off when stored off", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout({ highlightOnExpand: false }),
+    );
+
+    expect(result.current[0]).toBe(false);
+  });
+
+  it("reads back what it sets", () => {
+    const { result } = renderHookWithState(
+      () => useHighlightOnExpand(),
+      stateWithLayout(),
+    );
+
+    act(() => result.current[1](false));
+    expect(result.current[0]).toBe(false);
+
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
+  });
+});
+
+describe("useGraphViewMinimap", () => {
+  it("is shown when the stored layout has no value (older data)", () => {
+    const { result } = renderHookWithState(
+      () => useGraphViewMinimap(),
+      stateWithLayout(),
+    );
+
+    expect(result.current[0]).toBe(true);
+  });
+
+  it("is hidden when stored hidden", () => {
+    const { result } = renderHookWithState(
+      () => useGraphViewMinimap(),
+      stateWithLayout({ showMinimap: false }),
+    );
+
+    expect(result.current[0]).toBe(false);
+  });
+
+  it("stores what it sets in the Graph View Layout", () => {
+    const { result } = renderHookWithState(
+      () => useGraphViewMinimap(),
+      stateWithLayout(),
+    );
+
+    act(() => result.current[1](false));
+    expect(result.current[0]).toBe(false);
+    expect(getAppStore().get(graphViewLayoutAtom)).toStrictEqual({
+      ...baseLayout,
+      showMinimap: false,
+    });
+
+    act(() => result.current[1](true));
+    expect(result.current[0]).toBe(true);
   });
 });
 

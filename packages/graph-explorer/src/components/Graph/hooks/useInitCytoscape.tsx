@@ -1,4 +1,5 @@
 import cytoscape from "cytoscape";
+import clamp from "lodash/clamp";
 import debounce from "lodash/debounce";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,18 +11,16 @@ import type { Config, CytoscapeType } from "../Graph.model";
 export interface UseInitCytoscapeProps extends Required<
   Pick<GraphProps, keyof Omit<Config, "minZoom" | "maxZoom" | "pan">>
 > {
-  wrapper?: HTMLElement;
+  wrapper: HTMLElement | null;
   minZoom?: number;
   maxZoom?: number;
   pan?: { x: number; y: number };
-  onLayoutRunningChanged?: (isRunning: boolean) => void;
   onZoomChanged?: (e: unknown) => void;
   onPanChanged?: (e: unknown) => void;
 }
 
 const useInitCytoscape = ({
   wrapper,
-  onLayoutRunningChanged,
   onPanChanged,
   onZoomChanged,
   ...config
@@ -39,18 +38,16 @@ const useInitCytoscape = ({
 
   // holds the event handlers so we do not need to keep re-attaching them
   const eventHandlerRefs = useRef({
-    onLayoutRunningChanged,
     onPanChanged,
     onZoomChanged,
   });
 
   useEffect(() => {
     eventHandlerRefs.current = {
-      onLayoutRunningChanged,
       onPanChanged,
       onZoomChanged,
     };
-  }, [onLayoutRunningChanged, onPanChanged, onZoomChanged]);
+  }, [onPanChanged, onZoomChanged]);
 
   useEffect(() => {
     layoutGraphConfig.current = {
@@ -66,12 +63,17 @@ const useInitCytoscape = ({
         container: wrapper,
         style: [],
         ...memoizedConfig,
+        // Cytoscape keeps a starting zoom outside its bounds.
+        zoom: clamp(
+          memoizedConfig.zoom,
+          memoizedConfig.minZoom ?? -Infinity,
+          memoizedConfig.maxZoom ?? Infinity,
+        ),
       });
 
       cy.on("layoutstart", () => {
         cy.userPanningEnabled(false);
         cy.userZoomingEnabled(false);
-        eventHandlerRefs.current.onLayoutRunningChanged?.(true);
       });
 
       cy.on("layoutstop", () => {
@@ -80,7 +82,6 @@ const useInitCytoscape = ({
         if (layoutGraphConfig.current.autolock) {
           cy.nodes().lock();
         }
-        eventHandlerRefs.current.onLayoutRunningChanged?.(false);
       });
 
       // Avoid to notify every single change during animation
@@ -94,11 +95,12 @@ const useInitCytoscape = ({
       }, 100);
       cy.on("pan", debouncedPan);
 
+      // eslint-disable-next-line react/set-state-in-effect -- Cytoscape is an external system, and setCy hands its new instance to React
       setCy(cy);
 
       return () => {
-        (cy.elements() as any).removeAllListeners();
-        (cy as any).removeAllListeners();
+        cy.elements().removeAllListeners();
+        cy.removeAllListeners();
         cy.destroy();
         cy.unmount();
         setCy(undefined);

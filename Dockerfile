@@ -1,70 +1,70 @@
 # syntax=docker/dockerfile:1
-# Pinned to a dated ECR Public snapshot for reproducible builds; bump to move forward.
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20260803.3 AS base
-ENV NODE_VERSION=24.16.0
+# The Vite+ image supplies the global vp, which installs with the Node.js in
+# .node-version and the pnpm in packageManager, and hands vp run to the
+# project's installed vite-plus. So the tag can differ from the vite-plus
+# catalog version. Pinned by digest.
+FROM ghcr.io/voidzero-dev/vite-plus:1.11.0@sha256:de9062a69cb8f919a906a0aa0d8644add6f245f492308ac3875c74f7446c979f AS toolchain
+WORKDIR /app
 
-# Install Node.js and openssl, then remove everything not needed at runtime
-# (package managers, python3, build tools) to minimize potential issues.
-RUN yum update -y && \
-    yum install -y tar xz openssl && \
-    ARCH=$(uname -m) && \
-    if [ "$ARCH" = "x86_64" ]; then NODE_ARCH="x64"; \
-    elif [ "$ARCH" = "aarch64" ]; then NODE_ARCH="arm64"; \
-    else echo "Unsupported architecture: $ARCH" && exit 1; fi && \
-    curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz | tar -xJ -C /usr/local --strip-components=1 && \
-    npm install --global corepack@latest && \
-    corepack enable && \
-    yum remove -y tar xz && \
+FROM toolchain AS build
+# The image has no repository to hook into, so skip the Vite+ commit hooks.
+ENV VP_GIT_HOOKS=0
+COPY --chown=vp:vp . .
+# The node_modules glob matches packages/* in pnpm-workspace.yaml; change both
+# together. vp run clean:dep would reinstall before running.
+RUN vp install --frozen-lockfile && \
+    vp run build && \
+    rm -rf node_modules packages/*/node_modules && \
+    NODE_HOME="$(dirname "$(dirname "$(vp env which node | head -1)")")" && \
+    mkdir /tmp/node && \
+    cp "$NODE_HOME/bin/node" "$NODE_HOME/LICENSE" /tmp/node/
+
+# Installed from the manifests alone, so the layer is reused until a
+# dependency changes and never holds devDependencies. Only the server and its
+# workspace dependencies are installed: Vite bundles the client's dependencies
+# into dist, so nothing at runtime loads them.
+FROM toolchain AS deps
+COPY --chown=vp:vp package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .node-version ./
+COPY --chown=vp:vp packages/graph-explorer-proxy-server/package.json packages/graph-explorer-proxy-server/
+COPY --chown=vp:vp packages/shared/package.json packages/shared/
+RUN vp install --prod --frozen-lockfile --ignore-scripts --filter graph-explorer-proxy-server...
+
+# Pinned by digest to a dated ECR Public snapshot for reproducible builds.
+# The tag also pins dnf repo metadata to that date, so a yum update would find
+# nothing newer to install.
+# openssl generates the self-signed certificate at startup. yum, dnf, and
+# python3 come with the base image and are stripped.
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261217.0@sha256:fac8d9a44a3e7aa9bdff0457e32af541b2b317fe9673bf6cca3f0fc61f4670db AS runtime
+RUN yum install -y openssl && \
     yum clean all && \
     rpm -qa 'python3*' | while read pkg; do rpm -e --nodeps "$pkg"; done && \
     rpm -qa 'dnf*' 'yum*' 'libdnf*' | while read pkg; do rpm -e --nodeps "$pkg"; done && \
     rm -rf /var/cache/yum /var/cache/dnf
+# LICENSE carries the notices for the third-party code built into node.
+COPY --from=build --chown=0:0 /tmp/node/node /usr/local/bin/node
+COPY --from=build --chown=0:0 /tmp/node/LICENSE /usr/local/LICENSE
 
-FROM base
-ARG NEPTUNE_NOTEBOOK
-
-ENV NEPTUNE_NOTEBOOK=$NEPTUNE_NOTEBOOK
 ENV HOME=/graph-explorer
-
-# Conditionally set the following environment values using +/- variable expansion
-# https://docs.docker.com/reference/dockerfile/#environment-replacement
-# 
-# If NEPTUNE_NOTEBOOK value is set then
-#   - GRAPH_EXP_ENV_ROOT_FOLDER = /proxy/9250/explorer
-#   - PROXY_SERVER_HTTP_PORT    = 9250
-#   - LOG_STYLE                 = cloudwatch
-# Else the values are the defaults
-#   - GRAPH_EXP_ENV_ROOT_FOLDER = /explorer
-#   - PROXY_SERVER_HTTP_PORT    = 80
-#   - LOG_STYLE                 = default
-
-ENV GRAPH_EXP_ENV_ROOT_FOLDER=${NEPTUNE_NOTEBOOK:+/proxy/9250/explorer}
-ENV GRAPH_EXP_ENV_ROOT_FOLDER=${GRAPH_EXP_ENV_ROOT_FOLDER:-/explorer}
-
-ENV PROXY_SERVER_HTTP_PORT=${NEPTUNE_NOTEBOOK:+9250}
-ENV PROXY_SERVER_HTTP_PORT=${PROXY_SERVER_HTTP_PORT:-80}
-
-ENV LOG_STYLE=${NEPTUNE_NOTEBOOK:+cloudwatch}
-ENV LOG_STYLE=${LOG_STYLE:-default}
-
-WORKDIR /
-COPY . /graph-explorer/
+# Production mode for every way node starts here and images built FROM this.
+ENV NODE_ENV=production
 WORKDIR /graph-explorer
-
-RUN pnpm install --frozen-lockfile && \
-    pnpm build && \
-    pnpm clean:dep && \
-    pnpm install --prod --frozen-lockfile --ignore-scripts && \
-    npm uninstall -g npm && \
-    corepack disable && \
-    rm -rf /usr/local/bin/pnpm* /usr/local/bin/corepack && \
-    rm -rf $HOME/.local && \
-    rm -rf $HOME/.cache && \
-    chmod a+x ./process-environment.sh && \
-    chmod a+x ./setup-ssl.sh && \
-    chmod a+x ./docker-entrypoint.sh
+# Only what the server reads. The server runs its TypeScript source directly
+# and loads @graph-explorer/shared from source through the workspace symlink,
+# so both keep src and package.json. The pnpm symlinks in each node_modules
+# point into the root one.
+COPY --from=deps --chown=0:0 /app/node_modules ./node_modules
+COPY --from=deps --chown=0:0 /app/packages/graph-explorer-proxy-server/node_modules ./packages/graph-explorer-proxy-server/node_modules
+COPY --from=build --chown=0:0 /app/LICENSE /app/NOTICE /app/THIRD_PARTY_LICENSES.txt ./
+COPY --from=build --chown=0:0 /app/packages/graph-explorer/dist ./packages/graph-explorer/dist
+COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/package.json ./packages/graph-explorer-proxy-server/
+COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/cert-info ./packages/graph-explorer-proxy-server/cert-info
+COPY --from=build --chown=0:0 /app/packages/graph-explorer-proxy-server/src ./packages/graph-explorer-proxy-server/src
+COPY --from=build --chown=0:0 /app/packages/shared/package.json ./packages/shared/
+COPY --from=build --chown=0:0 /app/packages/shared/src ./packages/shared/src
+# Only for setups from 3.3 and earlier that override the entrypoint to it.
+COPY --from=build --chown=0:0 --chmod=0755 /app/docker-entrypoint.sh ./
 
 EXPOSE 443
 EXPOSE 80
 EXPOSE 9250
-ENTRYPOINT ["./docker-entrypoint.sh"]
+ENTRYPOINT ["node", "/graph-explorer/packages/graph-explorer-proxy-server/src/node-server.ts", "--use-image-defaults"]

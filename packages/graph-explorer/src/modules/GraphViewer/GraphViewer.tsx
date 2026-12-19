@@ -1,4 +1,4 @@
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { BadgeInfoIcon } from "lucide-react";
 import {
   Activity,
@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import type { ElementEventCallback } from "@/components/Graph/hooks/useAddClickEvents";
+import type { ElementEventCallback } from "@/components/Graph/canvas/canvasEvents";
 
 import {
   Button,
@@ -24,8 +24,9 @@ import {
   ClearCanvasButton,
   DownloadScreenshotButton,
   Graph,
+  GraphOptionsButton,
   GraphProvider,
-  type LayoutName,
+  MinimapToggleButton,
   RerunLayoutButton,
   type SelectedElements,
   SelectLayout,
@@ -38,12 +39,14 @@ import {
   createRenderedVertexId,
   getEdgeIdFromRenderedEdgeId,
   getVertexIdFromRenderedVertexId,
+  graphViewLayoutAlgorithmAtom,
   type RenderedEdgeId,
   type RenderedVertex,
   type RenderedVertexId,
   useDisplayVertexTypeConfigs,
-  useRenderedEdges,
-  useRenderedVertices,
+  useGraphViewMinimap,
+  useHighlightOnExpand,
+  useRenderedEntities,
 } from "@/core";
 import { edgesOutOfFocusIdsAtom } from "@/core/StateProvider/edges";
 import { nodesOutOfFocusIdsAtom } from "@/core/StateProvider/nodes";
@@ -53,14 +56,17 @@ import { cn, isVisible } from "@/utils";
 
 import { ExportGraphButton } from "./ExportGraphButton";
 import { GraphViewerEmptyState } from "./GraphViewerEmptyState";
+import { HighlightOnExpandSetting } from "./HighlightOnExpandSetting";
 import { ImportGraphButton } from "./ImportGraphButton";
 import ContextMenu from "./internalComponents/ContextMenu";
 import useContextMenu from "./useContextMenu";
+import { useForgetNodesOutsideSession } from "./useForgetNodesOutsideSession";
 import { useGraphSelection } from "./useGraphSelection";
 import useGraphStyles from "./useGraphStyles";
 import useNodeBadges from "./useNodeBadges";
 
-const graphLayoutSelectionAtom = atom<LayoutName>("F_COSE");
+/** Nodes Graph View has shown, kept across remounts so a node a filter hid is still known when it comes back. */
+const graphViewKnownNodeIds = new Set<string>();
 
 // Prevent open context menu on Windows
 function onContextMenu(e: MouseEvent<HTMLDivElement>) {
@@ -92,10 +98,10 @@ function GraphViewerContent({
 
   // Map the ids to rendered IDs for compatibility with Cytoscape
   const nodesOutRenderedIds = new Set(
-    nodesOutIds.values().map(createRenderedVertexId),
+    Array.from(nodesOutIds).map(createRenderedVertexId),
   );
   const edgesOutRenderedIds = new Set(
-    edgesOutIds.values().map(createRenderedEdgeId),
+    Array.from(edgesOutIds).map(createRenderedEdgeId),
   );
 
   const onSelectedElementIdsChange = ({
@@ -104,12 +110,12 @@ function GraphViewerContent({
   }: SelectedElements) => {
     // Map the rendered ids to the original ids and change selection
     replaceGraphSelection({
-      vertices: (nodeIds as Set<RenderedVertexId>)
-        .values()
-        .map(getVertexIdFromRenderedVertexId),
-      edges: (edgeIds as Set<RenderedEdgeId>)
-        .values()
-        .map(getEdgeIdFromRenderedEdgeId),
+      vertices: Array.from((nodeIds as Set<RenderedVertexId>).values()).map(
+        getVertexIdFromRenderedVertexId,
+      ),
+      edges: Array.from((edgeIds as Set<RenderedEdgeId>).values()).map(
+        getEdgeIdFromRenderedEdgeId,
+      ),
       disableSideEffects: false,
     });
   };
@@ -129,7 +135,7 @@ function GraphViewerContent({
     renderContextLayer,
   } = useContextMenu();
 
-  const styles = useGraphStyles();
+  const { styles, subscribeStyles } = useGraphStyles();
   const getNodeBadges = useNodeBadges();
 
   const { expandNode } = useExpandNode();
@@ -138,18 +144,18 @@ function GraphViewerContent({
     _,
     vertex,
   ) => {
-    const vertexId = getVertexIdFromRenderedVertexId(vertex.id);
-
     expandNode({
-      vertexId,
+      vertexId: vertex.vertexId,
       limit: defaultNeighborExpansionLimit ?? undefined,
     });
   };
 
-  const layout = useAtomValue(graphLayoutSelectionAtom);
+  const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
+  const [highlightOnExpand] = useHighlightOnExpand();
+  const [showMinimap, setShowMinimap] = useGraphViewMinimap();
+  useForgetNodesOutsideSession(graphViewKnownNodeIds);
 
-  const nodes = useRenderedVertices();
-  const edges = useRenderedEdges();
+  const { vertices: nodes, edges } = useRenderedEntities();
 
   const isEmpty = !nodes.length && !edges.length;
 
@@ -161,10 +167,17 @@ function GraphViewerContent({
           <PanelHeaderActions>
             <SelectLayout
               className="max-w-64 min-w-auto"
-              layoutAtom={graphLayoutSelectionAtom}
+              layoutAtom={graphViewLayoutAlgorithmAtom}
             />
             <RerunLayoutButton />
             <ZoomToFitButton />
+            <MinimapToggleButton
+              pressed={showMinimap}
+              onPressedChange={setShowMinimap}
+            />
+            <GraphOptionsButton>
+              <HighlightOnExpandSetting />
+            </GraphOptionsButton>
             <div className="grow" />
             <DownloadScreenshotButton />
             <ExportGraphButton />
@@ -200,7 +213,13 @@ function GraphViewerContent({
             onEdgeRightClick={onEdgeRightClick}
             onGraphRightClick={onGraphRightClick}
             styles={styles}
+            subscribeStyles={subscribeStyles}
             layout={layout}
+            expandBehavior={{
+              knownNodeIds: graphViewKnownNodeIds,
+              highlight: highlightOnExpand,
+            }}
+            showMinimap={showMinimap}
             className="col-start-1 row-start-1 min-h-0 min-w-0"
             onContextMenu={onContextMenu}
           />
@@ -238,7 +257,7 @@ function Legend({
   className,
   ...props
 }: { onClose: () => void } & ComponentPropsWithRef<typeof Panel>) {
-  const vtConfigs = useDisplayVertexTypeConfigs().values().toArray();
+  const vtConfigs = Array.from(useDisplayVertexTypeConfigs().values());
 
   return (
     <Panel className={cn("max-w-md shadow-md", className)} {...props}>

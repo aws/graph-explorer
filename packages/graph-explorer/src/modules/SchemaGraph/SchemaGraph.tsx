@@ -1,4 +1,4 @@
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { type ComponentPropsWithRef, type MouseEvent, useState } from "react";
 
 import {
@@ -7,11 +7,7 @@ import {
   PanelContent,
   PanelGroup,
 } from "@/components";
-import {
-  Graph,
-  type LayoutName,
-  type SelectedElements,
-} from "@/components/Graph";
+import { Graph, type SelectedElements } from "@/components/Graph";
 import {
   createVertexType,
   type EdgeConnectionId,
@@ -20,8 +16,13 @@ import {
 import { cn, logger } from "@/utils";
 
 import { SchemaGraphToolbar } from "./SchemaGraphToolbar";
+import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
+import { schemaViewLayoutOptions } from "./schemaViewLayoutOptions";
 import { SchemaExplorerSidebar } from "./Sidebar/SchemaExplorerSidebar";
-import { useSchemaViewSidebar } from "./Sidebar/schemaViewLayout";
+import {
+  useSchemaViewMinimap,
+  useSchemaViewSidebar,
+} from "./Sidebar/schemaViewLayout";
 import { useSchemaGraphData } from "./useSchemaGraphData";
 import { useSchemaGraphStyles } from "./useSchemaGraphStyles";
 
@@ -41,9 +42,6 @@ export type SchemaGraphProps = Omit<
   "children" | "onContextMenu"
 >;
 
-/** Atom for storing the selected graph layout algorithm */
-export const schemaGraphLayoutAtom = atom<LayoutName>("F_COSE");
-
 function preventContextMenu(e: MouseEvent<HTMLDivElement>) {
   e.preventDefault();
   e.stopPropagation();
@@ -52,14 +50,15 @@ function preventContextMenu(e: MouseEvent<HTMLDivElement>) {
 /** Main schema graph visualization component */
 export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
   const { nodes, edges } = useSchemaGraphData();
-  const styles = useSchemaGraphStyles();
-  const layout = useAtomValue(schemaGraphLayoutAtom);
+  const { styles, subscribeStyles } = useSchemaGraphStyles();
+  const layout = useAtomValue(schemaViewLayoutAlgorithmAtom);
 
   const [selection, setSelection] = useState<SchemaGraphSelection>(null);
   const [graphSelection, setGraphSelection] = useState<SelectedElements | null>(
     null,
   );
   const { autoOpenDetails } = useSchemaViewSidebar();
+  const [showMinimap] = useSchemaViewMinimap();
 
   const handleSelectionChange = (selected: SelectedElements) => {
     setGraphSelection(selected);
@@ -107,7 +106,10 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 selectedEdgesIds={graphSelection?.edgeIds}
                 onSelectedElementIdsChange={handleSelectionChange}
                 styles={styles}
+                subscribeStyles={subscribeStyles}
                 layout={layout}
+                {...schemaViewLayoutOptions(layout, nodes.length)}
+                showMinimap={showMinimap}
                 className="size-full"
                 onContextMenu={preventContextMenu}
               />

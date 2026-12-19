@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "[0-9]*.[0-9]*.x"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pull request runs replace each other. A push run on main or a release
+  # branch isn't cancelled once it starts.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # One job rather than parallel jobs or test shards: runners come from a pool
+  # shared across the org, and each extra job is another wait in that queue.
+  checks-and-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Installs Vite+ at the version pinned in pnpm-workspace.yaml, then Node
+      # from .node-version and pnpm from packageManager.
+      - name: Set up Vite+ and install dependencies
+        id: install
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          cache: true
+          run-install: |
+            - args: ['--frozen-lockfile']
+
+      # The steps below run even when an earlier one fails, so a single push
+      # reports every failure instead of stopping at the first.
+      - name: Check for lockfile drift
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm dedupe --check
+
+      # Install rewrites the Vite+ block in AGENTS.md from the installed
+      # vite-plus. Dependabot bumps skip that, so a stale block fails here.
+      - name: Check the Vite+ block in AGENTS.md is current
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: git diff --exit-code AGENTS.md
+
+      - name: Run type, lint, and format checks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm checks
+
+      - name: Run package tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test
+
+      - name: Build packages
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
+
+      # pnpm build leaves out the docs site, so it builds here, and the link
+      # checker fails the step on a link to a missing page or anchor.
+      - name: Build the docs site and check its links
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          ASTRO_TELEMETRY_DISABLED: 1
+        run: pnpm docs:build
+
+      # Contributors may opt in to pnpm's global virtual store, which has no
+      # hidden hoisting. A dependency whose types import a package it doesn't
+      # declare fails type checks only there, so check that layout too. See
+      # "Share one pnpm store across worktrees" in docs/development.md.
+      - name: Reinstall with the global virtual store
+        id: global-install
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          pnpm_config_virtual_store_type: global
+        run: pnpm install --frozen-lockfile
+
+      # pnpm reinstalls the default layout when the variable is missing, so
+      # this step sets it too.
+      - name: Run type, lint, and format checks with the global virtual store
+        if: ${{ !cancelled() && steps.global-install.outcome == 'success' }}
+        env:
+          pnpm_config_virtual_store_type: global
+        run: pnpm checks

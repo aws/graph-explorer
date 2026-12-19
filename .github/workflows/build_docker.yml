@@ -1,5 +1,21 @@
 name: Build Docker image and publish to ECR
 
+# A push to main publishes latest-SNAPSHOT. To publish a release, dispatch on
+# its tag once the tag exists:
+#
+#   gh workflow run build_docker.yml --ref v<version> -f image_tag=release
+#
+# The release check fails the run unless the tag matches package.json, and
+# it moves latest only for the highest version. It pushes
+# sagemaker-<version> before <version>, since SageMaker notebooks pull the
+# sagemaker- tag of the highest version tag. A rerun of a release that
+# stopped partway pushes only the tags that don't point to the image the
+# earlier run published, retagging that image. It fails when the
+# version's published tags point to different images, or when every tag
+# already points to that image. Release runs wait for each other, so each
+# one checks after the one before it has pushed. To finish a release by
+# hand, see "Publishing a release image" in docs/development.md.
+
 on:
   workflow_dispatch:
     inputs:
@@ -19,35 +35,43 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Snapshot builds replace each other. Every release run, from any tag or
+  # branch, shares one group and waits for the run ahead of it, so a merge to
+  # main can't cancel it or replace it while it waits. GitHub keeps one
+  # running and one pending run per group: a third release started while one
+  # runs and one waits cancels the waiting one, which then needs dispatching
+  # again.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == 'release' && 'release' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.image_tag != 'release' }}
 
 jobs:
   build-and-push-image:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == 'release' }}
+      # Where every step pushes and reads, including scripts/releaseImage.ts.
+      IMAGE: public.ecr.aws/neptune/graph-explorer
 
     steps:
       - name: Checkout
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Get package version
-        id: package-version
-        run: echo "version=$(node -p 'require("./package.json").version')" >> $GITHUB_OUTPUT
+      - name: Set up Node.js
+        if: ${{ env.IS_RELEASE == 'true' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
 
-      - name: Get image tag
-        id: get-image-tag
-        env:
-          IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag == 'release' }}
-          VERSION: ${{ steps.package-version.outputs.version }}
-        run: |
-          if [ "$IS_RELEASE" = "true" ]; then
-            echo "image_tag=$VERSION" >> $GITHUB_OUTPUT
-          else
-            echo "image_tag=latest-SNAPSHOT" >> $GITHUB_OUTPUT
-          fi
+      # Runs before anything is pushed.
+      - name: Check the release and choose its tags
+        id: release
+        if: ${{ env.IS_RELEASE == 'true' }}
+        run: node scripts/releaseImage.ts plan
 
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_ECR }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_ECR }}
@@ -58,32 +82,38 @@ jobs:
 
       - name: Login to Amazon ECR
         id: login-ecr-public
-        uses: aws-actions/amazon-ecr-login@376925c9d111252e87ae59691e5a442dd100ef6a # v2.1.3
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
         with:
           registry-type: public
 
       - name: Build, tag, and push Docker image
         env:
-          REGISTRY: ${{ steps.login-ecr-public.outputs.registry }}
-          REGISTRY_ALIAS: neptune
-          REPOSITORY: graph-explorer
-          IMAGE_TAG: ${{ steps.get-image-tag.outputs.image_tag }}
+          RELEASE_TAGS: ${{ steps.release.outputs.tags }}
+          PUBLISHED_DIGEST: ${{ steps.release.outputs.published_digest }}
+        # RELEASE_TAGS is a space-separated list. A rerun retags the image
+        # the earlier run published, since a new build gets a new digest.
         run: |
-          docker build -t $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:$IMAGE_TAG .
-          docker build --build-arg NEPTUNE_NOTEBOOK=true -t $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:sagemaker-$IMAGE_TAG .
-          docker push $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:$IMAGE_TAG
-          docker push $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:sagemaker-$IMAGE_TAG
+          if [[ "$IS_RELEASE" == "true" ]]; then
+            read -ra tags <<< "$RELEASE_TAGS"
+          else
+            tags=(latest-SNAPSHOT sagemaker-latest-SNAPSHOT)
+          fi
+          if [[ -n "$PUBLISHED_DIGEST" ]]; then
+            for tag in "${tags[@]}"; do
+              docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$tag" "$IMAGE@$PUBLISHED_DIGEST"
+            done
+          else
+            docker build -t "$IMAGE:${tags[0]}" .
+            for tag in "${tags[@]}"; do
+              docker tag "$IMAGE:${tags[0]}" "$IMAGE:$tag"
+              docker push "$IMAGE:$tag"
+            done
+          fi
 
-      - name: Update latest tag for release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag ==
-          'release' }}
+      - name: Check every tag of the release points to one image
+        if: ${{ env.IS_RELEASE == 'true' }}
         env:
-          REGISTRY: ${{ steps.login-ecr-public.outputs.registry }}
-          REGISTRY_ALIAS: neptune
-          REPOSITORY: graph-explorer
-          IMAGE_TAG: ${{ steps.get-image-tag.outputs.image_tag }}
+          TAGS: ${{ steps.release.outputs.verify_tags }}
         run: |
-          docker tag $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:$IMAGE_TAG $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:latest
-          docker tag $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:sagemaker-$IMAGE_TAG $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:sagemaker-latest
-          docker push $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:latest
-          docker push $REGISTRY/$REGISTRY_ALIAS/$REPOSITORY:sagemaker-latest
+          read -ra tags <<< "$TAGS"
+          node scripts/releaseImage.ts verify "${tags[@]}"

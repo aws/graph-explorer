@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+
 import { waitFor } from "@testing-library/react";
 import { useAtomValue } from "jotai";
 import { act } from "react";
+import { expect, test } from "vite-plus/test";
 
 import {
   activeGraphSessionAtom,
@@ -92,12 +94,12 @@ test("should add multiple nodes and edges", async () => {
 
   await act(() => result.current.callback(randomEntities));
 
-  const actualNodes = result.current.vertices.values().toArray();
+  const actualNodes = Array.from(result.current.vertices.values());
   const expectedNodes = randomEntities.vertices;
   expect(actualNodes).toStrictEqual(expectedNodes);
 
-  const actualEdges = result.current.edges.values().toArray();
-  const expectedEdges = randomEntities.edges.values().toArray();
+  const actualEdges = Array.from(result.current.edges.values());
+  const expectedEdges = Array.from(randomEntities.edges.values());
   expect(actualEdges).toStrictEqual(expectedEdges);
 });
 
@@ -121,12 +123,12 @@ test("should add multiple nodes and edges ignoring duplicates", async () => {
     }),
   );
 
-  const actualNodes = result.current.vertices.values().toArray();
+  const actualNodes = Array.from(result.current.vertices.values());
   const expectedNodes = randomEntities.vertices;
   expect(actualNodes).toStrictEqual(expectedNodes);
 
-  const actualEdges = result.current.edges.values().toArray();
-  const expectedEdges = randomEntities.edges.values().toArray();
+  const actualEdges = Array.from(result.current.edges.values());
+  const expectedEdges = Array.from(randomEntities.edges.values());
   expect(actualEdges).toStrictEqual(expectedEdges);
 });
 
@@ -291,6 +293,7 @@ test("should update graph storage when adding a node", async () => {
   const expectedGraph: GraphSessionStorageModel = {
     vertices: new Set([vertex.id]),
     edges: new Set(),
+    layout: dbState.graphViewLayout.layoutAlgorithm,
   };
 
   expect(result.current.graph).toStrictEqual(expectedGraph);
@@ -317,6 +320,7 @@ test("should update graph storage when adding an edge", async () => {
   const expectedGraph: GraphSessionStorageModel = {
     vertices: new Set([node1.id, node2.id]),
     edges: new Set([edge.id]),
+    layout: dbState.graphViewLayout.layoutAlgorithm,
   };
 
   expect(result.current.graph).toStrictEqual(expectedGraph);
@@ -439,6 +443,7 @@ test("should ignore blank nodes when updating graph storage", async () => {
   const expectedGraph: GraphSessionStorageModel = {
     vertices: new Set([vertex.id]),
     edges: new Set(),
+    layout: dbState.graphViewLayout.layoutAlgorithm,
   };
 
   expect(result.current.graph).toStrictEqual(expectedGraph);

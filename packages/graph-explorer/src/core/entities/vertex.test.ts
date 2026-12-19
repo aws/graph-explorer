@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vite-plus/test";
+
 import { LABELS } from "@/utils";
 
 import { createVertex } from "./vertex";
