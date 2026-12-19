@@ -7,15 +7,23 @@ import {
   PanelContent,
   PanelGroup,
 } from "@/components";
-import { Graph, type SelectedElements } from "@/components/Graph";
+import {
+  type FocusTarget,
+  Graph,
+  type SelectedElements,
+  useCanvasFocus,
+} from "@/components/Graph";
 import {
   createVertexType,
   type EdgeConnectionId,
+  focusDepthAtom,
+  focusModeAtom,
   type VertexType,
 } from "@/core";
 import { cn, logger } from "@/utils";
 
 import { SchemaGraphToolbar } from "./SchemaGraphToolbar";
+import { schemaViewFocusPinAtom } from "./schemaViewFocusPin";
 import { schemaViewLayoutAlgorithmAtom } from "./schemaViewLayoutAlgorithm";
 import { schemaViewLayoutOptions } from "./schemaViewLayoutOptions";
 import { SchemaExplorerSidebar } from "./Sidebar/SchemaExplorerSidebar";
@@ -59,6 +67,20 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
   );
   const { autoOpenDetails } = useSchemaViewSidebar();
   const [showMinimap] = useSchemaViewMinimap();
+
+  const focusPin = useAtomValue(schemaViewFocusPinAtom);
+  const focusMode = useAtomValue(focusModeAtom);
+  const focusDepth = useAtomValue(focusDepthAtom);
+  const focus = useCanvasFocus({
+    canvas: { nodes, edges },
+    selection: {
+      vertexIds: graphSelection?.nodeIds ?? [],
+      edgeIds: graphSelection?.edgeIds ?? [],
+    },
+    pinned: focusPin && toFocusTarget(focusPin),
+    mode: focusMode,
+    depth: focusDepth,
+  });
 
   const handleSelectionChange = (selected: SelectedElements) => {
     setGraphSelection(selected);
@@ -105,6 +127,9 @@ export default function SchemaGraph({ className, ...props }: SchemaGraphProps) {
                 selectedNodesIds={graphSelection?.nodeIds}
                 selectedEdgesIds={graphSelection?.edgeIds}
                 onSelectedElementIdsChange={handleSelectionChange}
+                outOfFocusNodesIds={focus.outOfFocusNodesIds}
+                outOfFocusEdgesIds={focus.outOfFocusEdgesIds}
+                {...focus.hoverHandlers}
                 styles={styles}
                 subscribeStyles={subscribeStyles}
                 layout={layout}
@@ -147,6 +172,13 @@ export function toSelectedElements(
     edgeIds: new Set(item.type === "edge-connection" ? [item.id] : []),
     groupIds: new Set(),
   };
+}
+
+/** The canvas ids of the item the details panel holds focus on. */
+function toFocusTarget(item: SchemaGraphSelectionItem): FocusTarget {
+  return item.type === "vertex-type"
+    ? { vertexIds: [item.id], edgeIds: [] }
+    : { vertexIds: [], edgeIds: [item.id] };
 }
 
 /** Maps raw graph selection elements to a SchemaGraphSelection. */
