@@ -58,7 +58,7 @@ const NOTHING_FADED: ReadonlySet<string> = new Set();
  * with no id on the canvas passes to the next one.
  *
  * A hover takes focus once the pointer has rested for `HOVER_SETTLE_MS`, so a
- * pointer crossing the canvas fades nothing. While something has focus, a new
+ * pointer crossing the canvas fades nothing. While a hover has focus, a new
  * hover takes it at once and a hover that ends holds it for
  * `HOVER_SETTLE_MS`, so moving from one element to the next never flashes
  * the canvas back to full strength.
@@ -86,7 +86,10 @@ export function useCanvasFocus({
   );
 
   function enter(target: FocusTarget) {
-    if (focused) {
+    // Only a hover that holds focus hands it on at once. A selection or pin
+    // keeps it until the pointer rests, so a pointer passing over an element
+    // never flickers the fade.
+    if (hovered) {
       settle.cancel();
       setHovered(target);
     } else {

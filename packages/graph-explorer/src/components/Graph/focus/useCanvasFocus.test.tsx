@@ -284,6 +284,7 @@ describe("useCanvasFocus", () => {
       const selected = canvas.faded();
 
       canvas.hover("e");
+      wait(HOVER_SETTLE_MS);
       const hovered = canvas.faded();
       canvas.leave("e");
       wait(HOVER_SETTLE_MS);
@@ -292,6 +293,24 @@ describe("useCanvasFocus", () => {
         selected: aFocused,
         hovered: eFocused,
         left: aFocused,
+      });
+    });
+
+    it("fades nothing new for a pointer that passes over an element while the selection has focus", () => {
+      const canvas = renderFocus({
+        mode: "select-and-hover",
+        selection: vertices("a"),
+      });
+
+      canvas.hover("e");
+      const passing = canvas.faded();
+      wait(HOVER_SETTLE_MS / 2);
+      canvas.leave("e");
+      wait(HOVER_SETTLE_MS * 2);
+
+      expect({ passing, after: canvas.faded() }).toStrictEqual({
+        passing: aFocused,
+        after: aFocused,
       });
     });
 
@@ -330,6 +349,7 @@ describe("useCanvasFocus", () => {
       const canvas = renderFocus({ mode: "hover", pinned: vertices("a") });
 
       canvas.hover("e");
+      wait(HOVER_SETTLE_MS);
       const hovered = canvas.faded();
       canvas.leave("e");
       wait(HOVER_SETTLE_MS);

@@ -191,6 +191,21 @@ describe("Graph View focus", () => {
     );
   });
 
+  test("keeps the selection's focus while the pointer passes over another vertex", async () => {
+    const view = await renderGraphView(state =>
+      state.withFocusMode("select-and-hover"),
+    );
+    view.select({ vertices: ["a"] });
+    const selected = view.faded();
+
+    view.hover("e");
+
+    expect({ selected, passing: view.faded() }).toStrictEqual({
+      selected: { vertices: ["c", "d", "e"], edges: ["bc", "cd", "de"] },
+      passing: { vertices: ["c", "d", "e"], edges: ["bc", "cd", "de"] },
+    });
+  });
+
   describe("beside a Table View filter", () => {
     test("still fades the vertices the table filter leaves out", async () => {
       const view = await renderGraphView(state => state.withFocusMode("off"));
