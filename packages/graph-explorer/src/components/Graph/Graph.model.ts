@@ -113,6 +113,7 @@ export type RenderedNodeStyle = {
   text: TextStyle;
   transitionDuration?: string;
   transitionProperty?: string;
+  transitionTimingFunction?: string;
   visible?: boolean;
   width: number;
   underlayOpacity?: number;
@@ -159,6 +160,7 @@ export type CyNodeStyle = CyTextStyle & {
   shape: cytoscape.Css.NodeShape;
   transitionDuration?: string;
   transitionProperty?: string;
+  transitionTimingFunction?: string;
   underlayColor?: string;
   underlayOpacity?: number;
   width: number;
@@ -187,6 +189,7 @@ export type RenderedEdgeStyle = {
   text: TextStyle;
   transitionDuration?: string;
   transitionProperty?: string;
+  transitionTimingFunction?: string;
   visible: boolean;
   width: number;
   underlayOpacity?: number;
@@ -211,6 +214,7 @@ export type CyEdgeStyle = CyTextStyle & {
   targetArrowShape: cytoscape.Css.ArrowShape;
   transitionDuration?: string;
   transitionProperty?: string;
+  transitionTimingFunction?: string;
   width: number;
   underlayOpacity?: number;
   underlayColor?: string;

@@ -1,6 +1,9 @@
 import type { RenderedNodeStyle } from "../Graph.model";
 
+import fadeTransition from "./fadeTransition";
+
 const defaultNodeStyle: RenderedNodeStyle = {
+  ...fadeTransition,
   background: "#128EE5",
   backgroundOpacity: 0.4,
   borderColor: "#128EE5",

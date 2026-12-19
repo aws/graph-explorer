@@ -1,13 +1,9 @@
 import type { RenderedNodeStyle } from "../Graph.model";
 
+/** Fades a node a Table View filter or a focus leaves out, in its own colors, with its label hidden. */
 const outOfFocusNodeStyle: Partial<RenderedNodeStyle> = {
-  backgroundOpacity: 0.1,
-  background: "#a0a0a0",
-  borderOpacity: 0.2,
-  opacity: 0.2,
-  transitionDuration: "200ms",
-  transitionProperty: "opacity",
   label: "",
+  opacity: 0.18,
 };
 
 export default outOfFocusNodeStyle;

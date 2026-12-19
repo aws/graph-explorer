@@ -1,14 +1,9 @@
 import type { RenderedEdgeStyle } from "../Graph.model";
 
+/** Fades an edge a Table View filter or a focus leaves out, in its own colors and width, with its label hidden. */
 const outOfFocusEdgeStyle: Partial<RenderedEdgeStyle> = {
   label: "",
-  lineColor: "#a0a0a0",
-  opacity: 0.2,
-  sourceArrowColor: "#a0a0a0",
-  targetArrowColor: "#a0a0a0",
-  transitionDuration: "200ms",
-  transitionProperty: "opacity",
-  width: 2,
+  opacity: 0.12,
 };
 
 export default outOfFocusEdgeStyle;

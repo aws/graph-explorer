@@ -1,6 +1,9 @@
 import type { RenderedEdgeStyle } from "../Graph.model";
 
+import fadeTransition from "./fadeTransition";
+
 const defaultEdgeStyle: RenderedEdgeStyle = {
+  ...fadeTransition,
   visible: true,
   opacity: 1,
   color: "#f0f0f0",
