@@ -3,11 +3,7 @@ import { atom } from "jotai";
 
 import type { ConnectionId } from "@/connections";
 
-import {
-  activeConnectionIdAtom,
-  type PrefixTypeConfig,
-  schemaAtom,
-} from "@/core";
+import { activeConnectionIdAtom, schemaAtom } from "@/core";
 import {
   activeSchemaAtom,
   generateSchemaPrefixes,
@@ -59,12 +55,8 @@ export function schemaSyncQuery({
       try {
         const schema = await explorer.fetchSchema({ signal });
 
-        // Generate prefixes for sparql connections
-        const schemaUris = getSchemaUris(schema);
-        const newPrefixes = generateSchemaPrefixes(schemaUris, []);
-
         // Persist the schema to the local cache
-        store.set(replaceSchemaAtom, schema, newPrefixes);
+        store.set(replaceSchemaAtom, schema);
         const newSchema = store.get(activeSchemaAtom);
         return newSchema;
       } catch (error) {
@@ -78,34 +70,45 @@ export function schemaSyncQuery({
   });
 }
 
-/** Setter-only atom that replaces the stored schema with the given schema response. */
-const replaceSchemaAtom = atom(
-  null,
-  (get, set, schema: SchemaResponse, prefixes: PrefixTypeConfig[]) => {
-    const id = get(activeConnectionIdAtom);
-    if (!id) {
-      logger.warn("Cannot update schema: no active configuration");
-      return;
-    }
+/**
+ * Setter-only atom that replaces the stored schema with the given schema
+ * response.
+ *
+ * Keeps the user's custom prefixes and regenerates the inferred ones. A
+ * generated prefix never takes a custom prefix's namespace or name.
+ */
+const replaceSchemaAtom = atom(null, (get, set, schema: SchemaResponse) => {
+  const id = get(activeConnectionIdAtom);
+  if (!id) {
+    logger.warn("Cannot update schema: no active configuration");
+    return;
+  }
 
-    set(schemaAtom, prev => {
-      const updated = new Map(prev);
-      updated.set(id, {
-        ...schema,
-        prefixes,
+  set(schemaAtom, prev => {
+    const customPrefixes = (prev.get(id)?.prefixes ?? []).filter(
+      p => !p.__inferred,
+    );
+    const generatedPrefixes = generateSchemaPrefixes(
+      getSchemaUris(schema),
+      customPrefixes,
+    );
 
-        // Reset edge connection information during schema sync
-        edgeConnections: undefined,
-        lastEdgeConnectionSyncFail: false,
+    const updated = new Map(prev);
+    updated.set(id, {
+      ...schema,
+      prefixes: [...customPrefixes, ...generatedPrefixes],
 
-        // Mark as completed successfully
-        lastUpdate: new Date(),
-        lastSyncFail: false,
-      });
-      return updated;
+      // Reset edge connection information during schema sync
+      edgeConnections: undefined,
+      lastEdgeConnectionSyncFail: false,
+
+      // Mark as completed successfully
+      lastUpdate: new Date(),
+      lastSyncFail: false,
     });
-  },
-);
+    return updated;
+  });
+});
 
 /** Setter-only atom that marks the last schema sync as failed while preserving existing data. */
 const setSyncFailedAtom = atom(null, (get, set) => {
