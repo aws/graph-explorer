@@ -2,6 +2,10 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { createVertexType, createEdgeType } from "@/core/entities";
 import { FileEnvelopeError } from "@/core/fileEnvelope";
+import {
+  resolveVertexColors,
+  resolveVertexStyle,
+} from "@/core/StateProvider/graphStyles";
 
 import {
   parseStylingPayload,
@@ -188,6 +192,7 @@ describe("parseStylingPayload", () => {
       vertices: {
         Person: {
           color: "#ff0000",
+          colorToken: "blue-strong",
           displayLabel: "Human",
           icon: "lucide:user",
           iconImageType: "image/svg+xml",
@@ -208,6 +213,7 @@ describe("parseStylingPayload", () => {
     expect(personStyle).toStrictEqual({
       type: createVertexType("Person"),
       color: "#ff0000",
+      colorToken: "blue-strong",
       displayLabel: "Human",
       iconUrl: "lucide:user",
       iconImageType: "image/svg+xml",
@@ -857,6 +863,78 @@ describe("backward compatibility: border widths above the maximum", () => {
     expect(
       result.vertexStyles.get(createVertexType("Person"))!.borderWidth,
     ).toBe(10);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — IMPORTED FILES
+ *
+ * Old shape: a styling file's vertex entry held its colors only as hex strings
+ * in `color` and `borderColor`, with no `colorToken`, as in
+ * `{ "color": "#e66412", "borderColor": "#e66412" }`. Files saved since the
+ * palette picker can also carry a `colorToken`, such as `"blue-strong"`, next
+ * to its light-theme hex. A file from a newer build can carry a token this
+ * build doesn't know, so the parser leaves that token out, reports it, and
+ * keeps the hex.
+ *
+ * DO NOT delete these tests without a migration for older files.
+ */
+describe("backward compatibility: vertex colors without a known palette color", () => {
+  test("parses hex-only colors with no palette color and draws them", () => {
+    const type = createVertexType("Airport");
+
+    const result = parseStylingPayload({
+      vertices: { Airport: { color: "#e66412", borderColor: "#0c4a6e" } },
+      edges: {},
+    });
+
+    const stored = result.vertexStyles.get(type);
+    expect(stored).toStrictEqual({
+      type,
+      color: "#e66412",
+      borderColor: "#0c4a6e",
+    });
+    expect(result.droppedFields).toStrictEqual([]);
+    expect(
+      resolveVertexColors(resolveVertexStyle(type, stored), "light"),
+    ).toStrictEqual({ color: "#e66412", borderColor: "#0c4a6e" });
+  });
+
+  test("leaves out a palette color this build doesn't know and draws the hex", () => {
+    const type = createVertexType("Airport");
+
+    const result = parseStylingPayload({
+      vertices: {
+        Airport: {
+          colorToken: "mauve",
+          color: "#b0649a",
+          borderColor: "#b0649a",
+          shape: "star",
+        },
+      },
+      edges: {},
+    });
+
+    const stored = result.vertexStyles.get(type);
+    expect(stored).toStrictEqual({
+      type,
+      color: "#b0649a",
+      borderColor: "#b0649a",
+      shape: "star",
+    });
+    expect(result.droppedFields).toStrictEqual([
+      {
+        entityType: "vertex",
+        typeName: "Airport",
+        field: "colorToken",
+        value: "mauve",
+        message:
+          "value is not a palette color this version of Graph Explorer knows",
+      },
+    ]);
+    expect(
+      resolveVertexColors(resolveVertexStyle(type, stored), "light"),
+    ).toStrictEqual({ color: "#b0649a", borderColor: "#b0649a" });
   });
 });
 

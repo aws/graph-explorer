@@ -19,11 +19,13 @@ import {
   type DisplayConfigAttribute,
   type EdgeConnection,
   type EdgeType,
+  resolveVertexColors,
   useDisplayEdgeTypeConfig,
   useDisplayVertexTypeConfig,
   useVertexStyle,
   type VertexType,
 } from "@/core";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 import { useTranslations } from "@/hooks";
 import { ASCII, cn } from "@/utils";
 
@@ -282,7 +284,10 @@ function VertexTypeText({
   selected: boolean;
   onClick?: () => void;
 }) {
-  const style = useVertexStyle(vertexType);
+  const { color } = resolveVertexColors(
+    useVertexStyle(vertexType),
+    GRAPH_PALETTE_THEME,
+  );
   const { displayLabel } = useDisplayVertexTypeConfig(vertexType);
 
   return (
@@ -291,7 +296,7 @@ function VertexTypeText({
       selected={selected}
       onClick={onClick}
       className="data-selected:text-foreground underline decoration-2 underline-offset-4 data-selected:font-semibold"
-      style={{ textDecorationColor: style.color }}
+      style={{ textDecorationColor: color }}
     >
       {displayLabel}
     </ClickableTypeText>

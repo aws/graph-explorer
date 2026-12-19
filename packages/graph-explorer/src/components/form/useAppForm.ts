@@ -18,6 +18,7 @@ import { BoundInputGroupTextarea, BoundTextArea } from "./textControls";
 import {
   BoundColorPopover,
   BoundNumberInput,
+  BoundPaletteColorPicker,
   BoundSelect,
   BoundSwitch,
 } from "./valueControls";
@@ -38,6 +39,7 @@ export const { useAppForm, withForm } = createFormHook({
     InputGroupText,
     NumberInput: BoundNumberInput,
     ColorPopover: BoundColorPopover,
+    PaletteColorPicker: BoundPaletteColorPicker,
     Select: BoundSelect,
     Switch: BoundSwitch,
   },

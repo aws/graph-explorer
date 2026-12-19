@@ -1,13 +1,13 @@
 import { DynamicIcon } from "lucide-react/dynamic";
 
-import type { VertexStyle } from "@/core";
-
+import { resolveVertexColors, type VertexStyle } from "@/core";
 import {
   classifyIconSource,
   type IconSource,
   toIconImageUrl,
   useResolvedIcon,
 } from "@/core/icons";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 import { isValidLucideIconName } from "@/utils/lucideIcons";
 
 /** Offset and size in the parent svg's user units. */
@@ -29,23 +29,16 @@ export function VertexSymbolIcon({
   ...placement
 }: { vertexStyle: VertexStyle } & Placement) {
   const source = classifyIconSource(vertexStyle);
+  const { color } = resolveVertexColors(vertexStyle, GRAPH_PALETTE_THEME);
 
   switch (source.kind) {
     case "none":
       return null;
     case "lucide":
-      return (
-        <LucideIcon
-          name={source.name}
-          color={vertexStyle.color}
-          {...placement}
-        />
-      );
+      return <LucideIcon name={source.name} color={color} {...placement} />;
     case "raster":
     case "svg":
-      return (
-        <ImageIcon source={source} color={vertexStyle.color} {...placement} />
-      );
+      return <ImageIcon source={source} color={color} {...placement} />;
   }
 }
 

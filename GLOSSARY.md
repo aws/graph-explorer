@@ -76,6 +76,12 @@ A React-based web application that lets users visually explore graph databases w
 
 **App Default Styles**: The built-in fallback style, used for any type the user hasn't styled. Hardcoded in the codebase as `appDefaultVertexStyle` and `appDefaultEdgeStyle`. Not persisted — always available as the final fallback. In UI copy this is just the **default style** (the "app" qualifier is internal only).
 
+**Palette**: The fixed set of colors a style picks from: 12 hues plus gray, each in three **Tones**, for 39 **Palette Colors**. Each color is defined once and resolves to a concrete color per theme (light or dark), so a style stores which **Palette Color** it uses, not the color itself. _Avoid_: Color scheme, theme (a theme is light or dark)
+
+**Palette Color**: One color of the **Palette**, stored as a token of its hue and **Tone**: `blue` for the base tone, `blue-subtle` or `blue-strong` for the others. A Vertex Style with one draws it in place of its saved hex color, which it keeps for versions that don't know that Palette Color. _Avoid_: Swatch (the picker's button for one), color token (in prose)
+
+**Tone**: How far a **Palette Color** stands out from the canvas: subtle, base, or strong. It is not a lightness, so each theme draws a Tone at its own lightness, and a strong color is dark on a light canvas and light on a dark one. _Avoid_: Shade, lightness
+
 **Schema Sync**: The process that queries the database to discover vertex types, edge types, and their attributes. Required before a user can explore a new Connection. _Avoid_: Fetch, load
 
 **Schema**: The discovered structure of a connected graph database — vertex types, edge types, their attributes, and how they connect. Populated by Schema Sync when a Connection is first used; not user-defined. _Avoid_: Model, structure
@@ -118,6 +124,8 @@ A React-based web application that lets users visually explore graph databases w
 - An **Exported Graph File** names one **Connection** by its **Database URL** and **Query Language**, and loads only while that **Connection** is the **Active Connection**
 - **Neighbors** are **Vertices** one hop away from a given **Vertex**
 - **Styles** are scoped per **Vertex Type** (**Vertex Styles**) and **Edge Type** (**Edge Styles**)
+- A **Palette Color** is one hue of the **Palette** in one **Tone**
+- A **Vertex Style** stores at most one **Palette Color**, which draws both its fill and its border
 - The **Graph View**, **Data Table View**, and **Schema View** all render from the same **Session** and **Schema**
 - Each browser tab has its own **View Layout** per view, the same divergence as **Active Connection**
 - A **Layout** positions **Vertices** on a canvas, and the **Layout** a user picks for a view is saved in that view's **View Layout**
