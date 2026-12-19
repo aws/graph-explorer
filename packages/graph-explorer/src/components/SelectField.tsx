@@ -54,7 +54,12 @@ function SelectField({
 
   const selectedValue = (
     <SelectValue>
-      {selectedOption ? <RenderItem item={selectedOption} /> : placeholder}
+      {/* No IRI tooltip here: the value takes no pointer events, so a click while another picker is open stays outside this one */}
+      {selectedOption ? (
+        <RenderItem item={{ ...selectedOption, labelIri: undefined }} />
+      ) : (
+        placeholder
+      )}
     </SelectValue>
   );
 
@@ -103,15 +108,13 @@ function SelectField({
 
 function RenderItem({ item }: { item: SelectOption }) {
   if (!item.render) {
-    // A name shown as written keeps the pointer events SelectValue turns off
     if (!item.labelIri) {
       return item.label;
     }
 
     return (
       <IriTooltip iri={item.labelIri}>
-        {/* SelectValue turns pointer events off inline, so turn them back on for the selected name's tooltip */}
-        <span style={{ pointerEvents: "auto" }}>{item.label}</span>
+        <span>{item.label}</span>
       </IriTooltip>
     );
   }

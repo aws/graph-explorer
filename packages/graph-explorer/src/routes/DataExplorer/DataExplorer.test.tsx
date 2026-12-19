@@ -11,6 +11,8 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation, useNavigationType } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
+import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
+
 import { TooltipProvider } from "@/components";
 import { createVertexType, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
@@ -264,6 +266,45 @@ describe("DataExplorer", () => {
     expect(await screen.findByRole("listbox")).toBeInTheDocument();
     await user.click(
       pointerTarget(within(description).getByText("Node Label")),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument(),
+    );
+    expect(description).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("closes an open picker without opening the one whose shortened name was clicked", async () => {
+    const user = userEvent.setup();
+    const state = new DbState();
+    state.activeConnection.connection!.queryEngine = "gremlin";
+    const airport = createVertexType("Airport");
+    const descriptionAttribute = "http://example.org/ont#description";
+    state.addTestableVertexToGraph(
+      createTestableVertex().with({
+        types: [airport],
+        attributes: { [descriptionAttribute]: createRandomName("value") },
+      }),
+    );
+    state.activeSchema.prefixes = [
+      {
+        prefix: "ont" as RdfPrefix,
+        uri: "http://example.org/ont#" as IriNamespace,
+      },
+    ];
+    state.addVertexStyle(airport, {
+      longDisplayNameAttribute: descriptionAttribute,
+    });
+    renderDataExplorer("/data-explorer/Airport", state);
+    const displayName = screen.getByText("Display Name").closest("button")!;
+    const description = screen
+      .getByText("Display Description")
+      .closest("button")!;
+
+    await user.click(displayName);
+    expect(await screen.findByRole("listbox")).toBeInTheDocument();
+    await user.click(
+      pointerTarget(within(description).getByText("ont:description")),
     );
 
     await waitFor(() =>

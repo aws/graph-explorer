@@ -57,15 +57,15 @@ describe("SelectField with shortened IRI labels", () => {
     return screen.getByRole("combobox", { name: "Display Name" });
   }
 
-  test("shows the full IRI when the selected value is hovered", async () => {
+  test("shows no tooltip on a closed picker's shortened value", async () => {
     const user = userEvent.setup();
     const trigger = renderSelect("http://example.org/ont#name");
 
-    await user.hover(within(trigger).getByText("ont:name"));
+    // The value keeps pointer events off, so the pointer lands on the trigger
+    await user.hover(trigger);
 
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "http://example.org/ont#name",
-    );
+    expect(trigger).toHaveTextContent("ont:name");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   test("shows the full IRI when a shortened option is hovered", async () => {
@@ -85,7 +85,6 @@ describe("SelectField with shortened IRI labels", () => {
     const user = userEvent.setup();
     const trigger = renderSelect("ont:age");
 
-    // A name shown as written keeps pointer events off, so the pointer lands on the trigger
     await user.hover(trigger);
 
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
