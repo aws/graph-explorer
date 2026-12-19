@@ -260,10 +260,10 @@ export function SidebarMenuButton({
   }
 
   return (
-    // While expanded the label already names the button, so keep the tooltip closed. It stays controlled throughout, since Radix warns when a tooltip switches between controlled and uncontrolled.
+    // While expanded the label already names the button, so keep the tooltip closed and ignore requests to open it, which would otherwise show it once the sidebar collapses. It stays controlled throughout, since Radix warns when a tooltip switches between controlled and uncontrolled.
     <Tooltip
       open={state === "collapsed" && tooltipOpen}
-      onOpenChange={setTooltipOpen}
+      onOpenChange={open => setTooltipOpen(state === "collapsed" && open)}
     >
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side="right">{tooltip}</TooltipContent>

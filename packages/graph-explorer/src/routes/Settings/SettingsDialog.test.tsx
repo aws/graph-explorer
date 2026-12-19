@@ -163,6 +163,18 @@ describe("SettingsDialog", () => {
     expect(location()).toBe("/data-explorer/airport?page=2");
   });
 
+  test("collapsing the sidebar shows no tooltip for the item hovered before it", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer?settings=general");
+
+    await user.hover(navButton("Styles"));
+    await user.click(navButton("Collapse sidebar"));
+
+    expect(
+      screen.queryByRole("tooltip", { name: "Styles" }),
+    ).not.toBeInTheDocument();
+  });
+
   test("collapsing the sidebar keeps each item's accessible name", async () => {
     const user = userEvent.setup();
     renderAt("/graph-explorer?settings=general");
