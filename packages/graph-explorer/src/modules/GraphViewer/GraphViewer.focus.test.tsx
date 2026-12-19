@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 import { TooltipProvider } from "@/components";
 import { stubBadgeLayer } from "@/components/Graph/canvas/testing";
+import { readMinimapGraph } from "@/components/Graph/minimap/minimapGraph";
 import {
   type AppStore,
   createRenderedEdgeId,
@@ -106,6 +107,7 @@ async function renderGraphView(configure: (state: DbState) => void) {
   );
 
   return {
+    cy,
     /** The vertices and edges the canvas shows faded, by name. */
     faded() {
       return {
@@ -242,6 +244,16 @@ describe("Graph View focus", () => {
         focusOnly: { vertices: ["c", "d", "e"], edges: ["bc", "cd", "de"] },
       });
     });
+  });
+
+  test("draws the vertices a Table View filter leaves out in gray on the minimap", async () => {
+    const view = await renderGraphView(state => state.withFocusMode("off"));
+
+    view.filterTable(["a", "b", "c", "d", "e"]);
+
+    expect([...readMinimapGraph(view.cy).nodesByColor.keys()]).toStrictEqual([
+      "rgb(160,160,160)",
+    ]);
   });
 
   describe("the Focus button", () => {
