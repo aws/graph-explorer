@@ -20,6 +20,21 @@ The canvas is the interactive graph visualization. Double-click a node to expand
 - **Zoom In/Out & Clear:** Zoom in, zoom out, or clear the whole canvas in the Graph View.
 - **Legend (i):** Shows a list of the available icons, colors, and display names.
 
+## Focus mode
+
+Focus mode fades every node and edge outside the neighborhood of one node or edge, so you can see what connects to it. Faded nodes and edges keep their own colors at low opacity and hide their labels. Choose when it applies with **Focus mode** in [General settings](../settings/#general-settings):
+
+- **Off:** nothing fades unless you use the **Focus** button. This is the default.
+- **On select:** the selected nodes and edges are the focus. With several selected, the focus keeps all their neighborhoods. Clear the selection to end it.
+- **On hover:** rest the pointer on a node or edge to focus it, and move the pointer off to end it. Move straight from one node or edge to the next, and the focus follows without a flash back to full strength.
+- **On select and hover:** a hover takes over while it lasts, then the focus returns to the selection.
+
+**Default focus depth** in the same settings sets how many hops stay in focus, from 1 to 3. A focused node keeps the neighbors up to that many hops away and the edges that lead to them. A focused edge keeps itself and its two ends. At 2 or 3 hops, it also keeps the neighborhoods of those ends. Focus mode works on the nodes and edges on the canvas and never queries the database.
+
+The **Focus** button in the [Details panel](#details-panel) holds the focus on that node or edge in any mode. Press it again, select something else, or close the panel to end it.
+
+A [Table View](#table-view) filter fades nodes and edges the same way, and the two combine. Clearing one leaves the other.
+
 ## Sidebar panels
 
 The sidebar on the right of the graph has actions, configuration, and details for the open graph.
@@ -65,6 +80,7 @@ The Search panel has two ways to search and interact with your graph database.
 - Displays attributes and values for node or edge selections
 - Displays neighbor counts by label for node selections
 - Displays relationship information for edge selections
+- Has a **Focus** button that holds [focus mode](#focus-mode) on the node or edge
 
 ### Expand panel
 
