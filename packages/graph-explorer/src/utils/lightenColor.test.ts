@@ -55,6 +55,24 @@ describe("lightenColor", () => {
     expect(lightenColor("not-a-color", "#128EE5")).toBe("rgb(201, 222, 242)");
   });
 
+  test.each([
+    "hsl(0, .%, 50%)",
+    "hsl(., 50%, 50%)",
+    "rgb(1e309, 0, 0)",
+    "hsl(1e308, 1e308%, 50%)",
+    "hwb(0 1e308% 10%)",
+  ])("draws %s as a valid fill and never throws", color => {
+    const fill = lightenColor(color, "#128EE5");
+
+    expect(new Color(fill).rgb().array().every(Number.isFinite)).toBe(true);
+  });
+
+  test("lightens the fallback for a color whose channels don't parse to numbers", () => {
+    expect(lightenColor("hsl(0, .%, 50%)", "#128EE5")).toBe(
+      "rgb(201, 222, 242)",
+    );
+  });
+
   test("returns an unparseable fallback as is", () => {
     expect(lightenColor("not-a-color", "also-not")).toBe("also-not");
   });

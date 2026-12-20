@@ -41,17 +41,11 @@ export function lightenColor(
   // Rounding to 8-bit channels can still land a near-white fill a hair below
   // the color, so the opaque color itself is the floor.
   const opaque = parsed.alpha(1).rgb().string();
-  const fillLightness = oklchLightness(fill);
-  const opaqueLightness = oklchLightness(opaque);
-  // Rendering must never throw, so a string that doesn't parse back keeps the fill.
-  if (fillLightness === undefined || opaqueLightness === undefined) {
-    return fill;
-  }
-  return fillLightness < opaqueLightness ? opaque : fill;
+  return oklchLightness(fill) < oklchLightness(opaque) ? opaque : fill;
 }
 
-function oklchLightness(color: string): number | undefined {
-  const [lightness] = parseColor(color)?.oklch().array() ?? [];
+function oklchLightness(color: string): number {
+  const [lightness] = new Color(color).oklch().array();
   return lightness;
 }
 
@@ -62,7 +56,10 @@ function parseColor(color: string | undefined): ColorInstance | undefined {
     return undefined;
   }
   try {
-    return new Color(color);
+    const parsed = new Color(color);
+    // `color` parses some malformed values, such as `hsl(0, .%, 50%)`, into
+    // NaN channels, which no renderer can draw.
+    return parsed.rgb().array().every(Number.isFinite) ? parsed : undefined;
   } catch {
     // `color` has no non-throwing parse; an unparseable value is expected input here.
     return undefined;
