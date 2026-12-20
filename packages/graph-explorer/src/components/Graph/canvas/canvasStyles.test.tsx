@@ -76,6 +76,15 @@ describe("canvas stylesheet", () => {
     expect(subwayEdge.style("taxi-direction")).toBe("auto");
   });
 
+  it("draws nothing over a pressed node, so its selection shows only behind it", () => {
+    const { cy } = renderStyled({ styles: {}, layout: "F_COSE" });
+    const pressed = cy.getElementById("v");
+
+    pressed.activate();
+
+    expect(pressed.style("overlay-opacity")).toBe("0");
+  });
+
   it("styles each element once when the canvas fills", () => {
     const cy = createGraph();
     const restyled = recordRestyles(cy);

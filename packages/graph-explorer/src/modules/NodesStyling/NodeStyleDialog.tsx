@@ -1,5 +1,5 @@
 import { revalidateLogic } from "@tanstack/react-form";
-import { atom, useAtom, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { isEqual } from "lodash";
 import { ImageUpIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -31,6 +31,7 @@ import {
 import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
+import { userVertexStylesAtom } from "@/core/StateProvider";
 import {
   LINE_STYLES,
   resolveVertexStyle,
@@ -96,6 +97,8 @@ export function NodeStyleDialog() {
   );
 }
 
+// The draft leaves out `backgroundOpacity`, which no renderer reads, so Save
+// keeps whatever value is stored.
 const vertexStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
   longDisplayNameAttribute: z.string(),
@@ -103,25 +106,27 @@ const vertexStyleDraftSchema = z.object({
   iconUrl: z.string(),
   iconImageType: z.string(),
   color: colorValueSchema,
-  backgroundOpacity: styleNumberSchema("backgroundOpacity"),
   borderWidth: styleNumberSchema("borderWidth"),
   borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),
-}) satisfies z.ZodType<Omit<VertexStyle, "type" | "displayLabel">>;
+}) satisfies z.ZodType<
+  Omit<VertexStyle, "type" | "displayLabel" | "backgroundOpacity">
+>;
 
 type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
 
 /** The fields the dialog edits. Numbers are `undefined` while their input is empty. */
-type VertexStyleDraftValues = Omit<
-  VertexStyleDraft,
-  "backgroundOpacity" | "borderWidth"
-> & {
-  backgroundOpacity: number | undefined;
+type VertexStyleDraftValues = Omit<VertexStyleDraft, "borderWidth"> & {
   borderWidth: number | undefined;
 };
 
 function toDraft(style: VertexStyle): VertexStyleDraftValues {
-  const { type: _type, displayLabel: _displayLabel, ...draft } = style;
+  const {
+    type: _type,
+    displayLabel: _displayLabel,
+    backgroundOpacity: _backgroundOpacity,
+    ...draft
+  } = style;
   return draft;
 }
 
@@ -136,15 +141,22 @@ function Content({
   const textTransform = useTextTransform();
 
   const { vertexStyle, saveVertexStyle } = useVertexStyling(vertexType);
+  const storedStyle = useAtomValue(userVertexStylesAtom).get(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
 
   const [openedDraft] = useState(() => toDraft(vertexStyle));
+  const [wasReset, setWasReset] = useState(false);
   const form = useAppForm({
     defaultValues: openedDraft,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: vertexStyleDraftSchema },
     onSubmit: ({ value }) => {
-      saveVertexStyle(vertexStyleDraftSchema.parse(value));
+      const draft = vertexStyleDraftSchema.parse(value);
+      // Reset to Default also clears a stored background opacity, which the
+      // draft doesn't carry, so the reset entry holds nothing old.
+      saveVertexStyle(
+        wasReset ? { ...draft, backgroundOpacity: undefined } : draft,
+      );
       onClose();
     },
   });
@@ -152,7 +164,13 @@ function Content({
   const contentRef = useRef<HTMLDivElement>(null);
 
   function requestClose() {
-    if (isEqual(form.state.values, openedDraft)) {
+    // A reset that would clear a stored background opacity is a change too,
+    // though no draft field shows it.
+    const clearsBackgroundOpacity =
+      wasReset &&
+      storedStyle !== undefined &&
+      "backgroundOpacity" in storedStyle;
+    if (isEqual(form.state.values, openedDraft) && !clearsBackgroundOpacity) {
       onClose();
     } else {
       setConfirmingDiscard(true);
@@ -203,6 +221,7 @@ function Content({
   };
 
   function resetToDefault() {
+    setWasReset(true);
     form.reset(toDraft(resolveVertexStyle(vertexType)), {
       keepDefaultValues: true,
     });
@@ -347,18 +366,6 @@ function Content({
                         </field.Wrapper>
                       )}
                     </form.AppField>
-                    <form.AppField name="backgroundOpacity">
-                      {field => (
-                        <field.Wrapper>
-                          <field.Label>Background Opacity</field.Label>
-                          <field.NumberInput
-                            {...styleNumberInputBounds("backgroundOpacity")}
-                            step={0.1}
-                          />
-                          <field.Error />
-                        </field.Wrapper>
-                      )}
-                    </form.AppField>
                   </div>
                   <div className="grid grid-cols-3 gap-4">
                     <form.AppField name="borderColor">
@@ -440,7 +447,6 @@ function previewStyle(
   return {
     ...saved,
     ...draft,
-    backgroundOpacity: draft.backgroundOpacity ?? saved.backgroundOpacity,
     borderWidth: draft.borderWidth ?? saved.borderWidth,
   };
 }

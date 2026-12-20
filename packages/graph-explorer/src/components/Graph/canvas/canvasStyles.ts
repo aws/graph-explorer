@@ -99,6 +99,10 @@ export const getStyles = ({
     });
   });
 
+  // Cytoscape's own stylesheet shades a pressed node with an overlay drawn in
+  // front of it, which covers the solid background until the press ends.
+  addDefault("node:active", { "overlay-opacity": 0 });
+
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
   addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
