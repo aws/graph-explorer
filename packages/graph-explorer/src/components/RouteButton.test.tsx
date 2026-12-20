@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { PropsWithChildren } from "react";
 
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, test } from "vite-plus/test";
@@ -122,8 +122,11 @@ describe("RouteButtonGroup", () => {
     await user.click(screen.getByRole("button", { name: "Navigation" }));
     await user.click(screen.getByRole("menuitem", { name: "Settings" }));
 
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      "/schema-explorer?settings=general",
+    // The menu opens Settings once it has closed, which Radix finishes on a timer.
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/schema-explorer?settings=general",
+      ),
     );
   });
 

@@ -49,6 +49,7 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
             size="icon"
             to={settings.openTo("general")}
             active={settings.page != null}
+            data-settings-opener
           >
             <SettingsIcon />
             <span className="sr-only">{SETTINGS_LABEL}</span>
@@ -72,7 +73,12 @@ function NavMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" tooltip="Navigation">
+        <Button
+          variant="ghost"
+          size="icon"
+          tooltip="Navigation"
+          data-settings-opener
+        >
           <MenuIcon />
         </Button>
       </DropdownMenuTrigger>

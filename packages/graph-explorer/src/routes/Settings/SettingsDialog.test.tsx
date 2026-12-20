@@ -69,28 +69,50 @@ function navButton(name: string) {
   return within(screen.getByRole("dialog")).getByRole("button", { name });
 }
 
+const NARROW_QUERY = "(width < 48rem)";
+
+/** A media query list whose narrow-screen query follows `screenState`. */
+class FakeMediaQueryList extends EventTarget implements MediaQueryList {
+  onchange = null;
+  readonly media: string;
+  readonly #screenState: { narrow: boolean };
+
+  constructor(media: string, screenState: { narrow: boolean }) {
+    super();
+    this.media = media;
+    this.#screenState = screenState;
+  }
+
+  get matches() {
+    return this.media === NARROW_QUERY && this.#screenState.narrow;
+  }
+
+  addListener() {}
+
+  removeListener() {}
+}
+
 /**
  * Controls whether the narrow-screen media query matches, as on a phone, and
  * returns a function that resizes across it.
  */
 function mockScreen(narrow: boolean) {
-  const listeners = new Set<() => void>();
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    query =>
-      ({
-        get matches() {
-          return query === "(width < 48rem)" && narrow;
-        },
-        media: query,
-        addEventListener: (_type: string, listener: () => void) =>
-          listeners.add(listener),
-        removeEventListener: (_type: string, listener: () => void) =>
-          listeners.delete(listener),
-      }) as unknown as MediaQueryList,
-  );
+  const screenState = { narrow };
+  const lists: FakeMediaQueryList[] = [];
+  vi.spyOn(window, "matchMedia").mockImplementation(query => {
+    const list = new FakeMediaQueryList(query, screenState);
+    lists.push(list);
+    return list;
+  });
   return (nextNarrow: boolean) => {
-    narrow = nextNarrow;
-    act(() => listeners.forEach(listener => listener()));
+    screenState.narrow = nextNarrow;
+    act(() => {
+      for (const list of lists) {
+        if (list.media === NARROW_QUERY) {
+          list.dispatchEvent(new Event("change"));
+        }
+      }
+    });
   };
 }
 
@@ -276,6 +298,22 @@ describe("SettingsDialog", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(gear).toHaveFocus());
+  });
+
+  test("closing returns focus to the Navigation menu when the gear is hidden by then", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer");
+    const gear = screen.getByRole("button", { name: "Settings" });
+
+    gear.focus();
+    await user.keyboard("{Enter}");
+    // The window narrowed while Settings was open, which hides the gear.
+    gear.style.display = "none";
+    await user.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Navigation" })).toHaveFocus(),
+    );
   });
 
   test("closing returns focus to the Navigation menu when opened from it", async () => {

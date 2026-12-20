@@ -111,9 +111,15 @@ function SettingsDialogContent({
             }
           }}
           onCloseAutoFocus={event => {
-            if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
+            // The opener may be gone or hidden by now, such as the gear after
+            // the window narrowed, so fall back to whichever opener shows.
+            const target = [
+              returnFocus,
+              ...document.querySelectorAll("[data-settings-opener]"),
+            ].find(canTakeFocus);
+            if (target) {
               event.preventDefault();
-              returnFocus.focus();
+              target.focus();
             }
           }}
         >
@@ -184,5 +190,13 @@ function SettingsDialogContent({
         </DialogSurface>
       </div>
     </DialogPortal>
+  );
+}
+
+function canTakeFocus(element: Element | null): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    element.isConnected &&
+    element.checkVisibility()
   );
 }
