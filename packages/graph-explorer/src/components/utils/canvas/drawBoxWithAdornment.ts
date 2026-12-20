@@ -7,6 +7,8 @@ import drawRectangle, { type DrawRectangleOptions } from "./drawRectangle";
 
 export type TextStyle = {
   bold?: boolean;
+  /** CSS font weight, such as 600. Takes precedence over `bold`. */
+  fontWeight?: number;
   color?: string;
   fontFamily?: string;
   fontSize?: number;
@@ -35,7 +37,7 @@ const textWidthsByFont = new Map<string, Map<string, number>>();
 const truncationsByFont = new Map<string, Map<string, TruncatedText>>();
 
 function getFont(textStyles: TextStyle): string {
-  return `${textStyles.bold ? "bold" : ""} ${textStyles.fontSize || 8}px ${
+  return `${textStyles.fontWeight ?? (textStyles.bold ? "bold" : "")} ${textStyles.fontSize || 8}px ${
     textStyles.fontFamily || BASE_FONT_FAMILY
   }`;
 }

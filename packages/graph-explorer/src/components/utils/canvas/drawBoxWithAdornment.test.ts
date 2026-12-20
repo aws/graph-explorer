@@ -36,6 +36,12 @@ function drawnTexts(recording: RecordingCanvasContext) {
   );
 }
 
+function drawnFonts(recording: RecordingCanvasContext) {
+  return recording.calls.flatMap(call =>
+    call.op === "fillText" ? [call.font] : [],
+  );
+}
+
 function record(options: DrawBoxWithAdornmentOptions) {
   const recording = createRecordingCanvasContext();
   drawBoxWithAdornment(recording.context, boundingBox, options);
@@ -172,6 +178,78 @@ describe("drawBoxWithAdornment", () => {
         textBaseline: "middle",
       },
     ]);
+  });
+
+  test("draws a halo around the border, under the fill", () => {
+    const recording = record({
+      text: "12",
+      anchor: "center",
+      fontSize: 5,
+      borderRadius: 4,
+      backgroundColor: "#ffffff",
+      borderColor: "#0079cf",
+      borderWidth: 0.5,
+      color: "#0079cf",
+      paddingLeft: 3,
+      paddingRight: 3,
+      haloColor: "#eef2ff",
+      haloWidth: 0.75,
+    });
+
+    expect(recording.calls).toStrictEqual([
+      { op: "beginPath" },
+      { op: "moveTo", x: 97, y: 50 },
+      { op: "arcTo", x1: 105.5, y1: 50, x2: 105.5, y2: 55, radius: 2.5 },
+      { op: "arcTo", x1: 105.5, y1: 55, x2: 94.5, y2: 55, radius: 2.5 },
+      { op: "arcTo", x1: 94.5, y1: 55, x2: 94.5, y2: 50, radius: 2.5 },
+      { op: "arcTo", x1: 94.5, y1: 50, x2: 105.5, y2: 50, radius: 2.5 },
+      { op: "closePath" },
+      { op: "stroke", strokeStyle: "#eef2ff", lineWidth: 2 },
+      { op: "fill", fillStyle: "#ffffff" },
+      { op: "stroke", strokeStyle: "#0079cf", lineWidth: 0.5 },
+      { op: "fill", fillStyle: "#ffffff" },
+      { op: "stroke", strokeStyle: "#0079cf", lineWidth: 0.5 },
+      {
+        op: "fillText",
+        text: "12",
+        x: 100,
+        y: 52.5,
+        font: ' 5px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
+        fillStyle: "#0079cf",
+        textAlign: "center",
+        textBaseline: "middle",
+      },
+    ]);
+  });
+
+  test("draws no halo without a halo width", () => {
+    const recording = record({
+      ...nameBadge,
+      text: "Alice",
+      haloColor: "#eef2ff",
+    });
+
+    expect(recording.calls.filter(call => call.op === "stroke")).toStrictEqual(
+      [],
+    );
+  });
+
+  test("draws text in the font weight, which wins over bold", () => {
+    const weighted = drawnFonts(
+      record({ ...nameBadge, text: "Alice", fontWeight: 600 }),
+    );
+    const weightedBold = drawnFonts(
+      record({ ...nameBadge, text: "Alice", fontWeight: 600, bold: true }),
+    );
+
+    expect({ weighted, weightedBold }).toStrictEqual({
+      weighted: [
+        '600 7px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
+      ],
+      weightedBold: [
+        '600 7px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
+      ],
+    });
   });
 
   test("sets the font once for text and once more for a title", () => {
