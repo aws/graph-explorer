@@ -405,7 +405,8 @@ describe("closing with unsaved changes", () => {
     expect(discardPrompt()).toBeInTheDocument();
   });
 
-  test.each([1, 0.4])(
+  // Older builds could store the field as an explicit undefined.
+  test.each([1, 0.4, undefined])(
     "asks before Escape discards a reset of a saved background opacity of %s",
     async backgroundOpacity => {
       const user = userEvent.setup();

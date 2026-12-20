@@ -167,7 +167,9 @@ function Content({
     // A reset that would clear a stored background opacity is a change too,
     // though no draft field shows it.
     const clearsBackgroundOpacity =
-      wasReset && storedStyle?.backgroundOpacity !== undefined;
+      wasReset &&
+      storedStyle !== undefined &&
+      "backgroundOpacity" in storedStyle;
     if (isEqual(form.state.values, openedDraft) && !clearsBackgroundOpacity) {
       onClose();
     } else {
