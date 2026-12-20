@@ -34,6 +34,10 @@ describe("lightenColor", () => {
     },
   );
 
+  test("draws transparent as a solid fill, like every other color", () => {
+    expect(lightenColor("transparent", "#128EE5")).toBe("rgb(190, 190, 190)");
+  });
+
   test("lightens the fallback when the color is unparseable", () => {
     expect(lightenColor("", "#128EE5")).toBe("rgb(201, 222, 242)");
     expect(lightenColor("not-a-color", "#128EE5")).toBe("rgb(201, 222, 242)");
