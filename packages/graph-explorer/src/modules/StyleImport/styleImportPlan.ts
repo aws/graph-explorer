@@ -1,4 +1,4 @@
-import { isEqual } from "lodash";
+import { isEqual, omit } from "lodash";
 
 import type { EdgeType, VertexType } from "@/core/entities";
 import type {
@@ -68,6 +68,9 @@ export type StyleImportPlan = {
  * field to its existing effective value is skipped, regardless of how the two
  * storage partials happen to differ.
  *
+ * A vertex's saved background opacity no longer changes how it draws, so a
+ * type that differs only there is skipped too.
+ *
  * Incoming entries are normalized first, as stored ones are on load, so the
  * previews and the write both see styles with no unusable color or retired
  * shape.
@@ -84,7 +87,7 @@ export function buildStyleImportPlan(
     const current = currentVertexStyles.get(type);
     const incomingStyle = resolveVertexStyle(type, incoming);
     const currentStyle = resolveVertexStyle(type, current);
-    if (isEqual(incomingStyle, currentStyle)) {
+    if (drawsTheSame(incomingStyle, currentStyle)) {
       skippedCount++;
       continue;
     }
@@ -117,4 +120,9 @@ export function buildStyleImportPlan(
   }
 
   return { items, skippedCount };
+}
+
+/** Whether two vertex styles draw the same, ignoring the background opacity no renderer reads. */
+function drawsTheSame(a: VertexStyle, b: VertexStyle): boolean {
+  return isEqual(omit(a, "backgroundOpacity"), omit(b, "backgroundOpacity"));
 }

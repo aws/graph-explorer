@@ -320,7 +320,49 @@ describe("NodeStyleDialog", () => {
     expect(screen.queryByText("<id>")).toBeNull();
     expect(writes()).toBe(0);
   });
+
+  test("the preview fills the vertex with the lighter draft color", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Node Color" }));
+    const hex = screen.getByRole("textbox");
+    await user.clear(hex);
+    await user.type(hex, "ff0000");
+    await user.keyboard("{Escape}");
+
+    const background = previewBackground();
+    expect(background).toHaveAttribute("fill", "rgb(254, 205, 197)");
+    expect(background).not.toHaveAttribute("fill-opacity");
+  });
+
+  test("the preview ignores a saved background opacity", async () => {
+    const user = userEvent.setup();
+    renderDialog(state =>
+      state.addVertexStyle(vertexType, {
+        color: "#ff0000",
+        backgroundOpacity: 1,
+      }),
+    );
+
+    await open(user);
+
+    const background = previewBackground();
+    expect(background).toHaveAttribute("fill", "rgb(254, 205, 197)");
+    expect(background).not.toHaveAttribute("fill-opacity");
+  });
 });
+
+/** The group that fills the preview vertex's shape behind its icon. */
+function previewBackground(): Element {
+  const symbol = screen.getByRole("img", { name: "Person symbol" });
+  const group = symbol.querySelector(':scope > g[fill]:not([fill="none"])');
+  if (!group) {
+    throw new Error("no preview background rendered");
+  }
+  return group;
+}
 
 describe("closing with unsaved changes", () => {
   async function openDirty(user: ReturnType<typeof userEvent.setup>) {
