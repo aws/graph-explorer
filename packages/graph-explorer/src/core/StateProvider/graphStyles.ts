@@ -76,6 +76,7 @@ export type VertexVisualStyle = {
   /** Icon overwrite for vertex */
   iconImageType: string;
   shape: ShapeStyle;
+  /** Kept only so saved and exported styles stay readable by older builds. No renderer reads it. */
   backgroundOpacity: number;
   borderWidth: number;
   borderColor: string;

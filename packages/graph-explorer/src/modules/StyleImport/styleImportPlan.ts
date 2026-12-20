@@ -1,4 +1,4 @@
-import { isEqual, omit } from "lodash";
+import { isEqual } from "lodash";
 
 import type { EdgeType, VertexType } from "@/core/entities";
 import type {
@@ -15,6 +15,7 @@ import {
   resolveVertexStyle,
 } from "@/core/StateProvider/graphStyles";
 import { transformVertexStyles } from "@/core/StateProvider/vertexStylesTransform";
+import { omitFields } from "@/utils";
 
 /**
  * Whether the type already has a user style the load would replace (`existing`)
@@ -87,7 +88,7 @@ export function buildStyleImportPlan(
     const current = currentVertexStyles.get(type);
     const incomingStyle = resolveVertexStyle(type, incoming);
     const currentStyle = resolveVertexStyle(type, current);
-    if (drawsTheSame(incomingStyle, currentStyle)) {
+    if (sameIgnoringBackgroundOpacity(incomingStyle, currentStyle)) {
       skippedCount++;
       continue;
     }
@@ -122,7 +123,13 @@ export function buildStyleImportPlan(
   return { items, skippedCount };
 }
 
-/** Whether two vertex styles draw the same, ignoring the background opacity no renderer reads. */
-function drawsTheSame(a: VertexStyle, b: VertexStyle): boolean {
-  return isEqual(omit(a, "backgroundOpacity"), omit(b, "backgroundOpacity"));
+/** Whether two vertex styles match apart from the background opacity, which no renderer reads. */
+function sameIgnoringBackgroundOpacity(
+  a: VertexStyle,
+  b: VertexStyle,
+): boolean {
+  return isEqual(
+    omitFields(a, ["backgroundOpacity"]),
+    omitFields(b, ["backgroundOpacity"]),
+  );
 }
