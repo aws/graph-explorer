@@ -300,6 +300,17 @@ describe("SettingsDialog", () => {
     await waitFor(() => expect(gear).toHaveFocus());
   });
 
+  test("closing after opening from a link returns focus to the gear", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer?settings=general");
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus(),
+    );
+  });
+
   test("closing returns focus to the Navigation menu when the gear is hidden by then", async () => {
     const user = userEvent.setup();
     renderAt("/graph-explorer");

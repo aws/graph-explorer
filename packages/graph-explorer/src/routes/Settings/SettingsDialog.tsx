@@ -100,16 +100,6 @@ function SettingsDialogContent({
         <DialogSurface
           aria-describedby={undefined}
           className="h-[760px] max-h-full w-[1120px] max-w-full flex-row"
-          // A toast raised from a settings page sits outside the dialog.
-          // Clicking it dismisses the toast, not the dialog.
-          onInteractOutside={event => {
-            if (
-              event.target instanceof Element &&
-              event.target.closest("[data-sonner-toaster]")
-            ) {
-              event.preventDefault();
-            }
-          }}
           onCloseAutoFocus={event => {
             // The opener may be gone or hidden by now, such as the gear after
             // the window narrowed, so fall back to whichever opener shows.
@@ -196,6 +186,9 @@ function SettingsDialogContent({
 function canTakeFocus(element: Element | null): element is HTMLElement {
   return (
     element instanceof HTMLElement &&
+    // Opening from a link or a click that focused nothing, as Safari does
+    // for buttons, leaves the body focused.
+    element !== document.body &&
     element.isConnected &&
     element.checkVisibility()
   );
