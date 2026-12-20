@@ -4,6 +4,7 @@ import addPadding, { type AddPaddingOptions } from "./addPadding";
 import adjustAnchor, { type AdjustAnchorOptions } from "./adjustAnchor";
 import applyStyle from "./applyStyle";
 import drawRectangle, { type DrawRectangleOptions } from "./drawRectangle";
+import { truncateLabel } from "./truncateLabel";
 
 export type TextStyle = {
   bold?: boolean;
@@ -97,14 +98,18 @@ function truncateText(
     font,
     `${maxWidth}\u0000${text}`,
     () => {
-      let actualText = text;
-      let actualWidth = width;
-      // Steps stay uncached so a long name doesn't fill the width cache with near-copies of itself.
-      while (actualWidth > maxWidth) {
-        actualText = actualText.substring(0, actualText.length - 4) + "...";
-        actualWidth = context.measureText(actualText).width;
-      }
-      return { width: actualWidth, text: actualText };
+      // Steps stay out of the width cache so a long name doesn't fill it with near-copies of itself.
+      const stepWidths = new Map<string, number>([[text, width]]);
+      const measureStep = (step: string) => {
+        let stepWidth = stepWidths.get(step);
+        if (stepWidth === undefined) {
+          stepWidth = context.measureText(step).width;
+          stepWidths.set(step, stepWidth);
+        }
+        return stepWidth;
+      };
+      const truncated = truncateLabel(text, maxWidth, measureStep);
+      return { width: measureStep(truncated), text: truncated };
     },
   );
 }
