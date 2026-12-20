@@ -432,6 +432,17 @@ describe("useGraphStyles", () => {
     });
   });
 
+  it("fills a vertex stored with an undefined color with the default", () => {
+    withVertexType("Person", { color: undefined });
+
+    const { result } = renderStyles();
+    const styles = getStyles(result);
+
+    expect(styleOfVertex(styles, "Person", ["background-color"])).toStrictEqual(
+      { "background-color": "rgb(201,222,242)" },
+    );
+  });
+
   it("fills a vertex whose color has an alpha with the same opaque color", () => {
     withVertexType("Hex", { color: "#ff000080" });
     withVertexType("Rgba", { color: "rgba(255, 0, 0, 0.5)" });

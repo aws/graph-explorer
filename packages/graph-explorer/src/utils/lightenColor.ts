@@ -30,6 +30,11 @@ export function lightenColor(color: string, fallback: string): string {
 }
 
 function parseColor(color: string): ColorInstance | undefined {
+  // `new Color()` reads a missing value as black, and stored styles can hold
+  // an explicit undefined.
+  if (!color) {
+    return undefined;
+  }
   try {
     return new Color(color);
   } catch {
