@@ -1,6 +1,6 @@
 import { Navigate, useParams } from "react-router";
 
-import { parseSettingsPage } from "./settingsDialogUrl";
+import { parseSettingsPage, settingsDialogTo } from "@/hooks/useSettingsDialog";
 
 /**
  * Settings used to be its own route. Sends `/settings` and `/settings/<page>`
@@ -10,5 +10,7 @@ import { parseSettingsPage } from "./settingsDialogUrl";
 export default function SettingsRedirect() {
   const { page } = useParams();
   const settingsPage = parseSettingsPage(page ?? null) ?? "general";
-  return <Navigate to={`/graph-explorer?settings=${settingsPage}`} replace />;
+  return (
+    <Navigate to={settingsDialogTo("/graph-explorer", settingsPage)} replace />
+  );
 }

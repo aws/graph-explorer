@@ -31,13 +31,13 @@ import {
   SidebarTrigger,
 } from "@/components/Sidebar";
 import AppLoadingPage from "@/core/AppLoadingPage";
-
-import SettingsAbout from "./SettingsAbout";
 import {
   type SettingsPageId,
   settingsPageSchema,
   useSettingsDialog,
-} from "./settingsDialogUrl";
+} from "@/hooks/useSettingsDialog";
+
+import SettingsAbout from "./SettingsAbout";
 import SettingsGeneral from "./SettingsGeneral";
 import SettingsStyles from "./SettingsStyles";
 
@@ -91,11 +91,16 @@ function SettingsDialogContent({
   // The URL opens the dialog, so Radix has no trigger to refocus on close.
   // Remember what had focus when it opened, such as the gear button.
   const [returnFocus] = useState(() => document.activeElement);
+  // On a narrow screen the expanded sidebar leaves the page almost no room,
+  // so it starts as the icon rail. Matches Tailwind's `md` breakpoint.
+  const [startCollapsed] = useState(
+    () => window.matchMedia("(width < 48rem)").matches,
+  );
 
   return (
     <DialogPortal>
       <DialogOverlay />
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-10">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-10">
         <DialogSurface
           aria-describedby={undefined}
           className="h-[760px] max-h-full w-[1120px] max-w-full flex-row"
@@ -116,7 +121,7 @@ function SettingsDialogContent({
             }
           }}
         >
-          <SidebarProvider>
+          <SidebarProvider defaultCollapsed={startCollapsed}>
             <Sidebar>
               <SidebarHeader className="h-14 justify-center border-b">
                 <div className="flex items-center gap-2 overflow-hidden ps-1.5">
@@ -134,23 +139,25 @@ function SettingsDialogContent({
               <SidebarContent>
                 <SidebarGroup>
                   <SidebarGroupContent>
-                    <SidebarMenu>
-                      {settingsPageSchema.options.map(id => {
-                        const entry = settingsPages[id];
-                        return (
-                          <SidebarMenuItem key={id}>
-                            <SidebarMenuButton
-                              isActive={id === page}
-                              tooltip={entry.title}
-                              onClick={() => onSelectPage(id)}
-                            >
-                              <entry.icon />
-                              <span>{entry.title}</span>
-                            </SidebarMenuButton>
-                          </SidebarMenuItem>
-                        );
-                      })}
-                    </SidebarMenu>
+                    <nav aria-label="Settings pages">
+                      <SidebarMenu>
+                        {settingsPageSchema.options.map(id => {
+                          const entry = settingsPages[id];
+                          return (
+                            <SidebarMenuItem key={id}>
+                              <SidebarMenuButton
+                                isActive={id === page}
+                                tooltip={entry.title}
+                                onClick={() => onSelectPage(id)}
+                              >
+                                <entry.icon />
+                                <span>{entry.title}</span>
+                              </SidebarMenuButton>
+                            </SidebarMenuItem>
+                          );
+                        })}
+                      </SidebarMenu>
+                    </nav>
                   </SidebarGroupContent>
                 </SidebarGroup>
               </SidebarContent>
@@ -159,6 +166,7 @@ function SettingsDialogContent({
               <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
                 <SidebarTrigger />
                 <DialogTitle className="text-foreground text-base">
+                  <span className="sr-only">Settings: </span>
                   {activePage.title}
                 </DialogTitle>
                 <DialogClose asChild>

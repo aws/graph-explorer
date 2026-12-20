@@ -39,6 +39,11 @@ function withSettingsPage(
   return { pathname: location.pathname, search: search ? `?${search}` : "" };
 }
 
+/** Where to navigate to show `pathname` with the settings dialog open at `page`. */
+export function settingsDialogTo(pathname: string, page: SettingsPageId): To {
+  return withSettingsPage({ pathname, search: "" }, page);
+}
+
 /**
  * The settings dialog's state, read from and written to the URL. Every other
  * search param on the current route survives opening, switching, and closing.

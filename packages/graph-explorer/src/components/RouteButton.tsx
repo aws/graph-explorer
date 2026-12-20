@@ -3,7 +3,7 @@ import type { ComponentPropsWithRef } from "react";
 import { MenuIcon, SettingsIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { useSettingsDialog } from "@/routes/Settings/settingsDialogUrl";
+import { useSettingsDialog } from "@/hooks/useSettingsDialog";
 import { cn } from "@/utils";
 
 import { Button, NavButton } from "./Button";

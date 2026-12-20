@@ -19,7 +19,7 @@ import {
   SidebarTabsTrigger,
 } from "@/components/SidebarTabs";
 import { useTranslations } from "@/hooks";
-import { useSettingsDialog } from "@/routes/Settings/settingsDialogUrl";
+import { useSettingsDialog } from "@/hooks/useSettingsDialog";
 import { LABELS } from "@/utils";
 
 import { EdgeStyles } from "./EdgeStyles";

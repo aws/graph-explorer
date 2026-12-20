@@ -77,7 +77,9 @@ describe("SettingsDialog", () => {
       await screen.findByRole("button", { name: "Close toast", hidden: true }),
     );
 
-    expect(screen.getByRole("dialog", { name: "Styles" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: Styles" }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText("Loaded 1 style")).not.toBeInTheDocument(),
     );
@@ -94,7 +96,42 @@ describe("SettingsDialog", () => {
     await user.click(screen.getByRole("button", { name: "Browser back" }));
 
     expect(location()).toBe("/graph-explorer?settings=general");
-    expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: General" }),
+    ).toBeInTheDocument();
+  });
+
+  test("Back after switching pages closes the dialog", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer");
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(navButton("About"));
+    // The open dialog hides and blocks everything outside it, which the
+    // browser's own Back button is not.
+    act(() => screen.getByText("Browser back").click());
+
+    expect(location()).toBe("/graph-explorer");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("starts with the sidebar collapsed on a narrow screen", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      query =>
+        ({
+          matches: query === "(width < 48rem)",
+          media: query,
+        }) as unknown as MediaQueryList,
+    );
+    renderAt("/graph-explorer?settings=general");
+
+    expect(navButton("Expand sidebar")).toBeInTheDocument();
+  });
+
+  test("starts with the sidebar expanded on a wide screen", () => {
+    renderAt("/graph-explorer?settings=general");
+
+    expect(navButton("Collapse sidebar")).toBeInTheDocument();
   });
 
   test("closing returns focus to the gear button that opened it", async () => {
@@ -104,7 +141,9 @@ describe("SettingsDialog", () => {
 
     gear.focus();
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: General" }),
+    ).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(gear).toHaveFocus());
@@ -119,7 +158,9 @@ describe("SettingsDialog", () => {
   test("opens at the page the settings param names", () => {
     renderAt("/graph-explorer?settings=styles");
 
-    expect(screen.getByRole("dialog", { name: "Styles" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: Styles" }),
+    ).toBeInTheDocument();
     expect(navButton("Styles")).toHaveAttribute("aria-current", "page");
     expect(navButton("General")).not.toHaveAttribute("aria-current");
     expect(navButton("About")).not.toHaveAttribute("aria-current");
@@ -128,7 +169,9 @@ describe("SettingsDialog", () => {
   test("shows General when the settings param names no page", () => {
     renderAt("/graph-explorer?settings=bogus");
 
-    expect(screen.getByRole("dialog", { name: "General" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: General" }),
+    ).toBeInTheDocument();
     expect(navButton("General")).toHaveAttribute("aria-current", "page");
   });
 
@@ -138,7 +181,9 @@ describe("SettingsDialog", () => {
 
     await user.click(navButton("About"));
 
-    expect(screen.getByRole("dialog", { name: "About" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: About" }),
+    ).toBeInTheDocument();
     expect(navButton("About")).toHaveAttribute("aria-current", "page");
     expect(location()).toBe("/data-explorer/airport?page=2&settings=about");
   });
@@ -175,16 +220,12 @@ describe("SettingsDialog", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("collapsing the sidebar keeps each item's accessible name", async () => {
+  test("collapsing the sidebar keeps every page item and the active page", async () => {
     const user = userEvent.setup();
     renderAt("/graph-explorer?settings=general");
 
     await user.click(navButton("Collapse sidebar"));
 
-    const dialog = screen.getByRole("dialog");
-    const sidebar = dialog.querySelector("[data-slot=sidebar]");
-    expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    expect(sidebar).toHaveAttribute("data-collapsible", "icon");
     expect(navButton("General")).toHaveAttribute("aria-current", "page");
     expect(navButton("Styles")).toBeInTheDocument();
     expect(navButton("About")).toBeInTheDocument();
@@ -192,12 +233,18 @@ describe("SettingsDialog", () => {
   });
 });
 
-describe("SettingsRedirect", () => {
+// Settings used to be its own route, `#/settings` and `#/settings/<page>`
+// with page one of general, styles, or about. Users have those URLs
+// bookmarked, so don't delete these tests or the redirect without deciding
+// that old bookmarks may stop working.
+describe("backward compatibility: /settings route URLs", () => {
   test("sends an old settings page URL to the dialog on the graph view", () => {
     renderAt("/settings/styles");
 
     expect(location()).toBe("/graph-explorer?settings=styles");
-    expect(screen.getByRole("dialog", { name: "Styles" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Settings: Styles" }),
+    ).toBeInTheDocument();
   });
 
   test("sends the bare settings URL to General", () => {

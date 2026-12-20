@@ -33,14 +33,17 @@ function useSidebar() {
   return context;
 }
 
-/** Holds whether the sidebar is expanded, starting expanded. */
+/** Holds whether the sidebar is expanded, starting expanded unless `defaultCollapsed`. */
 export function SidebarProvider({
+  defaultCollapsed = false,
   className,
   style,
   children,
   ...props
-}: React.ComponentPropsWithRef<"div">) {
-  const [state, setState] = React.useState<SidebarState>("expanded");
+}: React.ComponentPropsWithRef<"div"> & { defaultCollapsed?: boolean }) {
+  const [state, setState] = React.useState<SidebarState>(
+    defaultCollapsed ? "collapsed" : "expanded",
+  );
 
   const value: SidebarContextValue = {
     state,
