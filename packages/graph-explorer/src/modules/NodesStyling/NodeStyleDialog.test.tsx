@@ -180,64 +180,6 @@ describe("NodeStyleDialog", () => {
     expect(screen.queryByText("Background Opacity")).toBeNull();
   });
 
-  test("Save keeps a saved background opacity", async () => {
-    const user = userEvent.setup();
-    const { store } = renderDialog(state =>
-      state.addVertexStyle(vertexType, { backgroundOpacity: 1 }),
-    );
-
-    await open(user);
-    const borderWidth = screen.getByRole("spinbutton", {
-      name: "Border Width",
-    });
-    await user.clear(borderWidth);
-    await user.type(borderWidth, "3");
-    await user.click(screen.getByRole("button", { name: "Save Style" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
-      type: vertexType,
-      backgroundOpacity: 1,
-      borderWidth: 3,
-    });
-  });
-
-  test("Save works for a style stored with an undefined background opacity", async () => {
-    const user = userEvent.setup();
-    const { store } = renderDialog(state =>
-      state.addVertexStyle(vertexType, { backgroundOpacity: undefined }),
-    );
-
-    await open(user);
-    const borderWidth = screen.getByRole("spinbutton", {
-      name: "Border Width",
-    });
-    await user.clear(borderWidth);
-    await user.type(borderWidth, "3");
-    await user.click(screen.getByRole("button", { name: "Save Style" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
-      type: vertexType,
-      borderWidth: 3,
-    });
-  });
-
-  test("Reset to Default and Save deletes an entry with a saved background opacity", async () => {
-    const user = userEvent.setup();
-    const { store, writes } = renderDialog(state =>
-      state.addVertexStyle(vertexType, { backgroundOpacity: 1 }),
-    );
-
-    await open(user);
-    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
-    await user.click(screen.getByRole("button", { name: "Save Style" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    expect(writes()).toBe(1);
-    expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
-  });
-
   test("a border width above 6 shows an error and Save writes nothing", async () => {
     const user = userEvent.setup();
     const { writes } = renderDialog();
@@ -323,7 +265,10 @@ describe("NodeStyleDialog", () => {
 
   test("the preview fills the vertex with the lighter draft color", async () => {
     const user = userEvent.setup();
-    renderDialog();
+    // The color field's label follows the query language, which DbState picks at random.
+    renderDialog(state => {
+      state.activeConnection.connection!.queryEngine = "gremlin";
+    });
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Node Color" }));
@@ -527,5 +472,77 @@ describe("closing with unsaved changes", () => {
     expect(discardPrompt()).toBeNull();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(writes()).toBe(0);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY — SAVED BACKGROUND OPACITY
+ *
+ * Older builds stored `backgroundOpacity` per vertex type, a number from 0 to
+ * 1 that defaulted to 0.4, and could store it as an explicit `undefined`. The
+ * dialog no longer edits it, but Save must keep a stored value, work when it
+ * is `undefined`, and Reset to Default must still clear it.
+ *
+ * DO NOT delete these tests without a migration that drops the field.
+ */
+describe("backward compatibility: saved background opacity", () => {
+  test("Save keeps a saved background opacity", async () => {
+    const user = userEvent.setup();
+    const { store } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { backgroundOpacity: 1 }),
+    );
+
+    await open(user);
+    const borderWidth = screen.getByRole("spinbutton", {
+      name: "Border Width",
+    });
+    await user.clear(borderWidth);
+    await user.type(borderWidth, "3");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      backgroundOpacity: 1,
+      borderWidth: 3,
+    });
+  });
+
+  test("Save works for a style stored with an undefined background opacity", async () => {
+    const user = userEvent.setup();
+    const { store } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { backgroundOpacity: undefined }),
+    );
+
+    await open(user);
+    const borderWidth = screen.getByRole("spinbutton", {
+      name: "Border Width",
+    });
+    await user.clear(borderWidth);
+    await user.type(borderWidth, "3");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Save leaves the stored value as it was.
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      backgroundOpacity: undefined,
+      borderWidth: 3,
+    });
+  });
+
+  test("Reset to Default and Save deletes an entry with a saved background opacity", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { backgroundOpacity: 1 }),
+    );
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(writes()).toBe(1);
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
   });
 });

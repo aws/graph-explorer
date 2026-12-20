@@ -32,7 +32,6 @@ import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
 import {
-  appDefaultVertexStyle,
   LINE_STYLES,
   resolveVertexStyle,
   SHAPE_STYLES,
@@ -97,6 +96,8 @@ export function NodeStyleDialog() {
   );
 }
 
+// The draft leaves out `backgroundOpacity`, which no renderer reads, so Save
+// keeps whatever value is stored.
 const vertexStyleDraftSchema = z.object({
   displayNameAttribute: z.string(),
   longDisplayNameAttribute: z.string(),
@@ -104,15 +105,12 @@ const vertexStyleDraftSchema = z.object({
   iconUrl: z.string(),
   iconImageType: z.string(),
   color: colorValueSchema,
-  // The dialog has no input for it, so a stored value it can't save, such as
-  // an explicit undefined, falls back to the default instead of blocking Save.
-  backgroundOpacity: styleNumberSchema("backgroundOpacity").catch(
-    appDefaultVertexStyle.backgroundOpacity,
-  ),
   borderWidth: styleNumberSchema("borderWidth"),
   borderColor: colorValueSchema,
   borderStyle: z.enum(LINE_STYLES),
-}) satisfies z.ZodType<Omit<VertexStyle, "type" | "displayLabel">>;
+}) satisfies z.ZodType<
+  Omit<VertexStyle, "type" | "displayLabel" | "backgroundOpacity">
+>;
 
 type VertexStyleDraft = z.infer<typeof vertexStyleDraftSchema>;
 
@@ -122,7 +120,12 @@ type VertexStyleDraftValues = Omit<VertexStyleDraft, "borderWidth"> & {
 };
 
 function toDraft(style: VertexStyle): VertexStyleDraftValues {
-  const { type: _type, displayLabel: _displayLabel, ...draft } = style;
+  const {
+    type: _type,
+    displayLabel: _displayLabel,
+    backgroundOpacity: _backgroundOpacity,
+    ...draft
+  } = style;
   return draft;
 }
 
@@ -145,10 +148,16 @@ function Content({
     validationLogic: revalidateLogic(),
     validators: { onDynamic: vertexStyleDraftSchema },
     onSubmit: ({ value }) => {
-      saveVertexStyle(vertexStyleDraftSchema.parse(value));
+      const draft = vertexStyleDraftSchema.parse(value);
+      // Reset to Default also clears a stored background opacity, which the
+      // draft doesn't carry, so the reset entry holds nothing old.
+      saveVertexStyle(
+        wasReset ? { ...draft, backgroundOpacity: undefined } : draft,
+      );
       onClose();
     },
   });
+  const [wasReset, setWasReset] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -204,6 +213,7 @@ function Content({
   };
 
   function resetToDefault() {
+    setWasReset(true);
     form.reset(toDraft(resolveVertexStyle(vertexType)), {
       keepDefaultValues: true,
     });
