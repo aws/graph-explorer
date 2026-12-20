@@ -10,28 +10,30 @@ const CHROMA_SCALE = 0.22;
 /**
  * A solid, lighter version of `color`, worked out in OKLCH. The constants
  * approximate the color drawn at 20% opacity over the light canvas (`#eef4ff`).
- * The hue and alpha are kept. An unparseable color is returned as is, so the
- * caller's own fallback still applies.
+ * The hue is kept and the alpha dropped, so edges never show through the
+ * fill. An unparseable `color` lightens `fallback` instead, and an
+ * unparseable `fallback` is returned as is.
  */
-export function lightenColor(color: string): string {
-  let parsed: ColorInstance;
-  try {
-    parsed = new Color(color);
-  } catch {
-    // `color` has no non-throwing parse; an unparseable value is expected input here.
-    return color;
+export function lightenColor(color: string, fallback: string): string {
+  const parsed = parseColor(color) ?? parseColor(fallback);
+  if (!parsed) {
+    return fallback;
   }
   const [lightness, chroma, hue] = parsed.oklch().array();
   const distanceFromWhite = 1 - lightness / 100;
   const lighter =
     1 - LIGHTNESS_SPREAD * Math.pow(distanceFromWhite, LIGHTNESS_CURVE);
   // An object keyed by the OKLCH channel labels builds an OKLCH color.
-  return new Color({
-    okl: lighter * 100,
-    okc: chroma * CHROMA_SCALE,
-    okh: hue,
-    alpha: parsed.alpha(),
-  })
+  return new Color({ okl: lighter * 100, okc: chroma * CHROMA_SCALE, okh: hue })
     .rgb()
     .string();
+}
+
+function parseColor(color: string): ColorInstance | undefined {
+  try {
+    return new Color(color);
+  } catch {
+    // `color` has no non-throwing parse; an unparseable value is expected input here.
+    return undefined;
+  }
 }

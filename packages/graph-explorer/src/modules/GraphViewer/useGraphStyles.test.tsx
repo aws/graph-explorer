@@ -369,7 +369,7 @@ describe("useGraphStyles", () => {
   });
 
   it("uses the default colors while a color value is incomplete", () => {
-    withVertexType("Person", { color: "#FF00", borderColor: "#12" });
+    withVertexType("Person", { color: "#FF", borderColor: "#12" });
     withEdgeType("KNOWS", {
       lineColor: "#ff00",
       labelColor: "#1",
@@ -430,6 +430,23 @@ describe("useGraphStyles", () => {
     expect(styleOfEdge(styles, "WORKS_AT", ["line-color"])).toStrictEqual({
       "line-color": "rgb(0,0,255)",
     });
+  });
+
+  it("fills a vertex whose color has an alpha with the same opaque color", () => {
+    withVertexType("Hex", { color: "#ff000080" });
+    withVertexType("Rgba", { color: "rgba(255, 0, 0, 0.5)" });
+
+    const { result } = renderStyles();
+    const styles = getStyles(result);
+
+    for (const type of ["Hex", "Rgba"]) {
+      expect(
+        styleOfVertex(styles, type, ["background-color", "background-opacity"]),
+      ).toStrictEqual({
+        "background-color": "rgb(254,205,197)",
+        "background-opacity": "1",
+      });
+    }
   });
 
   it("styles types whose names contain selector characters", () => {

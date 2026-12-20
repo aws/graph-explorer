@@ -326,9 +326,9 @@ function toVertexTypeValues(
 ): VertexTypeValues {
   return {
     "background-image": backgroundImage,
-    "background-color": lightenColor(
-      canvasColor(style.color, appDefaultVertexStyle.color),
-    ),
+    // `lightenColor` returns an opaque rgb(), which Cytoscape reads, so it skips
+    // `canvasColor`, which rejects 8-digit hex that `lightenColor` reads.
+    "background-color": lightenColor(style.color, appDefaultVertexStyle.color),
     "border-color": canvasColor(
       style.borderColor,
       appDefaultVertexStyle.borderColor,

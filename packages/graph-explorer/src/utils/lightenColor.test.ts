@@ -24,23 +24,28 @@ describe("lightenColor", () => {
     ["#fff", "rgb(255, 255, 255)"],
     ["red", "rgb(254, 205, 197)"],
   ])("lightens %s to %s", (color, expected) => {
-    expect(lightenColor(color)).toBe(expected);
+    expect(lightenColor(color, "#128EE5")).toBe(expected);
   });
 
-  test("keeps the alpha", () => {
-    expect(lightenColor("rgba(18, 142, 229, 0.5)")).toBe(
-      "rgba(201, 222, 242, 0.5)",
-    );
+  test.each(["rgba(18, 142, 229, 0.5)", "#128EE580", "#128EE5FF"])(
+    "draws %s as the same opaque fill",
+    color => {
+      expect(lightenColor(color, "#000")).toBe("rgb(201, 222, 242)");
+    },
+  );
+
+  test("lightens the fallback when the color is unparseable", () => {
+    expect(lightenColor("", "#128EE5")).toBe("rgb(201, 222, 242)");
+    expect(lightenColor("not-a-color", "#128EE5")).toBe("rgb(201, 222, 242)");
   });
 
-  test("returns an unparseable color as is", () => {
-    expect(lightenColor("")).toBe("");
-    expect(lightenColor("not-a-color")).toBe("not-a-color");
+  test("returns an unparseable fallback as is", () => {
+    expect(lightenColor("not-a-color", "also-not")).toBe("also-not");
   });
 
   test("returns a lighter color than the input", () => {
     const [inputLightness] = new Color("#128EE5").oklch().array();
-    const [outputLightness] = new Color(lightenColor("#128EE5"))
+    const [outputLightness] = new Color(lightenColor("#128EE5", "#128EE5"))
       .oklch()
       .array();
     expect(outputLightness).toBeGreaterThan(inputLightness);
@@ -61,7 +66,7 @@ describe("lightenColor", () => {
       "#ffffff",
     ];
     const distances = colors.map(color =>
-      oklabDistance(lightenColor(color), compositeOverCanvas(color)),
+      oklabDistance(lightenColor(color, color), compositeOverCanvas(color)),
     );
     const mean = distances.reduce((sum, d) => sum + d, 0) / distances.length;
     expect(mean).toBeLessThan(0.02);

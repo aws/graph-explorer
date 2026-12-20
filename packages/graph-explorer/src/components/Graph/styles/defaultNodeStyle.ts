@@ -3,7 +3,7 @@ import { lightenColor } from "@/utils";
 import type { RenderedNodeStyle } from "../Graph.model";
 
 const defaultNodeStyle: RenderedNodeStyle = {
-  background: lightenColor("#128EE5"),
+  background: lightenColor("#128EE5", "#128EE5"),
   backgroundOpacity: 1,
   borderColor: "#128EE5",
   // The icon already insets itself in a square (`toCanvasBackgroundImage`), so

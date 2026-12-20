@@ -201,6 +201,20 @@ describe("background", () => {
   });
 });
 
+describe("background of a color with an alpha", () => {
+  it.each(["#ff000080", "rgba(255, 0, 0, 0.5)"])(
+    "fills %s with the same opaque color as the canvas",
+    color => {
+      const root = renderSymbol({ color });
+
+      expect(backgroundGroup(root)).toHaveAttribute(
+        "fill",
+        "rgb(254, 205, 197)",
+      );
+    },
+  );
+});
+
 describe("backward compatibility: saved background opacity", () => {
   // Older builds stored `backgroundOpacity` per vertex type, a number from 0
   // to 1 that defaulted to 0.4, and drew the background color at that
