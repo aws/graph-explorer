@@ -34,6 +34,18 @@ describe("lightenColor", () => {
     },
   );
 
+  test.each(["#fefefe", "#fdfdfd", "#f9f9f9", "#fffff0"])(
+    "never draws %s darker than the color itself",
+    color => {
+      const [inputLightness] = new Color(color).oklch().array();
+      const [outputLightness] = new Color(lightenColor(color, color))
+        .oklch()
+        .array();
+
+      expect(outputLightness).toBeGreaterThanOrEqual(inputLightness);
+    },
+  );
+
   test("draws transparent as a solid fill, like every other color", () => {
     expect(lightenColor("transparent", "#128EE5")).toBe("rgb(190, 190, 190)");
   });

@@ -14,22 +14,29 @@ const CHROMA_SCALE = 0.22;
  * fill. An unparseable `color` lightens `fallback` instead, and an
  * unparseable `fallback` is returned as is.
  */
-export function lightenColor(color: string, fallback: string): string {
+export function lightenColor(
+  color: string | undefined,
+  fallback: string,
+): string {
   const parsed = parseColor(color) ?? parseColor(fallback);
   if (!parsed) {
     return fallback;
   }
   const [lightness, chroma, hue] = parsed.oklch().array();
   const distanceFromWhite = 1 - lightness / 100;
-  const lighter =
-    1 - LIGHTNESS_SPREAD * Math.pow(distanceFromWhite, LIGHTNESS_CURVE);
+  // Near white the curve would land below the color itself, so it never
+  // goes darker than the color.
+  const lighter = Math.max(
+    1 - LIGHTNESS_SPREAD * Math.pow(distanceFromWhite, LIGHTNESS_CURVE),
+    lightness / 100,
+  );
   // An object keyed by the OKLCH channel labels builds an OKLCH color.
   return new Color({ okl: lighter * 100, okc: chroma * CHROMA_SCALE, okh: hue })
     .rgb()
     .string();
 }
 
-function parseColor(color: string): ColorInstance | undefined {
+function parseColor(color: string | undefined): ColorInstance | undefined {
   // `new Color()` reads a missing value as black, and stored styles can hold
   // an explicit undefined.
   if (!color) {
