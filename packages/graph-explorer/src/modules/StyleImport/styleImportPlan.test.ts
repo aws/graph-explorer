@@ -272,6 +272,23 @@ describe("buildStyleImportPlan", () => {
  * carry a style number outside its range.
  */
 describe("backward compatibility: style file numbers outside their ranges", () => {
+  test("skips a vertex whose only out-of-range numbers clamp to drawing the default", () => {
+    const edgeType = createEdgeType("knows");
+    const parsed = parseStylingPayload({
+      vertices: { Person: { backgroundOpacity: 5, borderWidth: -1 } },
+      edges: { knows: { lineThickness: 0 } },
+    });
+
+    const plan = buildStyleImportPlan(parsed, new Map(), new Map());
+
+    // Clamped, Person draws the default: a border width of 0 is the default,
+    // and a background opacity no longer changes how a vertex draws.
+    expect(plan.skippedCount).toBe(1);
+    expect(plan.items.map(item => item.incoming)).toStrictEqual([
+      { type: edgeType, lineThickness: 0.5 },
+    ]);
+  });
+
   test("imports a file with out-of-range numbers, clamped into their ranges", () => {
     const vertexType = createVertexType("Person");
     const edgeType = createEdgeType("knows");
