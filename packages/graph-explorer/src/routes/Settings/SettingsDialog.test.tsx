@@ -147,6 +147,7 @@ describe("SettingsDialog", () => {
     renderAt("/graph-explorer?settings=general");
 
     await user.click(navButton("Expand sidebar"));
+    expect(navButton("Collapse sidebar")).toBeInTheDocument();
     await user.click(navButton("About"));
 
     expect(
@@ -172,6 +173,21 @@ describe("SettingsDialog", () => {
     expect(navButton("Expand sidebar")).toBeInTheDocument();
   });
 
+  test("expanding the sidebar from the keyboard on a narrow screen moves focus into it", async () => {
+    const user = userEvent.setup();
+    mockNarrowScreen();
+    renderAt("/graph-explorer?settings=styles");
+
+    navButton("Expand sidebar").focus();
+    await user.keyboard("{Enter}");
+
+    expect(navButton("Styles")).toHaveFocus();
+    const inset = screen
+      .getByRole("dialog")
+      .querySelector("[data-slot=sidebar-inset]");
+    expect(inset).toHaveAttribute("inert");
+  });
+
   test("choosing a page keeps the sidebar expanded on a wide screen", async () => {
     const user = userEvent.setup();
     renderAt("/graph-explorer?settings=general");
@@ -185,6 +201,9 @@ describe("SettingsDialog", () => {
     renderAt("/graph-explorer?settings=general");
 
     expect(navButton("Collapse sidebar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog").querySelector("[data-slot=sidebar-inset]"),
+    ).not.toHaveAttribute("inert");
   });
 
   test("closing returns focus to the gear button that opened it", async () => {

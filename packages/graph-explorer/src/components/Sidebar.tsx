@@ -31,6 +31,8 @@ type SidebarState = "expanded" | "collapsed";
 
 type SidebarContextValue = {
   state: SidebarState;
+  /** Expanded over the content, as on a narrow screen. */
+  overlaid: boolean;
   toggleSidebar: () => void;
   collapse: () => void;
 };
@@ -45,23 +47,20 @@ function useSidebar() {
   return context;
 }
 
-/**
- * Holds whether the sidebar is expanded. It starts collapsed when
- * `defaultCollapsed` says so, or by default on a narrow screen.
- */
+/** Holds whether the sidebar is expanded, starting collapsed on a narrow screen. */
 export function SidebarProvider({
-  defaultCollapsed,
   className,
   style,
   children,
   ...props
-}: React.ComponentPropsWithRef<"div"> & { defaultCollapsed?: boolean }) {
+}: React.ComponentPropsWithRef<"div">) {
   const [state, setState] = React.useState<SidebarState>(() =>
-    (defaultCollapsed ?? isNarrow()) ? "collapsed" : "expanded",
+    isNarrow() ? "collapsed" : "expanded",
   );
 
   const value: SidebarContextValue = {
     state,
+    overlaid: state === "expanded" && isNarrow(),
     toggleSidebar: () =>
       setState(current => (current === "expanded" ? "collapsed" : "expanded")),
     collapse: () => setState("collapsed"),
@@ -147,6 +146,16 @@ export function SidebarTrigger({
       className={className}
       onClick={event => {
         onClick?.(event);
+        // On a narrow screen the expanded sidebar covers this button and the
+        // content goes inert, so move focus to the current page's button.
+        if (state === "collapsed" && isNarrow()) {
+          event.currentTarget
+            .closest("[data-slot=sidebar-wrapper]")
+            ?.querySelector<HTMLElement>(
+              "[data-slot=sidebar-menu-button][data-active=true]",
+            )
+            ?.focus();
+        }
         toggleSidebar();
       }}
       {...props}
@@ -156,14 +165,19 @@ export function SidebarTrigger({
   );
 }
 
-/** The main content beside the sidebar. */
+/**
+ * The main content beside the sidebar. While the sidebar overlays it, it is
+ * inert, so keyboard focus can't land on a control the sidebar hides.
+ */
 export function SidebarInset({
   className,
   ...props
 }: React.ComponentPropsWithRef<"div">) {
+  const { overlaid } = useSidebar();
   return (
     <div
       data-slot="sidebar-inset"
+      inert={overlaid}
       className={cn(
         "bg-background relative flex min-h-0 min-w-0 flex-1 flex-col max-md:ms-(--sidebar-width-icon)",
         className,
