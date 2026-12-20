@@ -35,11 +35,11 @@ describe("toBuildTarget", () => {
 describe("browserslistBuildTarget", () => {
   it("builds for the browsers in .browserslistrc", () => {
     expect(browserslistBuildTarget()).toStrictEqual([
-      "chrome124",
-      "edge124",
-      "firefox125",
-      "ios17.4",
-      "safari17.4",
+      "chrome125",
+      "edge125",
+      "firefox127",
+      "ios17.5",
+      "safari17.5",
     ]);
   });
 });
