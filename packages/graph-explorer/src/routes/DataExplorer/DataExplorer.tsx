@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   Navigate,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -81,6 +82,7 @@ const DEFAULT_COLUMN = {
 export default function DataExplorer() {
   const { vertexType } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const vtConfigs = useDisplayVertexTypeConfigs();
   const [searchParams] = useSearchParams();
   const pagingSearch = normalizedPagingSearch(searchParams);
@@ -91,11 +93,16 @@ export default function DataExplorer() {
     }
     const firstConfig = [...vtConfigs.values()][0];
     if (firstConfig) {
-      void navigate(`/data-explorer/${encodeURIComponent(firstConfig.type)}`, {
-        replace: true,
-      });
+      // Keep the search, such as an open settings dialog's `?settings=`.
+      void navigate(
+        {
+          pathname: `/data-explorer/${encodeURIComponent(firstConfig.type)}`,
+          search: location.search,
+        },
+        { replace: true },
+      );
     }
-  }, [navigate, vertexType, vtConfigs]);
+  }, [navigate, vertexType, vtConfigs, location.search]);
 
   if (vtConfigs.size === 0 || !vertexType) {
     return (

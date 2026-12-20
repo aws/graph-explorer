@@ -30,6 +30,9 @@ export function Toaster() {
           "--normal-text": "var(--color-foreground)",
           "--normal-border": "var(--color-border)",
           "--border-radius": "var(--radius-lg)",
+          // A modal dialog turns off pointer events on the body. Toasts stay
+          // clickable above it.
+          pointerEvents: "auto",
         } as React.CSSProperties
       }
     />

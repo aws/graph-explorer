@@ -1,8 +1,8 @@
-import type { ComponentPropsWithRef } from "react";
-
 import { MenuIcon, SettingsIcon } from "lucide-react";
-import { Link } from "react-router";
+import { type ComponentPropsWithRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
 
+import { useSettingsDialog } from "@/hooks/useSettingsDialog";
 import { cn } from "@/utils";
 
 import { Button, NavButton } from "./Button";
@@ -16,20 +16,20 @@ import {
 } from "./DropdownMenu";
 import { NavBarActions, NavBarVersion } from "./NavBar";
 
-const allRoutes = {
+const mainRoutes = {
   "graph-explorer": { name: "Graph", path: "/graph-explorer" },
   "data-explorer": { name: "Data Table", path: "/data-explorer" },
   "schema-explorer": { name: "Schema", path: "/schema-explorer" },
   connections: { name: "Connections", path: "/connections" },
-  settings: { name: "Settings", path: "/settings/general" },
 } as const;
 
-// Split out settings so it can be laid out differently
-const { settings: settingsRoute, ...mainRoutes } = allRoutes;
+const SETTINGS_LABEL = "Settings";
 
-type RouteKey = keyof typeof allRoutes;
+type RouteKey = keyof typeof mainRoutes;
 
 export function RouteButtonGroup({ active }: { active: RouteKey }) {
+  const settings = useSettingsDialog();
+
   return (
     <>
       <NavBarActions className="hidden lg:flex">
@@ -45,13 +45,14 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
 
         <div className="flex h-full items-center gap-2">
           <RouteButton
-            tooltip={settingsRoute.name}
+            tooltip={SETTINGS_LABEL}
             size="icon"
-            to={settingsRoute.path}
-            active={active === "settings"}
+            to={settings.openTo("general")}
+            active={settings.page != null}
+            data-settings-opener
           >
             <SettingsIcon />
-            <span className="sr-only">{settingsRoute.name}</span>
+            <span className="sr-only">{SETTINGS_LABEL}</span>
           </RouteButton>
           <NavBarVersion />
         </div>
@@ -65,20 +66,44 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
 }
 
 function NavMenu() {
+  const { openTo } = useSettingsDialog();
+  const navigate = useNavigate();
+  const [settingsChosen, setSettingsChosen] = useState(false);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" tooltip="Navigation">
+        <Button
+          variant="ghost"
+          size="icon"
+          tooltip="Navigation"
+          data-settings-opener
+        >
           <MenuIcon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-40">
+      <DropdownMenuContent
+        className="w-40"
+        // Open Settings from here, not from the item: Radix focuses the
+        // trigger right after this handler, before React renders the
+        // navigation, so the dialog records the trigger as where to return
+        // focus. Opening from the item records an item that then unmounts.
+        onCloseAutoFocus={() => {
+          if (settingsChosen) {
+            setSettingsChosen(false);
+            void navigate(openTo("general"));
+          }
+        }}
+      >
         <DropdownMenuGroup>
-          {Object.entries(allRoutes).map(([key, route]) => (
+          {Object.entries(mainRoutes).map(([key, route]) => (
             <DropdownMenuItem key={key} asChild>
               <Link to={route.path}>{route.name}</Link>
             </DropdownMenuItem>
           ))}
+          <DropdownMenuItem onSelect={() => setSettingsChosen(true)}>
+            {SETTINGS_LABEL}
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

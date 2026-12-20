@@ -37,10 +37,22 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
  */
 function DialogSurface({
   className,
+  onInteractOutside,
   ...props
 }: React.ComponentPropsWithRef<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Content
+      // A toast sits outside the dialog but above it. Clicking it dismisses
+      // the toast, not the dialog.
+      onInteractOutside={event => {
+        onInteractOutside?.(event);
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-sonner-toaster]")
+        ) {
+          event.preventDefault();
+        }
+      }}
       className={cn(
         "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 relative flex max-h-full w-[500px] flex-col overflow-hidden rounded-lg shadow-2xl duration-200",
         className,

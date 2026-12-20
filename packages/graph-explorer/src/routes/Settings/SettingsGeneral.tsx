@@ -1,7 +1,7 @@
 import { useSelector } from "@tanstack/react-form";
 import { useAtomValue, useSetAtom } from "jotai";
 import localforage from "localforage";
-import { CogIcon, SaveAllIcon } from "lucide-react";
+import { SaveAllIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { z } from "zod";
 
@@ -16,10 +16,6 @@ import {
   ImportantBlock,
   LabelledSetting,
   NotInProduction,
-  SettingsPageDescription,
-  SettingsPageHeader,
-  SettingsPageIcon,
-  SettingsPageTitle,
   SettingsPage,
 } from "@/components";
 import { addRemoveAnimationProps } from "@/components/CommonAnimationProps";
@@ -60,17 +56,6 @@ const diagnosticsSchema = z.object({
 export default function SettingsGeneral() {
   return (
     <SettingsPage>
-      <SettingsPageHeader>
-        <SettingsPageIcon>
-          <CogIcon />
-        </SettingsPageIcon>
-        <SettingsPageTitle>General Settings</SettingsPageTitle>
-        <SettingsPageDescription>
-          Control how the canvas behaves, manage your configuration data, and
-          configure diagnostic settings.
-        </SettingsPageDescription>
-      </SettingsPageHeader>
-
       <CanvasBehaviorSettings />
 
       <Group>

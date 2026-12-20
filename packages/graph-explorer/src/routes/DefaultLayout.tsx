@@ -12,6 +12,7 @@ import AppStatusLoader from "@/core/AppStatusLoader";
 import { setDiagnosticLogging } from "@/utils/logger";
 
 import { createQueryClient } from "../core/queryClient";
+import { SettingsDialog } from "./Settings";
 
 const queryClient = createQueryClient();
 
@@ -37,6 +38,7 @@ export default function DefaultLayout() {
         <TooltipProvider delayDuration={200}>
           <AppStatusLoader>
             <Outlet />
+            <SettingsDialog />
             <Toaster />
           </AppStatusLoader>
         </TooltipProvider>
