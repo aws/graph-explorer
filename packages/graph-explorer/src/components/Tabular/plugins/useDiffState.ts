@@ -31,7 +31,10 @@ const reducer = <T extends object>(
     };
   }
 
-  if (action.type === "setFilter" && previousState?.filters) {
+  if (
+    (action.type === "setFilter" || action.type === "setAllFilters") &&
+    previousState?.filters
+  ) {
     // Short circuit to avoid loops
     // If the number of filters changes, means that any filter change
     if (newState.filters.length !== previousState.filters.length) {
