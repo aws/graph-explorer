@@ -69,6 +69,17 @@ function navButton(name: string) {
   return within(screen.getByRole("dialog")).getByRole("button", { name });
 }
 
+/** Makes the narrow-screen media query match, as on a phone. */
+function mockNarrowScreen() {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    query =>
+      ({
+        matches: query === "(width < 48rem)",
+        media: query,
+      }) as unknown as MediaQueryList,
+  );
+}
+
 afterEach(() => {
   toast.dismiss();
 });
@@ -124,16 +135,50 @@ describe("SettingsDialog", () => {
   });
 
   test("starts with the sidebar collapsed on a narrow screen", () => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      query =>
-        ({
-          matches: query === "(width < 48rem)",
-          media: query,
-        }) as unknown as MediaQueryList,
-    );
+    mockNarrowScreen();
     renderAt("/graph-explorer?settings=general");
 
     expect(navButton("Expand sidebar")).toBeInTheDocument();
+  });
+
+  test("choosing a page collapses the sidebar on a narrow screen", async () => {
+    const user = userEvent.setup();
+    mockNarrowScreen();
+    renderAt("/graph-explorer?settings=general");
+
+    await user.click(navButton("Expand sidebar"));
+    await user.click(navButton("About"));
+
+    expect(
+      screen.getByRole("dialog", { name: "Settings: About" }),
+    ).toBeInTheDocument();
+    expect(navButton("Expand sidebar")).toBeInTheDocument();
+  });
+
+  test("tapping the content beside the sidebar collapses it on a narrow screen", async () => {
+    const user = userEvent.setup();
+    mockNarrowScreen();
+    renderAt("/graph-explorer?settings=general");
+
+    await user.click(navButton("Expand sidebar"));
+    const scrim = screen
+      .getByRole("dialog")
+      .querySelector<HTMLElement>("[data-slot=sidebar-scrim]");
+    if (!scrim) {
+      throw new Error("No sidebar scrim while the sidebar is expanded");
+    }
+    await user.click(scrim);
+
+    expect(navButton("Expand sidebar")).toBeInTheDocument();
+  });
+
+  test("choosing a page keeps the sidebar expanded on a wide screen", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer?settings=general");
+
+    await user.click(navButton("About"));
+
+    expect(navButton("Collapse sidebar")).toBeInTheDocument();
   });
 
   test("starts with the sidebar expanded on a wide screen", () => {

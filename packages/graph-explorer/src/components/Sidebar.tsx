@@ -16,11 +16,23 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./Tooltip";
 const SIDEBAR_WIDTH = "14rem";
 const SIDEBAR_WIDTH_ICON = "3.5rem";
 
+/**
+ * Below Tailwind's `md` breakpoint the expanded sidebar overlays the content.
+ * It starts collapsed there, and collapses again once a page is chosen or the
+ * content behind it is tapped.
+ */
+const NARROW_QUERY = "(width < 48rem)";
+
+function isNarrow() {
+  return window.matchMedia(NARROW_QUERY).matches;
+}
+
 type SidebarState = "expanded" | "collapsed";
 
 type SidebarContextValue = {
   state: SidebarState;
   toggleSidebar: () => void;
+  collapse: () => void;
 };
 
 const SidebarContext = React.createContext<SidebarContextValue | null>(null);
@@ -33,22 +45,26 @@ function useSidebar() {
   return context;
 }
 
-/** Holds whether the sidebar is expanded, starting expanded unless `defaultCollapsed`. */
+/**
+ * Holds whether the sidebar is expanded. It starts collapsed when
+ * `defaultCollapsed` says so, or by default on a narrow screen.
+ */
 export function SidebarProvider({
-  defaultCollapsed = false,
+  defaultCollapsed,
   className,
   style,
   children,
   ...props
 }: React.ComponentPropsWithRef<"div"> & { defaultCollapsed?: boolean }) {
-  const [state, setState] = React.useState<SidebarState>(
-    defaultCollapsed ? "collapsed" : "expanded",
+  const [state, setState] = React.useState<SidebarState>(() =>
+    (defaultCollapsed ?? isNarrow()) ? "collapsed" : "expanded",
   );
 
   const value: SidebarContextValue = {
     state,
     toggleSidebar: () =>
       setState(current => (current === "expanded" ? "collapsed" : "expanded")),
+    collapse: () => setState("collapsed"),
   };
 
   return (
@@ -80,27 +96,39 @@ export function Sidebar({
   children,
   ...props
 }: React.ComponentPropsWithRef<"div">) {
-  const { state } = useSidebar();
+  const { state, collapse } = useSidebar();
   const collapsed = state === "collapsed";
 
   return (
-    <div
-      data-slot="sidebar"
-      data-state={state}
-      data-collapsible={collapsed ? "icon" : ""}
-      className={cn(
-        // Below md it overlays the content, so expanding it leaves the
-        // content its full width.
-        "group text-foreground bg-background-alt flex h-full shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-20",
-        collapsed
-          ? "w-(--sidebar-width-icon)"
-          : "w-(--sidebar-width) max-md:shadow-lg",
-        className,
+    <>
+      {collapsed ? null : (
+        // Covers the content while the sidebar overlays it on a narrow
+        // screen, so a tap outside the sidebar collapses it.
+        <div
+          aria-hidden
+          data-slot="sidebar-scrim"
+          className="absolute inset-0 z-10 bg-black/15 md:hidden"
+          onClick={collapse}
+        />
       )}
-      {...props}
-    >
-      {children}
-    </div>
+      <div
+        data-slot="sidebar"
+        data-state={state}
+        data-collapsible={collapsed ? "icon" : ""}
+        className={cn(
+          // Below md it overlays the content, so expanding it leaves the
+          // content its full width.
+          "group text-foreground bg-background-alt flex h-full shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-20",
+          collapsed
+            ? "w-(--sidebar-width-icon)"
+            : "w-(--sidebar-width) max-md:shadow-lg",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -235,13 +263,14 @@ export function SidebarMenuButton({
   isActive = false,
   tooltip,
   className,
+  onClick,
   ...props
 }: React.ComponentPropsWithRef<"button"> & {
   isActive?: boolean;
   /** Shown only while the sidebar is collapsed to icons. */
   tooltip?: string;
 }) {
-  const { state } = useSidebar();
+  const { state, collapse } = useSidebar();
   const [tooltipOpen, setTooltipOpen] = React.useState(false);
 
   const button = (
@@ -258,6 +287,12 @@ export function SidebarMenuButton({
         "[&>span:last-child]:truncate group-data-[collapsible=icon]:[&>span:last-child]:sr-only [&>svg]:size-4.5 [&>svg]:shrink-0",
         className,
       )}
+      onClick={event => {
+        onClick?.(event);
+        if (isNarrow()) {
+          collapse();
+        }
+      }}
       {...props}
     />
   );

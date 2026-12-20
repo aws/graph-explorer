@@ -92,11 +92,6 @@ function SettingsDialogContent({
   // The URL opens the dialog, so Radix has no trigger to refocus on close.
   // Remember what had focus when it opened, such as the gear button.
   const [returnFocus] = useState(() => document.activeElement);
-  // On a narrow screen the expanded sidebar leaves the page almost no room,
-  // so it starts as the icon rail. Matches Tailwind's `md` breakpoint.
-  const [startCollapsed] = useState(
-    () => window.matchMedia("(width < 48rem)").matches,
-  );
 
   return (
     <DialogPortal>
@@ -122,7 +117,7 @@ function SettingsDialogContent({
             }
           }}
         >
-          <SidebarProvider defaultCollapsed={startCollapsed}>
+          <SidebarProvider>
             <Sidebar>
               <SidebarHeader className="h-14 justify-center border-b">
                 <div className="flex items-center gap-2 overflow-hidden ps-1.5">

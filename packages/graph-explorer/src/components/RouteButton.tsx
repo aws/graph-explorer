@@ -78,8 +78,10 @@ function NavMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="w-40"
-        // Open Settings once the menu has returned focus to its trigger, so
-        // closing Settings can return focus there too.
+        // Open Settings from here, not from the item: Radix focuses the
+        // trigger right after this handler, before React renders the
+        // navigation, so the dialog records the trigger as where to return
+        // focus. Opening from the item records an item that then unmounts.
         onCloseAutoFocus={() => {
           if (settingsChosen) {
             setSettingsChosen(false);
