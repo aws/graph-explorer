@@ -87,7 +87,7 @@ describe("drawBoxWithAdornment", () => {
       { op: "fill", fillStyle: "rgba(29,37,49,0.6)" },
       {
         op: "fillText",
-        text: "A much long...",
+        text: "A much longer…",
         x: 100,
         y: 55.5,
         font: ' 7px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
@@ -96,6 +96,18 @@ describe("drawBoxWithAdornment", () => {
         textBaseline: "middle",
       },
     ]);
+  });
+
+  test("draws text without a max width unshortened", () => {
+    const recording = record({
+      text: "221",
+      anchor: "center",
+      fontSize: 5,
+      paddingLeft: 3,
+      paddingRight: 3,
+    });
+
+    expect(drawnTexts(recording)).toStrictEqual(["221"]);
   });
 
   test("draws a title above the text", () => {
