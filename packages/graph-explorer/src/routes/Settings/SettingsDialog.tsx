@@ -16,6 +16,7 @@ import {
   DialogPortal,
   DialogSurface,
   DialogTitle,
+  PersistenceStatusIndicator,
 } from "@/components";
 import {
   Sidebar,
@@ -169,16 +170,14 @@ function SettingsDialogContent({
                   <span className="sr-only">Settings: </span>
                   {activePage.title}
                 </DialogTitle>
-                <DialogClose asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-small"
-                    tooltip="Close"
-                    className="ms-auto"
-                  >
-                    <XIcon />
-                  </Button>
-                </DialogClose>
+                <div className="ms-auto flex items-center gap-2">
+                  <PersistenceStatusIndicator />
+                  <DialogClose asChild>
+                    <Button variant="ghost" size="icon-small" tooltip="Close">
+                      <XIcon />
+                    </Button>
+                  </DialogClose>
+                </div>
               </header>
               <div className="min-h-0 flex-1 overflow-y-auto px-10 py-6 max-md:px-4">
                 <Suspense fallback={<AppLoadingPage />}>

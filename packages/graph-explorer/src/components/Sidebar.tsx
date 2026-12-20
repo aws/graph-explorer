@@ -63,7 +63,7 @@ export function SidebarProvider({
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper flex size-full min-h-0",
+          "group/sidebar-wrapper relative flex size-full min-h-0",
           className,
         )}
         {...props}
@@ -89,8 +89,12 @@ export function Sidebar({
       data-state={state}
       data-collapsible={collapsed ? "icon" : ""}
       className={cn(
-        "group text-foreground bg-background-alt flex h-full shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out",
-        collapsed ? "w-(--sidebar-width-icon)" : "w-(--sidebar-width)",
+        // Below md it overlays the content, so expanding it leaves the
+        // content its full width.
+        "group text-foreground bg-background-alt flex h-full shrink-0 flex-col overflow-hidden border-e transition-[width] duration-200 ease-out max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-20",
+        collapsed
+          ? "w-(--sidebar-width-icon)"
+          : "w-(--sidebar-width) max-md:shadow-lg",
         className,
       )}
       {...props}
@@ -128,12 +132,12 @@ export function SidebarTrigger({
 export function SidebarInset({
   className,
   ...props
-}: React.ComponentPropsWithRef<"main">) {
+}: React.ComponentPropsWithRef<"div">) {
   return (
-    <main
+    <div
       data-slot="sidebar-inset"
       className={cn(
-        "bg-background relative flex min-h-0 min-w-0 flex-1 flex-col",
+        "bg-background relative flex min-h-0 min-w-0 flex-1 flex-col max-md:ms-(--sidebar-width-icon)",
         className,
       )}
       {...props}

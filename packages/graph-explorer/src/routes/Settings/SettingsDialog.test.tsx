@@ -3,12 +3,20 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vite-plus/test";
 
 import { RouteButtonGroup, TooltipProvider } from "@/components";
 import { Toaster } from "@/components/Toaster";
 import { getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
+import { persistenceStatusStore } from "@/core/StateProvider/persistence";
 import { DbState, TestProvider } from "@/utils/testing";
 
 import SettingsDialog from "./SettingsDialog";
@@ -149,6 +157,41 @@ describe("SettingsDialog", () => {
     await waitFor(() => expect(gear).toHaveFocus());
   });
 
+  test("closing returns focus to the Navigation menu when opened from it", async () => {
+    const user = userEvent.setup();
+    renderAt("/graph-explorer");
+    const navigation = screen.getByRole("button", { name: "Navigation" });
+
+    navigation.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Settings: General" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(navigation).toHaveFocus());
+  });
+
+  test("shows a failed save inside the dialog", () => {
+    // The status store is an app-wide singleton.
+    onTestFinished(() => persistenceStatusStore.reset());
+    renderAt("/graph-explorer?settings=general");
+
+    act(() =>
+      persistenceStatusStore.markFailed("configuration", "terminal-quota", 1, {
+        name: "QuotaExceededError",
+        message: "storage full",
+      }),
+    );
+
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /changes not saved/i,
+      }),
+    ).toBeInTheDocument();
+  });
+
   test("is closed without the settings param", () => {
     renderAt("/graph-explorer");
 
@@ -164,6 +207,9 @@ describe("SettingsDialog", () => {
     expect(navButton("Styles")).toHaveAttribute("aria-current", "page");
     expect(navButton("General")).not.toHaveAttribute("aria-current");
     expect(navButton("About")).not.toHaveAttribute("aria-current");
+    expect(
+      within(screen.getByRole("dialog")).getByText("Style Sharing"),
+    ).toBeVisible();
   });
 
   test("shows General when the settings param names no page", () => {
@@ -185,6 +231,9 @@ describe("SettingsDialog", () => {
       screen.getByRole("dialog", { name: "Settings: About" }),
     ).toBeInTheDocument();
     expect(navButton("About")).toHaveAttribute("aria-current", "page");
+    expect(
+      within(screen.getByRole("dialog")).getByText("Feedback"),
+    ).toBeVisible();
     expect(location()).toBe("/data-explorer/airport?page=2&settings=about");
   });
 
@@ -245,6 +294,12 @@ describe("backward compatibility: /settings route URLs", () => {
     expect(
       screen.getByRole("dialog", { name: "Settings: Styles" }),
     ).toBeInTheDocument();
+  });
+
+  test("matches an old settings page URL without regard to case", () => {
+    renderAt("/settings/Styles");
+
+    expect(location()).toBe("/graph-explorer?settings=styles");
   });
 
   test("sends the bare settings URL to General", () => {

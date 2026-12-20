@@ -1,7 +1,6 @@
-import type { ComponentPropsWithRef } from "react";
-
 import { MenuIcon, SettingsIcon } from "lucide-react";
-import { Link } from "react-router";
+import { type ComponentPropsWithRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
 
 import { useSettingsDialog } from "@/hooks/useSettingsDialog";
 import { cn } from "@/utils";
@@ -67,6 +66,8 @@ export function RouteButtonGroup({ active }: { active: RouteKey }) {
 
 function NavMenu() {
   const { openTo } = useSettingsDialog();
+  const navigate = useNavigate();
+  const [settingsChosen, setSettingsChosen] = useState(false);
 
   return (
     <DropdownMenu>
@@ -75,15 +76,25 @@ function NavMenu() {
           <MenuIcon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-40">
+      <DropdownMenuContent
+        className="w-40"
+        // Open Settings once the menu has returned focus to its trigger, so
+        // closing Settings can return focus there too.
+        onCloseAutoFocus={() => {
+          if (settingsChosen) {
+            setSettingsChosen(false);
+            void navigate(openTo("general"));
+          }
+        }}
+      >
         <DropdownMenuGroup>
           {Object.entries(mainRoutes).map(([key, route]) => (
             <DropdownMenuItem key={key} asChild>
               <Link to={route.path}>{route.name}</Link>
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem asChild>
-            <Link to={openTo("general")}>{SETTINGS_LABEL}</Link>
+          <DropdownMenuItem onSelect={() => setSettingsChosen(true)}>
+            {SETTINGS_LABEL}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
