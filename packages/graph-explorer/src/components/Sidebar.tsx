@@ -27,10 +27,18 @@ function isNarrow() {
   return window.matchMedia(NARROW_QUERY).matches;
 }
 
+function subscribeToNarrow(onChange: () => void) {
+  const query = window.matchMedia(NARROW_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 type SidebarState = "expanded" | "collapsed";
 
 type SidebarContextValue = {
   state: SidebarState;
+  /** Below the `md` breakpoint, where the expanded sidebar overlays the content. */
+  narrow: boolean;
   /** Expanded over the content, as on a narrow screen. */
   overlaid: boolean;
   toggleSidebar: () => void;
@@ -47,20 +55,33 @@ function useSidebar() {
   return context;
 }
 
-/** Holds whether the sidebar is expanded, starting collapsed on a narrow screen. */
+/**
+ * Holds whether the sidebar is expanded. It starts collapsed on a narrow
+ * screen, and collapses when the window narrows, so it never covers the
+ * content without the user opening it.
+ */
 export function SidebarProvider({
   className,
   style,
   children,
   ...props
 }: React.ComponentPropsWithRef<"div">) {
-  const [state, setState] = React.useState<SidebarState>(() =>
-    isNarrow() ? "collapsed" : "expanded",
+  const narrow = React.useSyncExternalStore(subscribeToNarrow, isNarrow);
+  const [state, setState] = React.useState<SidebarState>(
+    narrow ? "collapsed" : "expanded",
   );
+  const [wasNarrow, setWasNarrow] = React.useState(narrow);
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow);
+    if (narrow) {
+      setState("collapsed");
+    }
+  }
 
   const value: SidebarContextValue = {
     state,
-    overlaid: state === "expanded" && isNarrow(),
+    narrow,
+    overlaid: state === "expanded" && narrow,
     toggleSidebar: () =>
       setState(current => (current === "expanded" ? "collapsed" : "expanded")),
     collapse: () => setState("collapsed"),
@@ -136,7 +157,7 @@ export function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentPropsWithRef<typeof Button>) {
-  const { toggleSidebar, state } = useSidebar();
+  const { toggleSidebar, state, narrow } = useSidebar();
   return (
     <Button
       data-slot="sidebar-trigger"
@@ -148,7 +169,7 @@ export function SidebarTrigger({
         onClick?.(event);
         // On a narrow screen the expanded sidebar covers this button and the
         // content goes inert, so move focus to the current page's button.
-        if (state === "collapsed" && isNarrow()) {
+        if (state === "collapsed" && narrow) {
           event.currentTarget
             .closest("[data-slot=sidebar-wrapper]")
             ?.querySelector<HTMLElement>(
@@ -167,10 +188,13 @@ export function SidebarTrigger({
 
 /**
  * The main content beside the sidebar. While the sidebar overlays it, it is
- * inert, so keyboard focus can't land on a control the sidebar hides.
+ * inert and hidden, so keyboard focus can't land on a control the sidebar
+ * covers. Hidden as well as inert because Radix's focus trap skips hidden
+ * controls but not inert ones, and Tab must wrap within the sidebar.
  */
 export function SidebarInset({
   className,
+  style,
   ...props
 }: React.ComponentPropsWithRef<"div">) {
   const { overlaid } = useSidebar();
@@ -178,6 +202,7 @@ export function SidebarInset({
     <div
       data-slot="sidebar-inset"
       inert={overlaid}
+      style={overlaid ? { ...style, visibility: "hidden" } : style}
       className={cn(
         "bg-background relative flex min-h-0 min-w-0 flex-1 flex-col max-md:ms-(--sidebar-width-icon)",
         className,
@@ -284,7 +309,7 @@ export function SidebarMenuButton({
   /** Shown only while the sidebar is collapsed to icons. */
   tooltip?: string;
 }) {
-  const { state, collapse } = useSidebar();
+  const { state, narrow, collapse } = useSidebar();
   const [tooltipOpen, setTooltipOpen] = React.useState(false);
 
   const button = (
@@ -303,7 +328,7 @@ export function SidebarMenuButton({
       )}
       onClick={event => {
         onClick?.(event);
-        if (isNarrow()) {
+        if (narrow) {
           collapse();
         }
       }}

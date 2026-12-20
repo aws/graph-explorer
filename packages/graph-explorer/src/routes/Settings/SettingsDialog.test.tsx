@@ -69,15 +69,37 @@ function navButton(name: string) {
   return within(screen.getByRole("dialog")).getByRole("button", { name });
 }
 
-/** Makes the narrow-screen media query match, as on a phone. */
-function mockNarrowScreen() {
+/**
+ * Controls whether the narrow-screen media query matches, as on a phone, and
+ * returns a function that resizes across it.
+ */
+function mockScreen(narrow: boolean) {
+  const listeners = new Set<() => void>();
   vi.spyOn(window, "matchMedia").mockImplementation(
     query =>
       ({
-        matches: query === "(width < 48rem)",
+        get matches() {
+          return query === "(width < 48rem)" && narrow;
+        },
         media: query,
+        addEventListener: (_type: string, listener: () => void) =>
+          listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) =>
+          listeners.delete(listener),
       }) as unknown as MediaQueryList,
   );
+  return (nextNarrow: boolean) => {
+    narrow = nextNarrow;
+    act(() => listeners.forEach(listener => listener()));
+  };
+}
+
+function mockNarrowScreen() {
+  return mockScreen(true);
+}
+
+function inset() {
+  return screen.getByRole("dialog").querySelector("[data-slot=sidebar-inset]");
 }
 
 afterEach(() => {
@@ -147,7 +169,8 @@ describe("SettingsDialog", () => {
     renderAt("/graph-explorer?settings=general");
 
     await user.click(navButton("Expand sidebar"));
-    expect(navButton("Collapse sidebar")).toBeInTheDocument();
+    // Expanded over the content, which hides it and the sidebar's toggle.
+    expect(inset()).toHaveAttribute("inert");
     await user.click(navButton("About"));
 
     expect(
@@ -182,10 +205,46 @@ describe("SettingsDialog", () => {
     await user.keyboard("{Enter}");
 
     expect(navButton("Styles")).toHaveFocus();
-    const inset = screen
-      .getByRole("dialog")
-      .querySelector("[data-slot=sidebar-inset]");
-    expect(inset).toHaveAttribute("inert");
+    expect(inset()).toHaveAttribute("inert");
+  });
+
+  test("Tab wraps within the expanded sidebar on a narrow screen", async () => {
+    const user = userEvent.setup();
+    mockNarrowScreen();
+    renderAt("/graph-explorer?settings=general");
+
+    navButton("Expand sidebar").focus();
+    await user.keyboard("{Enter}");
+    expect(navButton("General")).toHaveFocus();
+
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(navButton("About")).toHaveFocus();
+    await user.keyboard("{Tab}");
+    expect(navButton("General")).toHaveFocus();
+  });
+
+  test("widening the window with the sidebar open frees the content", async () => {
+    const user = userEvent.setup();
+    const resize = mockScreen(true);
+    renderAt("/graph-explorer?settings=general");
+
+    await user.click(navButton("Expand sidebar"));
+    expect(inset()).toHaveAttribute("inert");
+    resize(false);
+
+    expect(inset()).not.toHaveAttribute("inert");
+    expect(navButton("Collapse sidebar")).toBeInTheDocument();
+  });
+
+  test("narrowing the window collapses the open sidebar", () => {
+    const resize = mockScreen(false);
+    renderAt("/graph-explorer?settings=general");
+
+    expect(navButton("Collapse sidebar")).toBeInTheDocument();
+    resize(true);
+
+    expect(navButton("Expand sidebar")).toBeInTheDocument();
+    expect(inset()).not.toHaveAttribute("inert");
   });
 
   test("choosing a page keeps the sidebar expanded on a wide screen", async () => {
@@ -201,9 +260,7 @@ describe("SettingsDialog", () => {
     renderAt("/graph-explorer?settings=general");
 
     expect(navButton("Collapse sidebar")).toBeInTheDocument();
-    expect(
-      screen.getByRole("dialog").querySelector("[data-slot=sidebar-inset]"),
-    ).not.toHaveAttribute("inert");
+    expect(inset()).not.toHaveAttribute("inert");
   });
 
   test("closing returns focus to the gear button that opened it", async () => {
