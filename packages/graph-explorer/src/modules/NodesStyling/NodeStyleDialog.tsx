@@ -1,5 +1,5 @@
 import { revalidateLogic } from "@tanstack/react-form";
-import { atom, useAtom, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { isEqual } from "lodash";
 import { ImageUpIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -31,8 +31,8 @@ import {
 import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
+import { userVertexStylesAtom } from "@/core/StateProvider";
 import {
-  appDefaultVertexStyle,
   LINE_STYLES,
   resolveVertexStyle,
   SHAPE_STYLES,
@@ -141,6 +141,7 @@ function Content({
   const textTransform = useTextTransform();
 
   const { vertexStyle, saveVertexStyle } = useVertexStyling(vertexType);
+  const storedStyle = useAtomValue(userVertexStylesAtom).get(vertexType);
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
 
   const [openedDraft] = useState(() => toDraft(vertexStyle));
@@ -166,8 +167,7 @@ function Content({
     // A reset that would clear a stored background opacity is a change too,
     // though no draft field shows it.
     const clearsBackgroundOpacity =
-      wasReset &&
-      vertexStyle.backgroundOpacity !== appDefaultVertexStyle.backgroundOpacity;
+      wasReset && storedStyle?.backgroundOpacity !== undefined;
     if (isEqual(form.state.values, openedDraft) && !clearsBackgroundOpacity) {
       onClose();
     } else {

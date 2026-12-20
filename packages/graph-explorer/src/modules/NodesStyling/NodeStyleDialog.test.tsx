@@ -405,17 +405,34 @@ describe("closing with unsaved changes", () => {
     expect(discardPrompt()).toBeInTheDocument();
   });
 
-  test("asks before Escape discards a reset of a saved background opacity", async () => {
+  test.each([1, 0.4])(
+    "asks before Escape discards a reset of a saved background opacity of %s",
+    async backgroundOpacity => {
+      const user = userEvent.setup();
+      renderDialog(state =>
+        state.addVertexStyle(vertexType, { backgroundOpacity }),
+      );
+
+      await open(user);
+      await user.click(
+        screen.getByRole("button", { name: "Reset to Default" }),
+      );
+      await user.keyboard("{Escape}");
+
+      expect(discardPrompt()).toBeInTheDocument();
+    },
+  );
+
+  test("closes without asking after a reset that changes nothing", async () => {
     const user = userEvent.setup();
-    renderDialog(state =>
-      state.addVertexStyle(vertexType, { backgroundOpacity: 1 }),
-    );
+    renderDialog();
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Reset to Default" }));
     await user.keyboard("{Escape}");
 
-    expect(discardPrompt()).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(discardPrompt()).toBeNull();
   });
 
   test("Keep Editing returns focus to where it was", async () => {
