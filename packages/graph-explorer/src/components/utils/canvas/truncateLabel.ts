@@ -33,7 +33,7 @@ const cutMiddle: Cut = (graphemes, kept) => {
 const cutEnd: Cut = (graphemes, kept) =>
   graphemes.slice(0, kept).join("") + ELLIPSIS;
 
-/** Shortens a `cutEnd` result to a nearby word break and drops trailing separators. */
+/** Shortens a `cutEnd` result to a nearby word break and drops trailing separators, giving up at most `MAX_WORD_BREAK_BACKUP` visible graphemes in all. */
 function tidyEnd(graphemes: string[], kept: number): string {
   let end = kept;
   if (!WHITESPACE.test(graphemes[kept] ?? "")) {
@@ -44,7 +44,12 @@ function tidyEnd(graphemes: string[], kept: number): string {
       }
     }
   }
-  while (end > 0 && TRAILING_JUNK.test(graphemes[end - 1])) {
+  const floor = Math.max(0, kept - MAX_WORD_BREAK_BACKUP);
+  while (end > floor && TRAILING_JUNK.test(graphemes[end - 1])) {
+    end--;
+  }
+  // Spaces cost nothing visible, so they go past the limit.
+  while (end > 0 && WHITESPACE.test(graphemes[end - 1])) {
     end--;
   }
   return end > 0 ? cutEnd(graphemes, end) : ELLIPSIS;

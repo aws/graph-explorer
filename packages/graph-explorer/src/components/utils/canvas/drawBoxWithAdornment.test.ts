@@ -98,6 +98,22 @@ describe("drawBoxWithAdornment", () => {
     ]);
   });
 
+  test("drops at most 3 characters of a separator run before the ellipsis", () => {
+    const recording = record({
+      ...nameBadge,
+      text: "Total .......................... 42",
+    });
+    const spaceBeforeRun = record({
+      ...nameBadge,
+      text: "Chapter 1 -------------------- Introduction",
+    });
+
+    expect([
+      ...drawnTexts(recording),
+      ...drawnTexts(spaceBeforeRun),
+    ]).toStrictEqual(["Total ....…", "Chapter 1…"]);
+  });
+
   test("draws text without a max width unshortened", () => {
     const recording = record({
       text: "221",
