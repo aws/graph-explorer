@@ -10,6 +10,7 @@ export * from "./branded";
 export * from "./sanitizeQuery";
 export * from "./cn";
 export * from "./digitStringSchema";
+export * from "./ensureContrast";
 export * from "./env";
 export * from "./constants";
 export * from "./NetworkError";

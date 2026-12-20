@@ -6,7 +6,8 @@
  *
  * Points live in a [-1,1] unit box; consumers map to display coordinates via
  * `toSvgPoints` or the path builders (`getRoundPolygonPath`, `getBarrelPath`,
- * `getCutRectanglePath`).
+ * `getCutRectanglePath`). `getTopRightOutlinePoint` reuses the geometry at
+ * the canvas sizes to place the graph's neighbor count chip.
  */
 
 type Points = number[];
@@ -385,4 +386,232 @@ export function resolveShapeGeometry(shape: string, size: number): ShapeKind {
   }
 
   return { type: "ellipse" };
+}
+
+// --- Canvas outline ---
+
+/**
+ * Cytoscape's canvas draws concave-hexagon from its raw points, 0.95 of the
+ * node's height, where the SVG port fits them to the full square.
+ */
+const CANVAS_POLYGON_POINTS: Record<string, Points> = {
+  ...POLYGON_POINTS,
+  "concave-hexagon": [
+    -1, -0.95, -0.75, 0, -1, 0.95, 1, 0.95, 0.75, 0, 1, -0.95,
+  ],
+};
+
+/** Angle between the points that flatten a corner arc, small enough to keep them within 0.001 of an 8px arc. */
+const ARC_STEP = Math.PI / 180;
+/** Points that flatten each barrel curve. */
+const CURVE_STEPS = 64;
+
+/** Unit points mapped to a `width` by `height` node centered on the origin. */
+function scalePoints(points: Points, width: number, height: number): Point[] {
+  const vertices: Point[] = [];
+  for (let i = 0; i < points.length / 2; i++) {
+    vertices.push({
+      x: (points[2 * i] * width) / 2,
+      y: (points[2 * i + 1] * height) / 2,
+    });
+  }
+  return vertices;
+}
+
+/** Points along a corner's arc, from its start to its stop. */
+function flattenCorner(corner: RoundCorner): Point[] {
+  if (corner.radius === 0) {
+    return [{ x: corner.cx, y: corner.cy }];
+  }
+  const start = Math.atan2(
+    corner.startY - corner.cy,
+    corner.startX - corner.cx,
+  );
+  const stop = Math.atan2(corner.stopY - corner.cy, corner.stopX - corner.cx);
+  // A corner's arc turns less than half a circle, so it takes the short way round.
+  let sweep = stop - start;
+  if (sweep > Math.PI) {
+    sweep -= 2 * Math.PI;
+  } else if (sweep < -Math.PI) {
+    sweep += 2 * Math.PI;
+  }
+  const steps = Math.max(1, Math.ceil(Math.abs(sweep) / ARC_STEP));
+  const points: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const angle = start + (sweep * i) / steps;
+    points.push({
+      x: corner.cx + corner.radius * Math.cos(angle),
+      y: corner.cy + corner.radius * Math.sin(angle),
+    });
+  }
+  return points;
+}
+
+/** The polygon with each corner rounded to `radius`, as cytoscape's `getRoundCorner` rounds it. */
+function roundedOutline(vertices: Point[], radius: number): Point[] {
+  const count = vertices.length;
+  return vertices.flatMap((vertex, i) =>
+    flattenCorner(
+      getRoundCorner(
+        vertices[(i - 1 + count) % count],
+        vertex,
+        vertices[(i + 1) % count],
+        radius,
+      ),
+    ),
+  );
+}
+
+function flattenQuadratic(from: Point, control: Point, to: Point): Point[] {
+  const points: Point[] = [];
+  for (let i = 0; i <= CURVE_STEPS; i++) {
+    const t = i / CURVE_STEPS;
+    const a = (1 - t) * (1 - t);
+    const b = 2 * t * (1 - t);
+    const c = t * t;
+    points.push({
+      x: a * from.x + b * control.x + c * to.x,
+      y: a * from.y + b * control.y + c * to.y,
+    });
+  }
+  return points;
+}
+
+/** Cytoscape's `drawBarrelPath`: straight sides joined by a quadratic curve at each corner. */
+function barrelOutline(width: number, height: number): Point[] {
+  const hw = width / 2;
+  const hh = height / 2;
+  const heightOffset = Math.min(15, 0.05 * height);
+  const widthOffset = Math.min(100, 0.25 * width);
+  const control = 0.05 * widthOffset;
+  return [
+    flattenQuadratic(
+      { x: -hw, y: hh - heightOffset },
+      { x: -hw + control, y: hh },
+      { x: -hw + widthOffset, y: hh },
+    ),
+    flattenQuadratic(
+      { x: hw - widthOffset, y: hh },
+      { x: hw - control, y: hh },
+      { x: hw, y: hh - heightOffset },
+    ),
+    flattenQuadratic(
+      { x: hw, y: -hh + heightOffset },
+      { x: hw - control, y: -hh },
+      { x: hw - widthOffset, y: -hh },
+    ),
+    flattenQuadratic(
+      { x: -hw + widthOffset, y: -hh },
+      { x: -hw + control, y: -hh },
+      { x: -hw, y: -hh + heightOffset },
+    ),
+  ].flat();
+}
+
+/** Cytoscape's `drawCutRectanglePath`, with its fixed 8px corner cut. */
+function cutRectangleOutline(width: number, height: number): Point[] {
+  const hw = width / 2;
+  const hh = height / 2;
+  const cut = 8;
+  return [
+    { x: -hw + cut, y: -hh },
+    { x: hw - cut, y: -hh },
+    { x: hw, y: -hh + cut },
+    { x: hw, y: hh - cut },
+    { x: hw - cut, y: hh },
+    { x: -hw + cut, y: hh },
+    { x: -hw, y: hh - cut },
+    { x: -hw, y: -hh + cut },
+  ];
+}
+
+/**
+ * The closed outline cytoscape's canvas draws for the shape at this size,
+ * centered on the origin, as a polyline. Null for an ellipse, which is exact
+ * without one.
+ */
+function canvasOutline(
+  shape: string,
+  width: number,
+  height: number,
+): Point[] | null {
+  const polygon = CANVAS_POLYGON_POINTS[shape];
+  if (polygon) {
+    return scalePoints(polygon, width, height);
+  }
+  if (ROUND_POLYGON_SHAPES.has(shape)) {
+    return roundedOutline(
+      scalePoints(POLYGON_POINTS[shape.slice("round-".length)], width, height),
+      Math.min(width / 10, height / 10, 8),
+    );
+  }
+  if (shape === "roundrectangle" || shape === "round-rectangle") {
+    return roundedOutline(
+      scalePoints(POLYGON_POINTS.rectangle, width, height),
+      Math.min(width / 4, height / 4, 8),
+    );
+  }
+  if (shape === "cut-rectangle") {
+    return cutRectangleOutline(width, height);
+  }
+  if (shape === "barrel") {
+    return barrelOutline(width, height);
+  }
+  return null;
+}
+
+function cross(u: Point, v: Point): number {
+  return u.x * v.y - u.y * v.x;
+}
+
+/**
+ * Where the ray from the origin through `target` first crosses `outline`.
+ * Every outline lies inside the node's box, so the ray crosses it no later
+ * than `target`, the box corner.
+ */
+function firstCrossing(outline: Point[], target: Point): Point {
+  let nearest = 1;
+  for (let i = 0; i < outline.length; i++) {
+    const from = outline[i];
+    const to = outline[(i + 1) % outline.length];
+    const edge = { x: to.x - from.x, y: to.y - from.y };
+    const denominator = cross(target, edge);
+    if (denominator === 0) {
+      continue;
+    }
+    const t = cross(from, edge) / denominator;
+    const s = cross(from, target) / denominator;
+    if (t > 0 && t < nearest && s >= -1e-9 && s <= 1 + 1e-9) {
+      nearest = t;
+    }
+  }
+  return { x: target.x * nearest, y: target.y * nearest };
+}
+
+const topRightOutlinePoints = new Map<string, Point>();
+
+/**
+ * Offset from a node's center, with y pointing down, where the ray from the
+ * center toward the top-right corner of its box first crosses the outline
+ * cytoscape's canvas draws. Uses the canvas sizes, absolute caps included,
+ * which the SVG builders above drop. An unknown shape draws as an ellipse,
+ * as in `resolveShapeGeometry`.
+ */
+export function getTopRightOutlinePoint(
+  shape: string,
+  width: number,
+  height: number,
+): { x: number; y: number } {
+  // Nodes share a few shapes and sizes, so a handful of entries serves every frame.
+  const key = `${shape}\u0000${width}\u0000${height}`;
+  let point = topRightOutlinePoints.get(key);
+  if (!point) {
+    const corner = { x: width / 2, y: -height / 2 };
+    const outline = canvasOutline(shape, width, height);
+    point = outline
+      ? firstCrossing(outline, corner)
+      : { x: corner.x * Math.SQRT1_2, y: corner.y * Math.SQRT1_2 };
+    topRightOutlinePoints.set(key, point);
+  }
+  return point;
 }

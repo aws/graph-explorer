@@ -7,6 +7,8 @@ import drawRectangle, { type DrawRectangleOptions } from "./drawRectangle";
 
 export type TextStyle = {
   bold?: boolean;
+  /** CSS font weight, such as 600. Takes precedence over `bold`. */
+  fontWeight?: number;
   color?: string;
   fontFamily?: string;
   fontSize?: number;
@@ -19,6 +21,8 @@ export type DrawBoxWithAdornmentOptions = DrawRectangleOptions &
     title?: string;
     text?: string;
     maxWidth?: number;
+    /** The box's smallest width, padding included, such as its height to keep a short text round. */
+    minWidth?: number;
     titleFormat?: "uppercase" | "lowercase";
   };
 
@@ -35,7 +39,7 @@ const textWidthsByFont = new Map<string, Map<string, number>>();
 const truncationsByFont = new Map<string, Map<string, TruncatedText>>();
 
 function getFont(textStyles: TextStyle): string {
-  return `${textStyles.bold ? "bold" : ""} ${textStyles.fontSize || 8}px ${
+  return `${textStyles.fontWeight ?? (textStyles.bold ? "bold" : "")} ${textStyles.fontSize || 8}px ${
     textStyles.fontFamily || BASE_FONT_FAMILY
   }`;
 }
@@ -157,6 +161,15 @@ const drawBoxWithAdornment = (
     );
     const result = truncateText(context, font, actualTitle, actualBox.width);
     actualTitle = result.text;
+  }
+
+  if (options.minWidth) {
+    actualBox.width = Math.max(
+      actualBox.width,
+      options.minWidth -
+        (options.paddingLeft ?? 0) -
+        (options.paddingRight ?? 0),
+    );
   }
 
   // Add padding and anchor adjustment
