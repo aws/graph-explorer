@@ -41,11 +41,17 @@ export function lightenColor(
   // Rounding to 8-bit channels can still land a near-white fill a hair below
   // the color, so the opaque color itself is the floor.
   const opaque = parsed.alpha(1).rgb().string();
-  return oklchLightness(fill) < oklchLightness(opaque) ? opaque : fill;
+  const fillLightness = oklchLightness(fill);
+  const opaqueLightness = oklchLightness(opaque);
+  // Rendering must never throw, so a string that doesn't parse back keeps the fill.
+  if (fillLightness === undefined || opaqueLightness === undefined) {
+    return fill;
+  }
+  return fillLightness < opaqueLightness ? opaque : fill;
 }
 
-function oklchLightness(color: string): number {
-  const [lightness] = new Color(color).oklch().array();
+function oklchLightness(color: string): number | undefined {
+  const [lightness] = parseColor(color)?.oklch().array() ?? [];
   return lightness;
 }
 
