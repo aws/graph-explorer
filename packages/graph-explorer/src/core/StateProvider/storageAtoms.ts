@@ -12,6 +12,14 @@ import type { GraphSessionStorageModel } from "./graphSession/storage";
 import type { EdgeStyleStorage, VertexStyleStorage } from "./graphStyles";
 import type { SchemaStorageModel } from "./schema";
 
+import {
+  DEFAULT_FOCUS_DEPTH,
+  DEFAULT_FOCUS_MODE,
+  type FocusDepth,
+  type FocusMode,
+  storedFocusDepthSchema,
+  storedFocusModeSchema,
+} from "../focusMode";
 import { storedPositiveWholeNumberSchema } from "../positiveWholeNumber";
 import { createActiveConnectionIdAtom } from "./activeConnectionStorage";
 import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
@@ -144,6 +152,26 @@ export const defaultNeighborExpansionLimitAtom = atomWithLocalForage<number>(
       storedPositiveWholeNumberSchema.parse(limit) ??
       DEFAULT_NEIGHBOR_EXPANSION_LIMIT,
   },
+);
+
+/**
+ * What makes a vertex or edge the focus target in the Graph View and the
+ * Schema View. A stored value that is not a focus mode reads as `"off"`.
+ */
+export const focusModeAtom = atomWithLocalForage<FocusMode>(
+  "focusMode",
+  DEFAULT_FOCUS_MODE,
+  { transform: mode => storedFocusModeSchema.parse(mode) },
+);
+
+/**
+ * How many hops from the focus target stay in focus. A stored value that is
+ * not 1, 2, or 3 reads as 1.
+ */
+export const focusDepthAtom = atomWithLocalForage<FocusDepth>(
+  "focusDepth",
+  DEFAULT_FOCUS_DEPTH,
+  { transform: depth => storedFocusDepthSchema.parse(depth) },
 );
 
 /** Enables verbose diagnostic logging to the browser console. */

@@ -6,6 +6,8 @@ description: Configure application-wide preferences.
 ## General settings
 
 - **Default limit for neighbor expansion:** Turns the default limit for neighbor expansion on or off. The limit applies to both double-click expansion and the **Expand** panel. A connection's own **Neighbor Expansion Limit** setting overrides it.
+- **Focus mode:** Chooses when the Graph view and the Schema view fade every node and edge outside the neighborhood of the one you select or hover over: **Off**, **On select**, **On hover**, or **On select and hover**. The default is **Off**. See [Focus mode](../graph-view/#focus-mode).
+- **Default focus depth:** Sets how many hops from the focused node or edge stay at full strength, from 1 to 3. The default is 1.
 - **Save configuration data:** Exports all the configuration data in the Graph Explorer local database. The export contains no data from the connected graph databases. However, it may contain the shape of your databases' schema and the connection URL.
 - **Load configuration data:** Replaces all your current Graph Explorer configuration data with the data in the configuration file you load. **Enable database query logging on proxy server** is always off after a load, even if it was on when the file was saved. If you need it, turn it back on in General settings.
 

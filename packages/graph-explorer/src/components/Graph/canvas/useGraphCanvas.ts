@@ -24,8 +24,8 @@ export type UseGraphCanvasProps = CanvasHandlers &
     cy?: CytoscapeType;
     nodes: GraphNode[];
     edges: GraphEdge[];
-    outOfFocusNodesIds: Set<string>;
-    outOfFocusEdgesIds: Set<string>;
+    outOfFocusNodesIds: ReadonlySet<string>;
+    outOfFocusEdgesIds: ReadonlySet<string>;
     /** The layout name, which the stylesheet reads to draw Subway edges. */
     layout: string;
     autounselectify?: boolean;

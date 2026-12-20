@@ -17,6 +17,10 @@ import {
   edgesTypesFilteredAtom,
   type EdgeType,
   explorerForTestingAtom,
+  type FocusDepth,
+  focusDepthAtom,
+  type FocusMode,
+  focusModeAtom,
   type GraphViewLayout,
   graphViewLayoutAtom,
   mapEdgeToTypeConfig,
@@ -60,6 +64,8 @@ export class DbState {
   #inactiveConnections: SavedConnection[] = [];
   #allowLoggingDbQuery: boolean | undefined;
   #defaultNeighborExpansionLimit: number | undefined;
+  #focusMode: FocusMode | undefined;
+  #focusDepth: FocusDepth | undefined;
   activeConnection: SavedConnection;
   vertexStyles: Map<VertexType, VertexStyleStorage>;
   edgeStyles: Map<EdgeType, EdgeStyleStorage>;
@@ -247,6 +253,18 @@ export class DbState {
     return this;
   }
 
+  /** Sets what makes a vertex or edge the focus target. */
+  withFocusMode(mode: FocusMode) {
+    this.#focusMode = mode;
+    return this;
+  }
+
+  /** Sets how many hops from the focus target stay in focus. */
+  withFocusDepth(depth: FocusDepth) {
+    this.#focusDepth = depth;
+    return this;
+  }
+
   /** Applies the state to the given Jotai store. */
   applyTo(store: AppStore) {
     // Connections
@@ -316,6 +334,12 @@ export class DbState {
         defaultNeighborExpansionLimitAtom,
         this.#defaultNeighborExpansionLimit,
       );
+    }
+    if (this.#focusMode !== undefined) {
+      store.set(focusModeAtom, this.#focusMode);
+    }
+    if (this.#focusDepth !== undefined) {
+      store.set(focusDepthAtom, this.#focusDepth);
     }
   }
 }

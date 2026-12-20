@@ -56,6 +56,8 @@ A React-based web application that lets users visually explore graph databases w
 
 **Schema View**: Visual representation of the Schema — shows vertex types and their edge connections as a graph. _Avoid_: Schema Explorer (legacy route name)
 
+**Focus Mode**: The canvas behavior, shared by the Graph View and the Schema View, that fades every vertex and edge outside the neighborhood of a focus target, so the target and what connects to it stand out. The target is the hovered element, then the element a Details View **Focus** button pins, then the selection, as the `focusMode` setting allows (off, on select, on hover, or on select and hover). A pin holds in any mode. The neighborhood reaches the default focus depth (`focusDepth`, 1 to 3 hops), and a target edge spends its first hop on its two ends. The walk reads only what the canvas shows and never queries the Graph Database. In the Schema View the elements are Vertex Types and Edge Connections. Its fade is the same `out-of-focus` style a Data Table View filter uses, and the two combine. _Avoid_: Highlight (the fading ring Highlight on expand draws), spotlight, dim mode, isolate
+
 **Layout**: The algorithm that positions vertices on a graph canvas, chosen from the layout picker and run by Cytoscape (`LayoutName`). The unqualified word always means the algorithm; which Layout the user picked is saved in the view's View Layout. _Avoid_: View Layout (the saved view state, below), graph arrangement
 
 **View Layout**: The per-tab state of a view that saves and restores the user's selections for convenience, such as which sidebar panel is active, how wide the sidebar is, which content is toggled on, and which Layout is chosen. A per-tab Storage Scope concept, so it survives a tab's reload but not its close, and a fresh tab starts from the View Layout most recently used. The two are Graph View Layout and Schema View Layout. Never shortened to Layout, which is the positioning algorithm. _Avoid_: Layout (means the algorithm), preferences, settings
@@ -117,6 +119,7 @@ A React-based web application that lets users visually explore graph databases w
 - A **Session** belongs to a **Connection** and contains **Vertices** and **Edges**
 - An **Exported Graph File** names one **Connection** by its **Database URL** and **Query Language**, and loads only while that **Connection** is the **Active Connection**
 - **Neighbors** are **Vertices** one hop away from a given **Vertex**
+- **Focus Mode** fades the same way on the **Graph View** and the **Schema View**, where its vertices are **Vertex Types** and its edges are **Edge Connections**
 - **Styles** are scoped per **Vertex Type** (**Vertex Styles**) and **Edge Type** (**Edge Styles**)
 - The **Graph View**, **Data Table View**, and **Schema View** all render from the same **Session** and **Schema**
 - Each browser tab has its own **View Layout** per view, the same divergence as **Active Connection**

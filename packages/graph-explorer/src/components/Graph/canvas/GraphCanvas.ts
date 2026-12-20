@@ -6,6 +6,10 @@ import type {
   SelectedElements,
 } from "../Graph.model";
 
+import {
+  FADE_ANIMATION_LIMIT,
+  FADE_TRANSITION_RULE,
+} from "../styles/outOfFocus";
 import { applyCanvasDiff } from "./applyCanvasDiff";
 import {
   type BadgeRenderer,
@@ -83,6 +87,8 @@ export class GraphCanvas {
   #stylesheet: cytoscape.StylesheetStyle[] | null = null;
   /** The instance `#stylesheet` was last written to. */
   #styled: CytoscapeType | null = null;
+  /** Whether the written stylesheet animates fades, which only a canvas small enough to redraw within a frame does. */
+  #animatesFade = true;
   #subscribeStyles: StyleSubscriber | undefined;
   #unsubscribeStyles: (() => void) | null = null;
 
@@ -207,7 +213,11 @@ export class GraphCanvas {
 
   #writeStylesheet(cy: CytoscapeType) {
     if (this.#stylesheet && this.#styled !== cy) {
-      cy.style(this.#stylesheet);
+      cy.style(
+        this.#animatesFade
+          ? [...this.#stylesheet, FADE_TRANSITION_RULE]
+          : this.#stylesheet,
+      );
       this.#styled = cy;
     }
   }
@@ -217,6 +227,14 @@ export class GraphCanvas {
       return;
     }
     const next = snapshotCanvas(this.#elements);
+    const animatesFade =
+      next.nodes.size + next.edges.size <= FADE_ANIMATION_LIMIT;
+    if (animatesFade !== this.#animatesFade) {
+      // Before the diff, so the elements it adds and fades take the new stylesheet at once.
+      this.#animatesFade = animatesFade;
+      this.#styled = null;
+      this.#writeStylesheet(cy);
+    }
     const diff = diffCanvas(this.#previous, next);
     applyCanvasDiff(cy, diff);
     this.#previous = next;

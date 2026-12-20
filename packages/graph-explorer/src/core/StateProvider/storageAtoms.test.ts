@@ -25,6 +25,8 @@ import {
   defaultNeighborExpansionLimitAtom,
   defaultNeighborExpansionLimitEnabledAtom,
   diagnosticLoggingAtom,
+  focusDepthAtom,
+  focusModeAtom,
   userEdgeStylesAtom,
   schemaAtom,
   schemaViewLayoutAtom,
@@ -55,6 +57,8 @@ describe("storageAtoms", () => {
     expect(defaultNeighborExpansionLimitEnabledAtom).toBeDefined();
     expect(defaultNeighborExpansionLimitAtom).toBeDefined();
     expect(diagnosticLoggingAtom).toBeDefined();
+    expect(focusModeAtom).toBeDefined();
+    expect(focusDepthAtom).toBeDefined();
   });
 
   it("should provide correct default values from a fresh store", () => {
@@ -77,6 +81,8 @@ describe("storageAtoms", () => {
     expect(store.get(defaultNeighborExpansionLimitEnabledAtom)).toBe(true);
     expect(store.get(defaultNeighborExpansionLimitAtom)).toBe(10);
     expect(store.get(diagnosticLoggingAtom)).toBe(false);
+    expect(store.get(focusModeAtom)).toBe("off");
+    expect(store.get(focusDepthAtom)).toBe(1);
   });
 
   it("tags each atom with the key it is stored under", () => {
@@ -96,6 +102,8 @@ describe("storageAtoms", () => {
       defaultNeighborExpansionLimitAtom:
         defaultNeighborExpansionLimitAtom.storageKey,
       diagnosticLoggingAtom: diagnosticLoggingAtom.storageKey,
+      focusModeAtom: focusModeAtom.storageKey,
+      focusDepthAtom: focusDepthAtom.storageKey,
     }).toStrictEqual({
       activeConnectionIdAtom: "active-configuration",
       savedConnectionsAtom: "configuration",
@@ -111,6 +119,8 @@ describe("storageAtoms", () => {
         "defaultNeighborExpansionLimitEnabled",
       defaultNeighborExpansionLimitAtom: "defaultNeighborExpansionLimit",
       diagnosticLoggingAtom: "diagnosticLogging",
+      focusModeAtom: "focusMode",
+      focusDepthAtom: "focusDepth",
     });
   });
 
@@ -244,6 +254,72 @@ describe("backward compatibility: stored default neighbor expansion limits", () 
     await loadPersistedState();
 
     expect(createStore().get(defaultNeighborExpansionLimitAtom)).toBe(42);
+  });
+});
+
+/**
+ * BACKWARD COMPATIBILITY: STORED FOCUS MODE SETTINGS
+ *
+ * Versions before focus mode stored no `focusMode` or `focusDepth` key, and a
+ * tab on a later version may store a mode or depth this one doesn't know. The
+ * real `focusModeAtom` must read a missing or unknown mode as "off", and
+ * `focusDepthAtom` must read a missing depth, or one that is not 1, 2, or 3,
+ * as 1, as `loadPersistedState()` loads them. Removing either atom's
+ * `transform` must fail these tests.
+ *
+ * DO NOT delete or weaken these tests without confirming no stored focus
+ * setting can hold such a value.
+ */
+describe("backward compatibility: stored focus mode settings", () => {
+  it("reads missing focus settings as off with a depth of 1", async () => {
+    await loadPersistedState();
+
+    const store = createStore();
+    expect({
+      mode: store.get(focusModeAtom),
+      depth: store.get(focusDepthAtom),
+    }).toStrictEqual({ mode: "off", depth: 1 });
+  });
+
+  it.each(["always", "", 1, null, { mode: "hover" }])(
+    "reads a stored focus mode of %j as off",
+    async value => {
+      await localforage.setItem("focusMode", value);
+
+      await loadPersistedState();
+
+      expect(createStore().get(focusModeAtom)).toBe("off");
+    },
+  );
+
+  it.each(["select", "hover", "select-and-hover"])(
+    "keeps a stored focus mode of %j",
+    async value => {
+      await localforage.setItem("focusMode", value);
+
+      await loadPersistedState();
+
+      expect(createStore().get(focusModeAtom)).toBe(value);
+    },
+  );
+
+  it.each([0, 4, 1.5, -1, NaN, "2", null])(
+    "reads a stored focus depth of %j as 1",
+    async value => {
+      await localforage.setItem("focusDepth", value);
+
+      await loadPersistedState();
+
+      expect(createStore().get(focusDepthAtom)).toBe(1);
+    },
+  );
+
+  it.each([2, 3])("keeps a stored focus depth of %j", async value => {
+    await localforage.setItem("focusDepth", value);
+
+    await loadPersistedState();
+
+    expect(createStore().get(focusDepthAtom)).toBe(value);
   });
 });
 
