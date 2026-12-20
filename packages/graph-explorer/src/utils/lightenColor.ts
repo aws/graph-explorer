@@ -31,9 +31,22 @@ export function lightenColor(
     lightness / 100,
   );
   // An object keyed by the OKLCH channel labels builds an OKLCH color.
-  return new Color({ okl: lighter * 100, okc: chroma * CHROMA_SCALE, okh: hue })
+  const fill = new Color({
+    okl: lighter * 100,
+    okc: chroma * CHROMA_SCALE,
+    okh: hue,
+  })
     .rgb()
     .string();
+  // Rounding to 8-bit channels can still land a near-white fill a hair below
+  // the color, so the opaque color itself is the floor.
+  const opaque = parsed.alpha(1).rgb().string();
+  return oklchLightness(fill) < oklchLightness(opaque) ? opaque : fill;
+}
+
+function oklchLightness(color: string): number {
+  const [lightness] = new Color(color).oklch().array();
+  return lightness;
 }
 
 function parseColor(color: string | undefined): ColorInstance | undefined {

@@ -34,7 +34,7 @@ describe("lightenColor", () => {
     },
   );
 
-  test.each(["#fefefe", "#fdfdfd", "#f9f9f9", "#fffff0"])(
+  test.each(["#fefefe", "#fdfdfd", "#f9f9f9", "#fffff0", "#fffefe"])(
     "never draws %s darker than the color itself",
     color => {
       const [inputLightness] = new Color(color).oklch().array();
