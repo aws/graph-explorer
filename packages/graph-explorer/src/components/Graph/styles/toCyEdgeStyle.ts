@@ -33,7 +33,6 @@ const toCyEdgeStyle = (
     textWrap: edgeStyle.text?.wrap,
     transitionDuration: edgeStyle.transitionDuration,
     transitionProperty: edgeStyle.transitionProperty,
-    transitionTimingFunction: edgeStyle.transitionTimingFunction,
     underlayColor: edgeStyle.underlayColor,
     underlayOpacity: edgeStyle.underlayOpacity,
     underlayPadding: edgeStyle.underlayPadding,

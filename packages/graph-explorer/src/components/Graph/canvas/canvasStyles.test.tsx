@@ -5,6 +5,7 @@ import type cytoscape from "cytoscape";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { FADE_ANIMATION_LIMIT } from "../styles/outOfFocus";
 import { createGraph, edge, node, recordRestyles } from "./testing";
 import { type UseGraphCanvasProps, useGraphCanvas } from "./useGraphCanvas";
 
@@ -146,6 +147,8 @@ describe("out-of-focus style", () => {
     return {
       opacity: element.style("opacity"),
       label: element.style("label"),
+      labelMinFontSize: element.style("min-zoomed-font-size"),
+      zIndex: element.style("z-index"),
       background: element.style("background-color"),
       border: element.style("border-color"),
     };
@@ -156,13 +159,15 @@ describe("out-of-focus style", () => {
     return {
       opacity: element.style("opacity"),
       label: element.style("label"),
+      labelMinFontSize: element.style("min-zoomed-font-size"),
+      zIndex: element.style("z-index"),
       line: element.style("line-color"),
       arrow: element.style("target-arrow-color"),
       width: element.style("width"),
     };
   }
 
-  it("fades a node in its own colors and hides its label", () => {
+  it("fades a node in its own colors, hides its label, and draws it below the rest", () => {
     const { cy } = renderFocus({ nodes: ["v"], edges: [] });
 
     expect({
@@ -171,25 +176,32 @@ describe("out-of-focus style", () => {
     }).toStrictEqual({
       faded: {
         opacity: "0.18",
-        label: "",
+        label: "v",
+        labelMinFontSize: "10000px",
+        zIndex: "-1",
         background: "rgb(255,0,0)",
         border: "rgb(255,0,0)",
       },
       inFocus: {
         opacity: "1",
         label: "w",
+        labelMinFontSize: "6px",
+        zIndex: "0",
         background: "rgb(255,0,0)",
         border: "rgb(255,0,0)",
       },
     });
   });
 
-  it("fades an edge in its own colors and width and hides its label", () => {
+  // A faded arrowhead clears the pixels under it, so drawn above an edge in focus it would cut a hole in it.
+  it("fades an edge in its own colors and width, hides its label, and draws it below the rest", () => {
     const { cy } = renderFocus({ nodes: [], edges: ["e"] });
 
     expect(lookOfEdge(cy, "e")).toStrictEqual({
       opacity: "0.12",
-      label: "",
+      label: "A",
+      labelMinFontSize: "10000px",
+      zIndex: "-1",
       line: "rgb(0,255,0)",
       arrow: "rgb(0,255,0)",
       width: "5px",
@@ -210,6 +222,34 @@ describe("out-of-focus style", () => {
       node: transitionOf("w"),
       fadedEdge: transitionOf("e"),
     }).toStrictEqual({ fadedNode: fade, node: fade, fadedEdge: fade });
+  });
+
+  it("skips the fade animation on a canvas too large to redraw within a frame, and brings it back when the canvas shrinks", () => {
+    const cy = createGraph();
+    const many = Array.from({ length: FADE_ANIMATION_LIMIT + 1 }, (_, index) =>
+      node(`n${index}`),
+    );
+    const { rerender } = renderHook(
+      ({ canvasNodes }) =>
+        useGraphCanvas({
+          cy,
+          nodes: canvasNodes,
+          edges: [],
+          outOfFocusNodesIds: EMPTY,
+          outOfFocusEdgesIds: EMPTY,
+          layout: "F_COSE",
+        }),
+      { initialProps: { canvasNodes: many } },
+    );
+    const durationOf = () => String(cy.$id("n0").style("transition-duration"));
+    const large = durationOf();
+
+    rerender({ canvasNodes: many.slice(0, FADE_ANIMATION_LIMIT) });
+
+    expect({ large, atLimit: durationOf() }).toStrictEqual({
+      large: "0ms",
+      atLimit: "150ms",
+    });
   });
 
   it("animates the fade out of focus and back", async () => {
