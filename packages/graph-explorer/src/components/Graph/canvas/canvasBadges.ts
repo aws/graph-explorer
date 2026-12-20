@@ -18,6 +18,16 @@ export type Badge = DrawBoxWithAdornmentOptions & {
   hidden?: boolean;
 };
 
+/** The shape Cytoscape draws for a node, in model units: its center, size, shape name, and fill color. */
+export type NodeBody = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  shape: string;
+  color: string;
+};
+
 /** Not called at small zoom, where badges are too small to read. */
 export type BadgeRenderer = (
   nodeData: RenderedVertex["data"],
@@ -25,6 +35,7 @@ export type BadgeRenderer = (
   options: {
     context: CanvasRenderingContext2D;
     zoomLevel: "medium" | "large";
+    body: NodeBody;
   },
 ) => Array<Badge | undefined>;
 
@@ -83,9 +94,18 @@ export function drawNodeBadges(
     }
 
     const nodeBoundingBox = getNodeBoundingBox(node);
+    const body: NodeBody = {
+      x,
+      y,
+      width: node.width(),
+      height: node.height(),
+      shape: node.style("shape"),
+      color: node.style("background-color"),
+    };
     const badges = getNodeBadges(nodeData, nodeBoundingBox, {
       context,
       zoomLevel,
+      body,
     });
     badges.forEach(badge => {
       if (!badge) {
