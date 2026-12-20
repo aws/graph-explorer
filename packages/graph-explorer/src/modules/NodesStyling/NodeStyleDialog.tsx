@@ -32,6 +32,7 @@ import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
 import {
+  appDefaultVertexStyle,
   LINE_STYLES,
   resolveVertexStyle,
   SHAPE_STYLES,
@@ -143,6 +144,7 @@ function Content({
   const displayConfig = useDisplayVertexTypeConfig(vertexType);
 
   const [openedDraft] = useState(() => toDraft(vertexStyle));
+  const [wasReset, setWasReset] = useState(false);
   const form = useAppForm({
     defaultValues: openedDraft,
     validationLogic: revalidateLogic(),
@@ -157,12 +159,16 @@ function Content({
       onClose();
     },
   });
-  const [wasReset, setWasReset] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
   function requestClose() {
-    if (isEqual(form.state.values, openedDraft)) {
+    // A reset that would clear a stored background opacity is a change too,
+    // though no draft field shows it.
+    const clearsBackgroundOpacity =
+      wasReset &&
+      vertexStyle.backgroundOpacity !== appDefaultVertexStyle.backgroundOpacity;
+    if (isEqual(form.state.values, openedDraft) && !clearsBackgroundOpacity) {
       onClose();
     } else {
       setConfirmingDiscard(true);
