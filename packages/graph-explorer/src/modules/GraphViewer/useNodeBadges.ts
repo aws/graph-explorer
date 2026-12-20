@@ -65,6 +65,8 @@ const useNodeBadges = () => {
           borderColor: countColor,
           borderWidth: COUNT_BORDER_WIDTH,
           borderRadius: COUNT_CHIP_HEIGHT / 2,
+          // A one-digit count draws as a circle.
+          minWidth: COUNT_CHIP_HEIGHT,
           haloColor: CANVAS_COLOR,
           haloWidth: COUNT_HALO_WIDTH,
           paddingLeft: COUNT_PADDING_X,

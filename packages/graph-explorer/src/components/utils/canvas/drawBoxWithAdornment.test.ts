@@ -252,6 +252,51 @@ describe("drawBoxWithAdornment", () => {
     });
   });
 
+  test("widens a box to its min width around the centered text", () => {
+    const recording = record({
+      text: "3",
+      anchor: "center",
+      fontSize: 4,
+      borderRadius: 4,
+      backgroundColor: "#ffffff",
+      paddingLeft: 1,
+      paddingRight: 1,
+      paddingTop: 2,
+      paddingBottom: 2,
+      minWidth: 8,
+    });
+
+    expect(
+      recording.calls.filter(
+        call =>
+          call.op === "moveTo" || call.op === "arcTo" || call.op === "fillText",
+      ),
+    ).toStrictEqual([
+      { op: "moveTo", x: 100, y: 50 },
+      { op: "arcTo", x1: 104, y1: 50, x2: 104, y2: 58, radius: 4 },
+      { op: "arcTo", x1: 104, y1: 58, x2: 96, y2: 58, radius: 4 },
+      { op: "arcTo", x1: 96, y1: 58, x2: 96, y2: 50, radius: 4 },
+      { op: "arcTo", x1: 96, y1: 50, x2: 104, y2: 50, radius: 4 },
+      {
+        op: "fillText",
+        text: "3",
+        x: 100,
+        y: 54,
+        font: ' 4px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
+        fillStyle: "rgba(255, 255, 255)",
+        textAlign: "center",
+        textBaseline: "middle",
+      },
+    ]);
+  });
+
+  test("keeps a box wider than its min width as is", () => {
+    const narrow = record({ ...nameBadge, text: "Alice" });
+    const withMinWidth = record({ ...nameBadge, text: "Alice", minWidth: 8 });
+
+    expect(withMinWidth.calls).toStrictEqual(narrow.calls);
+  });
+
   test("sets the font once for text and once more for a title", () => {
     const textOnly = record({ ...nameBadge, text: createRandomName("text") });
     const withTitle = record({

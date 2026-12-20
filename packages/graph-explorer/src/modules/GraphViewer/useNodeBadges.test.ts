@@ -83,6 +83,7 @@ function getRenderer(outOfFocusIds: Set<RenderedVertexId> = new Set()) {
 type DrawnBadge = {
   text: string;
   center: { x: number; y: number };
+  size: { width: number; height: number };
   fills: string[];
   strokes: Array<{ strokeStyle: string; lineWidth: number }>;
   textColor: string;
@@ -117,6 +118,10 @@ function drawnBadges(calls: RecordedCanvasCall[]): DrawnBadge[] {
         center: {
           x: (Math.min(...xs) + Math.max(...xs)) / 2,
           y: (Math.min(...ys) + Math.max(...ys)) / 2,
+        },
+        size: {
+          width: Math.max(...xs) - Math.min(...xs),
+          height: Math.max(...ys) - Math.min(...ys),
         },
         fills,
         strokes,
@@ -201,9 +206,16 @@ describe("useNodeBadges", () => {
   test("draws the count on a white chip in a shade of the default vertex color that reaches 4.5:1", () => {
     const chip = drawCountChip({ color: "#128EE5" });
 
-    expect(chip && { ...chip, center: undefined }).toStrictEqual({
+    expect(
+      chip && {
+        text: chip.text,
+        fills: chip.fills,
+        strokes: chip.strokes,
+        textColor: chip.textColor,
+        font: chip.font,
+      },
+    ).toStrictEqual({
       text: "12",
-      center: undefined,
       fills: ["#ffffff", "#ffffff"],
       strokes: [
         { strokeStyle: CANVAS_COLOR, lineWidth: 2 },
@@ -213,6 +225,16 @@ describe("useNodeBadges", () => {
       textColor: "#0079CF",
       font: '600 4.5px -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif',
     });
+  });
+
+  test("draws a one-digit count as a circle and a longer one as a pill", () => {
+    const oneDigit = drawCountChip({ neighborCount: 3 });
+    const threeDigits = drawCountChip({ neighborCount: 241 });
+
+    expect(oneDigit?.size.width).toBe(oneDigit?.size.height);
+    expect(threeDigits?.size.width).toBeGreaterThan(
+      threeDigits?.size.height ?? Infinity,
+    );
   });
 
   test("draws the count in a dark vertex color as is", () => {

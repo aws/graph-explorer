@@ -21,6 +21,8 @@ export type DrawBoxWithAdornmentOptions = DrawRectangleOptions &
     title?: string;
     text?: string;
     maxWidth?: number;
+    /** The box's smallest width, padding included, such as its height to keep a short text round. */
+    minWidth?: number;
     titleFormat?: "uppercase" | "lowercase";
   };
 
@@ -159,6 +161,15 @@ const drawBoxWithAdornment = (
     );
     const result = truncateText(context, font, actualTitle, actualBox.width);
     actualTitle = result.text;
+  }
+
+  if (options.minWidth) {
+    actualBox.width = Math.max(
+      actualBox.width,
+      options.minWidth -
+        (options.paddingLeft ?? 0) -
+        (options.paddingRight ?? 0),
+    );
   }
 
   // Add padding and anchor adjustment
