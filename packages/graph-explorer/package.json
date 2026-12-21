@@ -12,7 +12,7 @@
     "build": "pnpm vite-build -- --mode production"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@graph-explorer/shared": "workspace:*",
     "@monaco-editor/react": "^4.7.0",
     "@react-aria/textfield": "3.19.1",
