@@ -14,7 +14,11 @@ import {
 } from "./fieldParts";
 import { fieldContext, formContext } from "./formContexts";
 import { SubmitButton } from "./SubmitButton";
-import { BoundInputGroupTextarea, BoundTextArea } from "./textControls";
+import {
+  BoundInput,
+  BoundInputGroupTextarea,
+  BoundTextArea,
+} from "./textControls";
 import {
   BoundColorPopover,
   BoundNumberInput,
@@ -30,6 +34,7 @@ export const { useAppForm, withForm } = createFormHook({
     Label: BoundFieldLabel,
     Description: BoundFieldDescription,
     Error: BoundFieldError,
+    Input: BoundInput,
     TextArea: BoundTextArea,
     InputGroupTextarea: BoundInputGroupTextarea,
     InputGroup,

@@ -94,6 +94,12 @@ export type VertexTypeStyle = {
   displayNameAttribute: string;
   /** Vertex attribute to be used as description */
   longDisplayNameAttribute: string;
+  /** Property that decides which vertices draw in `highlightColor`. Unset highlights none. */
+  highlightProperty?: string;
+  /** Value `highlightProperty` must hold for a vertex to be highlighted */
+  highlightValue: string;
+  /** Replaces `color` on a highlighted vertex */
+  highlightColor: string;
 };
 
 /** The visual appearance of a label badge (shared by edge and vertex labels). */
@@ -152,6 +158,8 @@ export const appDefaultVertexStyle = {
   borderWidth: 0,
   borderColor: "#128EE5",
   borderStyle: "solid",
+  highlightValue: "true",
+  highlightColor: "#dc2626",
 } as const satisfies Omit<VertexStyle, "type">;
 
 /**
@@ -273,14 +281,22 @@ export const vertexStyleByTypeAtom = atomFamily((type: VertexType) =>
   atom(get => resolveVertexStyle(type, get(storedVertexStyleByTypeAtom(type)))),
 );
 
-/** A type's display fields, keeping identity across edits to visual fields only. */
+/** The fields that decide what a vertex displays and whether it is highlighted, keeping identity across edits to visual fields only. */
 export const vertexTypeStyleByTypeAtom = atomFamily((type: VertexType) =>
   selectAtom(
     vertexStyleByTypeAtom(type),
-    ({ displayLabel, displayNameAttribute, longDisplayNameAttribute }) => ({
+    ({
       displayLabel,
       displayNameAttribute,
       longDisplayNameAttribute,
+      highlightProperty,
+      highlightValue,
+    }) => ({
+      displayLabel,
+      displayNameAttribute,
+      longDisplayNameAttribute,
+      highlightProperty,
+      highlightValue,
     }),
     isEqual,
   ),

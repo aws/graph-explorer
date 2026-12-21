@@ -40,6 +40,12 @@ export function VertexStyleImportCard({
             value: item.incoming.longDisplayNameAttribute,
           },
           { label: "Display type", value: item.incoming.displayLabel },
+          {
+            label: "Highlight when",
+            value:
+              item.incoming.highlightProperty &&
+              `${item.incoming.highlightProperty} is ${item.incomingStyle.highlightValue}`,
+          },
         ]}
       />
     </ImportCard>

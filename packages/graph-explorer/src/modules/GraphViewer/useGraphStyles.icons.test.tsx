@@ -61,6 +61,34 @@ describe("useGraphStyles icons", () => {
     iconRegistry.reset();
   });
 
+  it("draws a highlighted vertex's icon in the highlight color", () => {
+    const dbState = new DbState();
+    const person = createVertexType("Person");
+    withVertexType(dbState, person, {
+      color: "#0000ff",
+      highlightProperty: "enabled",
+      highlightColor: "#ff0000",
+    });
+
+    const { result } = renderHookWithState(() => useGraphStyles(), dbState);
+    const cy = createHeadlessGraph(result.current.styles, [
+      { group: "nodes", data: { id: "plain", type: person } },
+      {
+        group: "nodes",
+        data: { id: "enabled", type: person, isHighlighted: true },
+      },
+    ]);
+    const icon = (id: string) =>
+      // The icon is a data url nested in the canvas image, so it is encoded twice.
+      decodeURIComponent(
+        decodeURIComponent(backgroundImage(cy.getElementById(id))),
+      );
+
+    expect(icon("plain")).toContain("#0000ff");
+    expect(icon("enabled")).toContain("#ff0000");
+    expect(icon("enabled")).not.toContain("#0000ff");
+  });
+
   it("draws a blank node with the default icon", () => {
     const dbState = new DbState();
     dbState.vertexStyles.clear();

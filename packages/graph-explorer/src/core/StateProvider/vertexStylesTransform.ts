@@ -35,6 +35,7 @@ export function coerceBrokenShape(shape: ShapeStyle): ShapeStyle {
 const COLOR_FIELDS = [
   "color",
   "borderColor",
+  "highlightColor",
 ] as const satisfies readonly (keyof VertexStyleStorage)[];
 
 const ICON_FIELDS = [
