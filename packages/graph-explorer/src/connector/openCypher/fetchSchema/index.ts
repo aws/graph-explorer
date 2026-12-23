@@ -56,35 +56,41 @@ type RawEdgesSchemaResponse = {
 const fetchVertexLabels = async (
   openCypherFetch: OpenCypherFetch,
   remoteLogger: LoggerConnector,
-): Promise<Record<string, number>> => {
+): Promise<{ total: number; byLabel: Record<string, number> }> => {
   const labelsTemplate = vertexLabelsTemplate();
   remoteLogger.info(
     "[openCypher Explorer] Fetching vertex labels with counts...",
   );
   const data = await openCypherFetch<RawVertexLabelsResponse>(labelsTemplate);
 
+  // Each row is a distinct set of labels, so a label can span many rows
   const values = data.results || [];
-  const labelsWithCounts: Record<string, number> = {};
+  const labelsWithCounts = new Map<string, number>();
+  let total = 0;
   for (let i = 0; i < values.length; i += 1) {
     const vertex = values[i];
     if (!vertex) {
       continue;
     }
 
-    const label = Array.isArray(vertex.label) ? vertex.label[0] : vertex.label;
+    const labels = [vertex.label].flat().filter(Boolean);
 
-    if (!label) {
+    if (labels.length === 0) {
       continue;
     }
 
-    labelsWithCounts[label] = vertex.count;
+    total += vertex.count;
+    for (const label of labels) {
+      const previous = labelsWithCounts.get(label) ?? 0;
+      labelsWithCounts.set(label, previous + vertex.count);
+    }
   }
 
   remoteLogger.info(
-    `[openCypher Explorer] Found ${Object.keys(labelsWithCounts).length} vertex labels.`,
+    `[openCypher Explorer] Found ${labelsWithCounts.size} vertex labels.`,
   );
 
-  return labelsWithCounts;
+  return { total, byLabel: Object.fromEntries(labelsWithCounts) };
 };
 
 // Fetches attributes for all vertices with the given labels
@@ -135,16 +141,18 @@ const fetchVerticesAttributes = async (
 const fetchVerticesSchema = async (
   openCypherFetch: OpenCypherFetch,
   remoteLogger: LoggerConnector,
-): Promise<SchemaResponse["vertices"]> => {
-  const countsByLabel = await fetchVertexLabels(openCypherFetch, remoteLogger);
-  const labels = Object.keys(countsByLabel);
+): Promise<Pick<SchemaResponse, "vertices" | "totalVertices">> => {
+  const counts = await fetchVertexLabels(openCypherFetch, remoteLogger);
+  const labels = Object.keys(counts.byLabel);
 
-  return fetchVerticesAttributes(
+  const vertices = await fetchVerticesAttributes(
     openCypherFetch,
     remoteLogger,
     labels,
-    countsByLabel,
+    counts.byLabel,
   );
+
+  return { vertices, totalVertices: counts.total };
 };
 
 // Fetches all edge labels and their counts
@@ -270,11 +278,10 @@ const fetchSchema = async (
   if (!summary) {
     remoteLogger.info("[openCypher Explorer] No summary statistics");
 
-    const vertices =
-      (await fetchVerticesSchema(openCypherFetch, remoteLogger)) || [];
-    const totalVertices = vertices.reduce((total, vertex) => {
-      return total + (vertex.total ?? 0);
-    }, 0);
+    const { vertices, totalVertices } = await fetchVerticesSchema(
+      openCypherFetch,
+      remoteLogger,
+    );
 
     const edges = (await fetchEdgesSchema(openCypherFetch, remoteLogger)) || [];
     const totalEdges = edges.reduce((total, edge) => {

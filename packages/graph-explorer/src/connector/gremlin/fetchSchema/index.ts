@@ -16,6 +16,7 @@ import type { GraphSummary, GremlinFetch } from "../types";
 
 import mapApiEdge from "../mappers/mapApiEdge";
 import mapApiVertex from "../mappers/mapApiVertex";
+import { splitLabel } from "../splitLabel";
 import edgeLabelsTemplate from "./edgeLabelsTemplate";
 import edgesSchemaTemplate from "./edgesSchemaTemplate";
 import vertexLabelsTemplate from "./vertexLabelsTemplate";
@@ -100,22 +101,28 @@ type RawEdgesSchemaResponse = {
 const fetchVertexLabels = async (
   gremlinFetch: GremlinFetch,
   remoteLogger: LoggerConnector,
-): Promise<Record<string, number>> => {
+): Promise<{ total: number; byLabel: Record<string, number> }> => {
   const labelsTemplate = vertexLabelsTemplate();
   remoteLogger.info("[Gremlin Explorer] Fetching vertex labels with counts...");
   const data = await gremlinFetch<RawVertexLabelsResponse>(labelsTemplate);
 
+  // Each key can be a composite label, so a label can span many keys
   const values = data.result.data["@value"][0]["@value"];
-  const labelsWithCounts: Record<string, number> = {};
+  const labelsWithCounts = new Map<string, number>();
+  let total = 0;
   for (let i = 0; i < values.length; i += 2) {
-    labelsWithCounts[values[i] as string] = (values[i + 1] as GInt64)["@value"];
+    const count = (values[i + 1] as GInt64)["@value"];
+    total += count;
+    for (const label of splitLabel(values[i] as string)) {
+      labelsWithCounts.set(label, (labelsWithCounts.get(label) ?? 0) + count);
+    }
   }
 
   remoteLogger.info(
-    `[Gremlin Explorer] Found ${Object.keys(labelsWithCounts).length} vertex labels.`,
+    `[Gremlin Explorer] Found ${labelsWithCounts.size} vertex labels.`,
   );
 
-  return labelsWithCounts;
+  return { total, byLabel: Object.fromEntries(labelsWithCounts) };
 };
 
 const fetchVerticesAttributes = async (
@@ -165,16 +172,18 @@ const fetchVerticesAttributes = async (
 const fetchVerticesSchema = async (
   gremlinFetch: GremlinFetch,
   remoteLogger: LoggerConnector,
-): Promise<SchemaResponse["vertices"]> => {
-  const countsByLabel = await fetchVertexLabels(gremlinFetch, remoteLogger);
-  const labels = Object.keys(countsByLabel);
+): Promise<Pick<SchemaResponse, "vertices" | "totalVertices">> => {
+  const counts = await fetchVertexLabels(gremlinFetch, remoteLogger);
+  const labels = Object.keys(counts.byLabel);
 
-  return fetchVerticesAttributes(
+  const vertices = await fetchVerticesAttributes(
     gremlinFetch,
     remoteLogger,
     labels,
-    countsByLabel,
+    counts.byLabel,
   );
+
+  return { vertices, totalVertices: counts.total };
 };
 
 const fetchEdgeLabels = async (
@@ -272,10 +281,10 @@ const fetchSchema = async (
   if (!summary) {
     remoteLogger.info("[Gremlin Explorer] No summary statistics");
 
-    const vertices = await fetchVerticesSchema(gremlinFetch, remoteLogger);
-    const totalVertices = vertices.reduce((total, vertex) => {
-      return total + (vertex.total ?? 0);
-    }, 0);
+    const { vertices, totalVertices } = await fetchVerticesSchema(
+      gremlinFetch,
+      remoteLogger,
+    );
 
     const edges = await fetchEdgesSchema(gremlinFetch, remoteLogger);
     const totalEdges = edges.reduce((total, edge) => {
