@@ -43,6 +43,8 @@ export interface CanvasEventHandlers<
 
   // Node events
   onNodeClick?: ElementEventCallback<TNode>;
+  /** A node tap that wasn't followed by a second tap within the double-click window. */
+  onNodeSingleClick?: ElementEventCallback<TNode>;
   onNodeDoubleClick?: ElementEventCallback<TNode>;
   onNodeRightClick?: ElementEventCallback<TNode>;
   onNodeMouseOver?: ElementEventCallback<TNode>;
@@ -98,6 +100,9 @@ export function listenForEvents(
       // Clear out the tappedBefore when the timeout fires
       tappedTimeout = setTimeout(() => {
         tappedBefore = null;
+        if (getHandlers().onNodeSingleClick) {
+          tappedNow.trigger("singleTap", [event]);
+        }
       }, DOUBLE_CLICK_DELAY_MS);
       // Set the tappedBefore so we can check it on the next click
       tappedBefore = tappedNow;
@@ -149,14 +154,17 @@ export function listenForEvents(
     };
 
   const listeners: Listener[] = [
-    ["tap", null, handleDoubleTap],
-
     // Graph events
     ["tap", null, withMousePosition("onGraphClick")],
     ["cxttap", null, withMousePosition("onGraphRightClick")],
 
     // Node events
     ["tap", "node[!__isGroupNode]", withElementAndBounds("onNodeClick")],
+    [
+      "singleTap",
+      "node[!__isGroupNode]",
+      withElementAndBounds("onNodeSingleClick"),
+    ],
     [
       "tapstart",
       "node[!__isGroupNode]",
@@ -197,6 +205,9 @@ export function listenForEvents(
       "node[?__isGroupNode]",
       withGroupElementAndBounds("onGroupDoubleClick"),
     ],
+
+    // Deliver the second click before the double click it completes.
+    ["tap", null, handleDoubleTap],
   ];
 
   for (const [events, selector, handler] of listeners) {
