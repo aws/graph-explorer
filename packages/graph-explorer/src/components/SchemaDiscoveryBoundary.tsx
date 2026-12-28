@@ -49,6 +49,7 @@ export function SchemaDiscoveryBoundary({
     edgeDiscoveryQuery,
     refreshSchema,
     isFetching,
+    lastSyncFailed,
   } = useSchemaSync();
   const cancel = useCancelSchemaSync();
   const t = useTranslations();
@@ -103,11 +104,11 @@ export function SchemaDiscoveryBoundary({
     return children;
   }
 
-  // 3. If error, show error state
-  if (schemaDiscoveryQuery.error) {
+  // 3. If the last sync failed, show error state
+  if (lastSyncFailed) {
     return (
       <Layout>
-        <PanelError
+        <SyncFailed
           error={schemaDiscoveryQuery.error}
           onRetry={() => void refreshSchema()}
         />
@@ -156,6 +157,35 @@ export function SchemaDiscoveryBoundary({
         className="p-6"
       />
     </Layout>
+  );
+}
+
+/**
+ * Shows the sync error, or, after a reload, that the last sync failed. The
+ * error itself is not persisted, so only the failure survives a reload.
+ */
+export function SyncFailed({
+  error,
+  onRetry,
+  className,
+}: {
+  error: Error | null;
+  onRetry: () => void;
+  className?: string;
+}) {
+  if (error) {
+    return <PanelError error={error} onRetry={onRetry} className={className} />;
+  }
+  return (
+    <PanelEmptyState
+      variant="error"
+      icon={<SyncIcon />}
+      title="Synchronization Failed"
+      subtitle="The last synchronization of the connection failed."
+      onAction={onRetry}
+      actionLabel="Retry"
+      className={className ?? "p-6"}
+    />
   );
 }
 

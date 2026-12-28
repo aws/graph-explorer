@@ -8,6 +8,7 @@ import {
   schemaAtom,
   type SchemaStorageModel,
 } from "@/core";
+import { sortedEdgeTypes } from "@/core/StateProvider/schema";
 import { logger } from "@/utils";
 
 import { getExplorer, getStore } from "./helpers";
@@ -23,6 +24,10 @@ import { schemaSyncQueryKey } from "./schemaSyncQuery";
  * On failure, persists `lastEdgeConnectionSyncFail` so the UI can show the
  * failure after a browser refresh and automatic retry is suppressed.
  *
+ * A result is persisted only when no schema sync completed while it was in
+ * flight, so a request for the edge types of an older schema never overwrites
+ * the newer state.
+ *
  * @param activeSchema - The active schema to derive edge types from. `undefined`
  *   disables the query.
  */
@@ -30,10 +35,10 @@ export function edgeConnectionsQuery(
   activeSchema: SchemaStorageModel | undefined,
 ) {
   // Sort edge types to keep the order consistent over time to increase the chance of hitting cache
-  const sortedEdgeTypes = activeSchema?.edges.map(e => e.type).toSorted() ?? [];
+  const edgeTypes = sortedEdgeTypes(activeSchema);
 
   return queryOptions({
-    queryKey: ["schema", "edgeConnections", sortedEdgeTypes],
+    queryKey: ["schema", "edgeConnections", edgeTypes],
     staleTime: Infinity,
     retryOnMount: false,
     enabled: activeSchema != null && !activeSchema.lastEdgeConnectionSyncFail,
@@ -41,20 +46,21 @@ export function edgeConnectionsQuery(
     queryFn: async ({ signal, meta, client }) => {
       const explorer = getExplorer(meta);
       const store = getStore(meta);
+      const syncedAt = schemaSyncedAt(store.get(activeSchemaAtom));
 
-      if (sortedEdgeTypes.length === 0) {
+      if (edgeTypes.length === 0) {
         logger.log(
           "Edge type list is empty, so writing empty edge connections list",
         );
-        store.set(setEdgeConnectionsAtom, []);
+        store.set(setEdgeConnectionsAtom, { syncedAt, edgeConnections: [] });
         return [];
       }
 
-      logger.log("Fetching edge connections", sortedEdgeTypes);
+      logger.log("Fetching edge connections", edgeTypes);
 
       try {
         const results = await explorer.fetchEdgeConnections(
-          { edgeTypes: sortedEdgeTypes },
+          { edgeTypes },
           { signal },
         );
 
@@ -62,12 +68,17 @@ export function edgeConnectionsQuery(
           "Setting edge connections in store",
           results.edgeConnections,
         );
-        store.set(setEdgeConnectionsAtom, results.edgeConnections);
+        const written = store.set(setEdgeConnectionsAtom, {
+          syncedAt,
+          edgeConnections: results.edgeConnections,
+        });
 
-        // Update the cached schema for the schema sync query
-        const newSchema = store.get(activeSchemaAtom);
-        const connectionId = store.get(activeConnectionIdAtom);
-        client.setQueryData(schemaSyncQueryKey(connectionId), newSchema);
+        if (written) {
+          // Update the cached schema for the schema sync query
+          const newSchema = store.get(activeSchemaAtom);
+          const connectionId = store.get(activeConnectionIdAtom);
+          client.setQueryData(schemaSyncQueryKey(connectionId), newSchema);
+        }
 
         return results.edgeConnections;
       } catch (error) {
@@ -75,26 +86,47 @@ export function edgeConnectionsQuery(
           throw error;
         }
         logger.warn("Failed to discover edge connections", error);
-        store.set(setEdgeConnectionSyncFailedAtom);
+        store.set(setEdgeConnectionSyncFailedAtom, syncedAt);
         throw error;
       }
     },
   });
 }
 
-/** Setter-only atom to update edge connections in the active schema. */
+/**
+ * When the schema was last synced, which identifies the sync a request for
+ * edge connections belongs to. Exploring the graph changes the stored schema
+ * but not this value.
+ */
+function schemaSyncedAt(schema: SchemaStorageModel | undefined) {
+  return schema?.lastUpdate?.getTime();
+}
+
+/**
+ * Setter-only atom to update edge connections in the active schema. Writes
+ * only when the stored schema is from the sync the request started under, and
+ * returns whether it wrote.
+ */
 const setEdgeConnectionsAtom = atom(
   null,
-  (get, set, edgeConnections: EdgeConnection[]) => {
+  (
+    get,
+    set,
+    {
+      syncedAt,
+      edgeConnections,
+    }: { syncedAt: number | undefined; edgeConnections: EdgeConnection[] },
+  ) => {
     const activeConnectionId = get(activeConnectionIdAtom);
     if (!activeConnectionId) {
-      return;
+      return false;
+    }
+    const activeSchema = get(schemaAtom).get(activeConnectionId);
+    if (!activeSchema || schemaSyncedAt(activeSchema) !== syncedAt) {
+      logger.log("Skipping edge connections from an earlier schema sync");
+      return false;
     }
     set(schemaAtom, prev => {
-      const activeSchema = prev.get(activeConnectionId);
-      if (!activeSchema) {
-        return prev;
-      }
       const updated = new Map(prev);
       updated.set(activeConnectionId, {
         ...activeSchema,
@@ -103,26 +135,37 @@ const setEdgeConnectionsAtom = atom(
       });
       return updated;
     });
+    return true;
   },
 );
 
 /** Setter-only atom that marks edge connection sync as failed while preserving existing data. */
-const setEdgeConnectionSyncFailedAtom = atom(null, (get, set) => {
-  const id = get(activeConnectionIdAtom);
-  if (!id) {
-    logger.warn("Cannot update schema: no active configuration");
-    return;
-  }
+const setEdgeConnectionSyncFailedAtom = atom(
+  null,
+  (get, set, syncedAt: number | undefined) => {
+    const id = get(activeConnectionIdAtom);
+    if (!id) {
+      logger.warn("Cannot update schema: no active configuration");
+      return;
+    }
+    const existing = get(schemaAtom).get(id);
+    if (existing && schemaSyncedAt(existing) !== syncedAt) {
+      logger.log(
+        "Skipping edge connection failure from an earlier schema sync",
+      );
+      return;
+    }
 
-  set(schemaAtom, prev => {
-    const existing = prev.get(id);
-    const updated = new Map(prev);
-    updated.set(id, {
-      ...existing,
-      vertices: existing?.vertices ?? [],
-      edges: existing?.edges ?? [],
-      lastEdgeConnectionSyncFail: true,
+    set(schemaAtom, prev => {
+      const existing = prev.get(id);
+      const updated = new Map(prev);
+      updated.set(id, {
+        ...existing,
+        vertices: existing?.vertices ?? [],
+        edges: existing?.edges ?? [],
+        lastEdgeConnectionSyncFail: true,
+      });
+      return updated;
     });
-    return updated;
-  });
-});
+  },
+);

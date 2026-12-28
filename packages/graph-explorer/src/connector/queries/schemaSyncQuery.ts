@@ -8,7 +8,9 @@ import {
   activeSchemaAtom,
   generateSchemaPrefixes,
   getSchemaUris,
+  isSameEdgeTypes,
   isSyncedSchema,
+  sortedEdgeTypes,
   type SchemaStorageModel,
 } from "@/core/StateProvider/schema";
 import { logger } from "@/utils";
@@ -93,14 +95,26 @@ const replaceSchemaAtom = atom(null, (get, set, schema: SchemaResponse) => {
       customPrefixes,
     );
 
+    // Edge connections belong to one set of edge types, the key of the edge
+    // connections query. Keep them while that set is unchanged so the stored
+    // value and that query's cache agree, even when the edge sync that follows
+    // is cancelled or fails.
+    const existing = prev.get(id);
+    const edgeState = isSameEdgeTypes(
+      sortedEdgeTypes(existing),
+      sortedEdgeTypes(schema),
+    )
+      ? {
+          edgeConnections: existing?.edgeConnections,
+          lastEdgeConnectionSyncFail: existing?.lastEdgeConnectionSyncFail,
+        }
+      : { edgeConnections: undefined, lastEdgeConnectionSyncFail: false };
+
     const updated = new Map(prev);
     updated.set(id, {
       ...schema,
       prefixes: [...customPrefixes, ...generatedPrefixes],
-
-      // Reset edge connection information during schema sync
-      edgeConnections: undefined,
-      lastEdgeConnectionSyncFail: false,
+      ...edgeState,
 
       // Mark as completed successfully
       lastUpdate: new Date(),

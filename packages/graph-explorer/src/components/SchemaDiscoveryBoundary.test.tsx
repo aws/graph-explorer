@@ -63,6 +63,8 @@ function createMockSchemaSync(
     } as unknown as ReturnType<typeof useSchemaSync>["edgeDiscoveryQuery"],
     refreshSchema: vi.fn(),
     isFetching: false,
+    // Mirrors the hook: a query error means the last sync failed.
+    lastSyncFailed: overrides.schemaDiscoveryQuery?.error != null,
     ...overrides,
   };
 }

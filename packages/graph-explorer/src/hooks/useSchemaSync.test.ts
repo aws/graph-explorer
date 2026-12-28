@@ -355,6 +355,10 @@ describe("useSchemaSync", () => {
     it("should refetch edge discovery query", async () => {
       const edgeType = createEdgeType("worksAt");
       const state = createStateWithSchema([], [edgeType]);
+      vi.spyOn(explorer, "fetchSchema").mockResolvedValue({
+        vertices: [],
+        edges: [{ type: edgeType, attributes: [] }],
+      });
       const fetchEdgeConnectionsSpy = vi.spyOn(
         explorer,
         "fetchEdgeConnections",

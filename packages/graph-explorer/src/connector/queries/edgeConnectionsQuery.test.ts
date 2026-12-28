@@ -6,7 +6,12 @@ import type {
 } from "@/connector/useGEFetchTypes";
 import type { SchemaStorageModel } from "@/core/StateProvider/schema";
 
-import { createEdgeType, createVertexType, schemaAtom } from "@/core";
+import {
+  createEdgeType,
+  createVertexType,
+  type EdgeType,
+  schemaAtom,
+} from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import { getAppStore } from "@/core/StateProvider/appStore";
 import {
@@ -416,5 +421,102 @@ describe("edgeConnectionsQuery", () => {
     expect(activeSchema?.edgeConnections).toStrictEqual(
       existingEdgeConnections,
     );
+  });
+
+  describe("when a schema sync completes while the request is in flight", () => {
+    /** Stores a newer sync of the active schema, as a schema refresh would. */
+    function completeSchemaSync(state: DbState, edgeTypes: EdgeType[]) {
+      const id = state.activeConnection.id;
+      getAppStore().set(schemaAtom, prev => {
+        const updated = new Map(prev);
+        updated.set(id, {
+          vertices: [],
+          edges: edgeTypes.map(type => ({ type, attributes: [] })),
+          edgeConnections: undefined,
+          lastEdgeConnectionSyncFail: false,
+          lastUpdate: new Date(Date.now() + 1000),
+          lastSyncFail: false,
+        });
+        return updated;
+      });
+    }
+
+    it("should not persist the outdated edge connections", async () => {
+      const explorer = new FakeExplorer();
+      const state = new DbState(explorer);
+      state.applyTo(getAppStore());
+      const oldEdgeType = createEdgeType("knows");
+      const outdated = {
+        ...createRandomEdgeConnection(),
+        edgeType: oldEdgeType,
+      };
+      vi.spyOn(explorer, "fetchEdgeConnections").mockImplementation(() => {
+        completeSchemaSync(state, [createEdgeType("worksAt")]);
+        return Promise.resolve({ edgeConnections: [outdated] });
+      });
+
+      const result = await createQueryClient().fetchQuery(
+        edgeConnectionsQuery(createSchemaWithEdges(oldEdgeType)),
+      );
+
+      expect(result).toStrictEqual([outdated]);
+      const activeSchema = getAppStore()
+        .get(schemaAtom)
+        .get(state.activeConnection.id);
+      expect(activeSchema?.edgeConnections).toBeUndefined();
+    });
+
+    it("should not mark the newer sync's edge discovery failed", async () => {
+      const explorer = new FakeExplorer();
+      const state = new DbState(explorer);
+      state.applyTo(getAppStore());
+      vi.spyOn(explorer, "fetchEdgeConnections").mockImplementation(() => {
+        completeSchemaSync(state, [createEdgeType("worksAt")]);
+        return Promise.reject(new Error("Connection failed"));
+      });
+
+      await expect(
+        createQueryClient().fetchQuery(
+          edgeConnectionsQuery(createSchemaWithEdges(createEdgeType("knows"))),
+        ),
+      ).rejects.toThrow(new Error("Connection failed"));
+
+      const activeSchema = getAppStore()
+        .get(schemaAtom)
+        .get(state.activeConnection.id);
+      expect(activeSchema?.lastEdgeConnectionSyncFail).toBe(false);
+    });
+  });
+
+  it("should persist edge connections when exploring added edge types while the request was in flight", async () => {
+    const explorer = new FakeExplorer();
+    const state = new DbState(explorer);
+    const store = getAppStore();
+    state.applyTo(store);
+    const connection = createRandomEdgeConnection();
+    vi.spyOn(explorer, "fetchEdgeConnections").mockImplementation(() => {
+      // Exploring merges a new edge type into the stored schema.
+      const id = state.activeConnection.id;
+      store.set(schemaAtom, prev => {
+        const updated = new Map(prev);
+        const existing = prev.get(id)!;
+        updated.set(id, {
+          ...existing,
+          edges: [
+            ...existing.edges,
+            { type: createEdgeType("explored"), attributes: [] },
+          ],
+        });
+        return updated;
+      });
+      return Promise.resolve({ edgeConnections: [connection] });
+    });
+
+    await createQueryClient().fetchQuery(
+      edgeConnectionsQuery(createSchemaWithEdges(connection.edgeType)),
+    );
+
+    const activeSchema = store.get(schemaAtom).get(state.activeConnection.id);
+    expect(activeSchema?.edgeConnections).toStrictEqual([connection]);
   });
 });
