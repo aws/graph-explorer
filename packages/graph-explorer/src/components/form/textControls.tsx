@@ -1,5 +1,6 @@
 import type { ChangeEvent, ComponentPropsWithRef } from "react";
 
+import { Input } from "../Input";
 import { InputGroupTextarea } from "../InputGroup";
 import { TextArea } from "../TextArea";
 import { useFieldParts, useIsFieldInvalid } from "./fieldParts";
@@ -9,7 +10,7 @@ type BoundControlProps = {
   id: string;
   name: string;
   value: string;
-  onChange: (e: ChangeEvent<HTMLTextAreaElement>) => void;
+  onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
   onBlur: () => void;
   "aria-invalid": boolean;
   "aria-describedby": string | undefined;
@@ -26,11 +27,19 @@ export function useBoundControlProps(part: string): BoundControlProps {
     name: field.name,
     value: field.state.value,
     onBlur: field.handleBlur,
-    onChange: (e: ChangeEvent<HTMLTextAreaElement>) =>
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       field.handleChange(e.target.value),
     "aria-invalid": isInvalid,
     "aria-describedby": describedBy,
   };
+}
+
+/** Input bound to the surrounding field. */
+export function BoundInput(
+  props: Omit<ComponentPropsWithRef<typeof Input>, keyof BoundControlProps>,
+) {
+  const bound = useBoundControlProps("field.Input");
+  return <Input {...props} {...bound} />;
 }
 
 /** TextArea bound to the surrounding field. */

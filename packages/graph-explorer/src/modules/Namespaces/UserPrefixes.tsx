@@ -1,6 +1,8 @@
+import { revalidateLogic } from "@tanstack/react-form";
 import { useAtomCallback } from "jotai/utils";
 import { useCallback, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
+import { z } from "zod";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
@@ -8,7 +10,6 @@ import {
   AddIcon,
   Button,
   DeleteIcon,
-  InputField,
   ListRow,
   ListRowContent,
   ListRowSubtitle,
@@ -28,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/Dialog";
+import { useAppForm } from "@/components/form";
 import { useActiveSavedConnection } from "@/connections";
 import {
   activeConnectionIdAtom,
@@ -35,11 +37,6 @@ import {
   schemaAtom,
 } from "@/core";
 import { usePrefixes } from "@/core/StateProvider/schema";
-
-type PrefixForm = {
-  prefix: string;
-  uri: string;
-};
 
 const UserPrefixes = () => {
   const items = useCustomPrefixes();
@@ -191,6 +188,11 @@ function useDeletePrefixCallback(prefix: string) {
   );
 }
 
+const prefixFormSchema = z.object({
+  prefix: z.string().min(1, "Namespace is required"),
+  uri: z.string().min(1, "URI is required"),
+});
+
 function EditPrefixModal({
   opened,
   onClose,
@@ -198,20 +200,18 @@ function EditPrefixModal({
   opened: boolean;
   onClose: () => void;
 }) {
+  return (
+    <Dialog open={opened} onOpenChange={onClose}>
+      <DialogContent>
+        {/* Mounted only while the dialog is open, so each open starts a fresh draft. */}
+        <CreatePrefixForm onClose={onClose} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreatePrefixForm({ onClose }: { onClose: () => void }) {
   const savedConnection = useActiveSavedConnection();
-
-  const [hasError, setError] = useState(false);
-  const [form, setForm] = useState<PrefixForm>({
-    prefix: "",
-    uri: "",
-  });
-
-  const onFormChange = (attribute: "prefix" | "uri") => (value: string) => {
-    setForm(prev => ({
-      ...prev,
-      [attribute]: value,
-    }));
-  };
 
   const connectionId = savedConnection?.id;
   const onSave = useAtomCallback(
@@ -242,54 +242,62 @@ function EditPrefixModal({
     ),
   );
 
-  const onSubmit = () => {
-    if (!form.prefix || !form.uri) {
-      setError(true);
-      return;
-    }
-
-    onSave(form.prefix, form.uri);
-    setForm({ prefix: "", uri: "" });
-    setError(false);
-    onClose();
-  };
+  const form = useAppForm({
+    defaultValues: { prefix: "", uri: "" },
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: prefixFormSchema },
+    onSubmit: ({ value }) => {
+      const { prefix, uri } = prefixFormSchema.parse(value);
+      onSave(prefix, uri);
+      onClose();
+    },
+  });
 
   return (
-    <Dialog open={opened} onOpenChange={onClose}>
-      <DialogContent>
+    <form.AppForm>
+      <form
+        className="flex min-h-0 flex-col"
+        noValidate
+        onSubmit={e => {
+          e.preventDefault();
+          e.stopPropagation();
+          void form.handleSubmit();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Create Namespace</DialogTitle>
           <DialogDescription>Create a new SPARQL namespace</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <InputField
-            label="Namespace"
-            value={form.prefix}
-            onChange={onFormChange("prefix")}
-            placeholder="Namespace"
-            validationState={hasError && !form.prefix ? "invalid" : "valid"}
-            errorMessage="Namespace is required"
-          />
-          <InputField
-            className="input-uri"
-            label="URI"
-            value={form.uri}
-            onChange={onFormChange("uri")}
-            placeholder="URI"
-            validationState={hasError && !form.uri ? "invalid" : "valid"}
-            errorMessage="URI is required"
-          />
+          <form.AppField name="prefix">
+            {field => (
+              <field.Wrapper>
+                <field.Label>Namespace</field.Label>
+                <field.Input placeholder="Namespace" />
+                <field.Error />
+              </field.Wrapper>
+            )}
+          </form.AppField>
+          <form.AppField name="uri">
+            {field => (
+              <field.Wrapper>
+                <field.Label>URI</field.Label>
+                <field.Input placeholder="URI" />
+                <field.Error />
+              </field.Wrapper>
+            )}
+          </form.AppField>
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onSubmit}>
+          <form.SubmitButton variant="primary">
             Create Namespace
-          </Button>
+          </form.SubmitButton>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </form>
+    </form.AppForm>
   );
 }
 
