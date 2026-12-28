@@ -1,10 +1,21 @@
 import { createArray } from "@shared/utils/testing";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { edgesAtom, explorerForTestingAtom, getAppStore } from "@/core";
+import type { EdgeDetailsResponse } from "@/connector";
+
+import {
+  activeConnectionIdAtom,
+  edgesAtom,
+  explorerForTestingAtom,
+  getAppStore,
+} from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import { DEFAULT_BATCH_REQUEST_SIZE } from "@/utils";
-import { createRandomEdge, FakeExplorer } from "@/utils/testing";
+import {
+  createRandomEdge,
+  createRandomSavedConnection,
+  FakeExplorer,
+} from "@/utils/testing";
 
 import { bulkEdgeDetailsQuery } from "./bulkEdgeDetailsQuery";
 import { edgeDetailsQuery } from "./edgeDetailsQuery";
@@ -237,5 +248,32 @@ describe("bulkEdgeDetailsQuery", () => {
 
     expect(result.edges).toStrictEqual([cachedEdge]);
     expect(edgeDetailsSpy).toBeCalledTimes(0);
+  });
+
+  it("should not cache edges that arrive after the active connection changes", async () => {
+    const explorer = new FakeExplorer();
+    const store = getAppStore();
+    store.set(explorerForTestingAtom, explorer);
+    store.set(activeConnectionIdAtom, createRandomSavedConnection().id);
+    const queryClient = createQueryClient();
+
+    const edge = createRandomEdge();
+    let respond: (response: EdgeDetailsResponse) => void = () => {};
+    vi.spyOn(explorer, "edgeDetails").mockImplementation(
+      () => new Promise(resolve => (respond = resolve)),
+    );
+
+    const resultPromise = queryClient.fetchQuery(
+      bulkEdgeDetailsQuery([edge.id]),
+    );
+    await vi.waitFor(() => expect(explorer.edgeDetails).toHaveBeenCalled());
+
+    store.set(activeConnectionIdAtom, createRandomSavedConnection().id);
+    respond({ edges: [edge] });
+    await resultPromise;
+
+    expect(
+      queryClient.getQueryData(edgeDetailsQuery(edge.id).queryKey),
+    ).toBeUndefined();
   });
 });
