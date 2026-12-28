@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
-import GraphExplorerIcon from "@/components/icons/GraphExplorerIcon";
+import { GraphExplorerIcon } from "@/components/icons/GraphExplorerIcon";
 import { cn } from "@/utils";
 
 type NavBarProps = {

@@ -107,5 +107,3 @@ export function InputField({
     </FormItem>
   );
 }
-
-export default InputField;

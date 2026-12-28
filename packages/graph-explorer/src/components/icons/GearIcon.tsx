@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-export default function GearIcon(props: IconBaseProps) {
+export function GearIcon(props: IconBaseProps) {
   return (
     <IconBase viewBox="0 0 512 512" {...props}>
       {/* !Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc. */}

@@ -1,5 +1,5 @@
-export { default } from "./Tabular";
-export { default as useTabular } from "./useTabular";
+export { Tabular as default } from "./Tabular";
+export { useTabular } from "./useTabular";
 export type { ColumnDefinition, OnDataFilteredChange } from "./useTabular";
 export {
   default as TabularControlsProvider,

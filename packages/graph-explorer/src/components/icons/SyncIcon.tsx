@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const SyncIcon = (props: IconBaseProps) => {
   return (
@@ -13,5 +13,3 @@ export const SyncIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default SyncIcon;

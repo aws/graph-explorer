@@ -42,5 +42,3 @@ export function TextFilter<T extends object>({
     );
   };
 }
-
-export default TextFilter;

@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const DeleteIcon = (props: IconBaseProps) => {
   return (
@@ -12,4 +12,3 @@ export const DeleteIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-export default DeleteIcon;

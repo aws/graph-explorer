@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const ExplorerIcon = (props: IconBaseProps) => {
   return (
@@ -12,5 +12,3 @@ export const ExplorerIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ExplorerIcon;

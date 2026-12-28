@@ -1,5 +1,5 @@
 export { default as useDebounceValue } from "./useDebounceValue";
-export { default as useDeepMemo } from "./useDeepMemo";
+export { useDeepMemo } from "./useDeepMemo";
 export { default as useExpandNode } from "./useExpandNode";
 export * from "./useAddToGraph";
 export * from "./useHasEdgeBeenAddedToGraph";

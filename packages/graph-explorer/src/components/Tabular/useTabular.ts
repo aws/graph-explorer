@@ -31,7 +31,7 @@ import { z } from "zod";
 
 import { useDeepMemo } from "@/hooks";
 
-import TextFilter from "./filters/TextFilter";
+import { TextFilter } from "./filters/TextFilter";
 import columnDefinitionToColumn from "./helpers/columnDefinitionToColumn";
 import useDiffState from "./plugins/useDiffState";
 import useFullWidth from "./plugins/useFullWidth";
@@ -438,5 +438,3 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
     useRowSelect,
   );
 };
-
-export default useTabular;

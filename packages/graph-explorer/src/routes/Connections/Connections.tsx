@@ -11,7 +11,7 @@ import {
   Workspace,
   WorkspaceContent,
 } from "@/components";
-import GraphExplorerIcon from "@/components/icons/GraphExplorerIcon";
+import { GraphExplorerIcon } from "@/components/icons/GraphExplorerIcon";
 import { useActiveSavedConnection } from "@/connections";
 import { useIsSyncing } from "@/hooks/useSchemaSync";
 import AvailableConnections from "@/modules/AvailableConnections";

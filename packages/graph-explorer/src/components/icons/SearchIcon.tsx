@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const SearchIcon = (props: IconBaseProps) => (
+export const SearchIcon = (props: IconBaseProps) => (
   <IconBase {...props}>
     <path
       strokeLinecap="round"
@@ -13,5 +13,3 @@ const SearchIcon = (props: IconBaseProps) => (
     />
   </IconBase>
 );
-
-export default SearchIcon;

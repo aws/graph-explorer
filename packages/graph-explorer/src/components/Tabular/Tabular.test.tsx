@@ -11,7 +11,7 @@ import { TooltipProvider } from "@/components";
 
 import type { TabularInstance } from "./helpers/tableInstanceToTabularInstance";
 
-import Tabular from "./Tabular";
+import { Tabular } from "./Tabular";
 
 type Row = { name: string };
 

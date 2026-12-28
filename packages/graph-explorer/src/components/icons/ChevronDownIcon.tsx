@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const ChevronDownIcon = (props: IconBaseProps) => {
+export const ChevronDownIcon = (props: IconBaseProps) => {
   return (
     <IconBase {...props} style={{ transform: "rotate(90deg)", ...props.style }}>
       <path
@@ -12,5 +12,3 @@ const ChevronDownIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ChevronDownIcon;

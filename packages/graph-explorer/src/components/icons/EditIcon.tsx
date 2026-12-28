@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const EditIcon = (props: IconBaseProps) => {
   return (
@@ -27,5 +27,3 @@ export const EditIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default EditIcon;

@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const EmptyWidgetIcon = (props: IconBaseProps) => {
   return (
@@ -179,5 +179,3 @@ export const EmptyWidgetIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default EmptyWidgetIcon;

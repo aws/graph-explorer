@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const NoGraphDataIcon = (props: IconBaseProps) => {
+export const NoGraphDataIcon = (props: IconBaseProps) => {
   return (
     <IconBase {...props}>
       <path
@@ -74,5 +74,3 @@ const NoGraphDataIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default NoGraphDataIcon;

@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const GridIcon = (props: IconBaseProps) => {
   return (
@@ -12,5 +12,3 @@ export const GridIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default GridIcon;

@@ -7,7 +7,7 @@ import {
   PanelHeaderActions,
   PanelTitle,
 } from "@/components";
-import GraphIcon from "@/components/icons/GraphIcon";
+import { GraphIcon } from "@/components/icons/GraphIcon";
 import PanelEmptyState from "@/components/PanelEmptyState/PanelEmptyState";
 import { useSelectedDisplayVertices } from "@/core";
 import { edgesSelectedIdsAtom } from "@/core/StateProvider/edges";

@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const SearchSadIcon = (props: IconBaseProps) => (
+export const SearchSadIcon = (props: IconBaseProps) => (
   <IconBase {...props}>
     <path
       d="M8.38265 6.01578L7.83074 5.46387L7.27344 6.0212L7.82535 6.57311L8.38265 6.01578Z"
@@ -24,5 +24,3 @@ const SearchSadIcon = (props: IconBaseProps) => (
     />{" "}
   </IconBase>
 );
-
-export default SearchSadIcon;

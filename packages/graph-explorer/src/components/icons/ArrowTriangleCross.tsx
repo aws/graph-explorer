@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const ArrowTriangleCross = (props: IconBaseProps) => {
   return (
@@ -24,5 +24,3 @@ export const ArrowTriangleCross = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ArrowTriangleCross;

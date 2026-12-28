@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const ChevronLeftIcon = (props: IconBaseProps) => {
+export const ChevronLeftIcon = (props: IconBaseProps) => {
   return (
     <IconBase
       {...props}
@@ -15,5 +15,3 @@ const ChevronLeftIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ChevronLeftIcon;

@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const GraphExplorerIcon = (props: IconBaseProps) => {
   return (
@@ -18,5 +18,3 @@ export const GraphExplorerIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default GraphExplorerIcon;

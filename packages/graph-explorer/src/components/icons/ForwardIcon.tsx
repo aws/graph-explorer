@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const ForwardIcon = (props: IconBaseProps) => {
   return (
@@ -9,5 +9,3 @@ export const ForwardIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ForwardIcon;

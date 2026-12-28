@@ -44,7 +44,7 @@ import {
   type TabularInstance,
 } from "@/components/Tabular";
 import { ExternalExportControl } from "@/components/Tabular/controls/ExportControl/ExternalExportControl";
-import Tabular from "@/components/Tabular/Tabular";
+import { Tabular } from "@/components/Tabular/Tabular";
 import { useActiveSavedConnection } from "@/connections";
 import {
   type KeywordSearchRequest,

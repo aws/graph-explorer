@@ -26,7 +26,7 @@ import TabularControlsProvider, {
 } from "./TabularControlsProvider";
 import TabularHeader from "./TabularHeader";
 import TabularRow from "./TabularRow";
-import useTabular from "./useTabular";
+import { useTabular } from "./useTabular";
 
 export interface TabularProps<T extends object> extends TabularOptions<T> {
   className?: string;
@@ -254,5 +254,3 @@ function Paging({ totalRows }: { totalRows: number }) {
     />
   );
 }
-
-export default Tabular;

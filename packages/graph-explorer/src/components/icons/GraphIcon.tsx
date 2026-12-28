@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const GraphIcon = (props: IconBaseProps) => {
+export const GraphIcon = (props: IconBaseProps) => {
   return (
     <IconBase {...props}>
       <path
@@ -12,5 +12,3 @@ const GraphIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default GraphIcon;
