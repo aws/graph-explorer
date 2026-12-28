@@ -148,6 +148,127 @@ describe("edge connection state across schema refresh", () => {
     );
   });
 
+  it("keeps the stored edge connections in step with the query after Cancel Sync when the edge types return to an earlier set", async () => {
+    const state = new DbState(explorer);
+    state.activeSchema = {
+      vertices: [{ type: person, attributes: [] }],
+      edges: [{ type: knows, attributes: [] }],
+      edgeConnections: [knowsConnection],
+      lastUpdate: new Date(),
+      lastSyncFail: false,
+    };
+
+    const fetchSchema = vi.spyOn(explorer, "fetchSchema");
+    const fetchEdgeConnections = vi.spyOn(explorer, "fetchEdgeConnections");
+
+    const { result } = renderHookWithState(
+      () => ({ sync: useSchemaSync(), cancel: useCancelSchemaSync() }),
+      state,
+    );
+    await flushPendingAtomUpdates();
+
+    // The edge types change to `worksAt`; the `knows` query stays cached.
+    fetchSchema.mockResolvedValue({
+      vertices: [
+        { type: person, attributes: [] },
+        { type: company, attributes: [] },
+      ],
+      edges: [{ type: worksAt, attributes: [] }],
+    });
+    fetchEdgeConnections.mockResolvedValue({
+      edgeConnections: [worksAtConnection],
+    });
+    await act(async () => {
+      await result.current.sync.refreshSchema();
+    });
+    await waitFor(() => expect(result.current.sync.isFetching).toBe(false));
+    await flushPendingAtomUpdates();
+
+    // They change back to `knows`, and the user cancels during edge discovery.
+    fetchSchema.mockResolvedValue({
+      vertices: [{ type: person, attributes: [] }],
+      edges: [{ type: knows, attributes: [] }],
+    });
+    fetchEdgeConnections.mockClear();
+    // Never answers, so the sync is still in its edge phase when cancelled.
+    fetchEdgeConnections.mockImplementation(() => new Promise(() => {}));
+
+    let refresh: Promise<void> | undefined;
+    act(() => {
+      refresh = result.current.sync.refreshSchema();
+    });
+    await waitFor(() => expect(fetchEdgeConnections).toHaveBeenCalled());
+
+    await act(async () => {
+      await result.current.cancel();
+      await refresh;
+    });
+    await waitFor(() => expect(result.current.sync.isFetching).toBe(false));
+    await flushPendingAtomUpdates();
+
+    expect(persistedSchema(state)?.edgeConnections).toStrictEqual(
+      result.current.sync.edgeDiscoveryQuery.data,
+    );
+  });
+
+  it("keeps the stored edge connections in step with the query after Cancel Sync when exploring had added an edge type", async () => {
+    const explored = createEdgeType("explored");
+    const state = new DbState(explorer);
+    // Exploring merged `explored` into the stored schema; the synced schema
+    // the edge query is keyed on has only `knows`.
+    state.activeSchema = {
+      vertices: [{ type: person, attributes: [] }],
+      edges: [{ type: knows, attributes: [] }],
+      edgeConnections: [knowsConnection],
+      lastUpdate: new Date(),
+      lastSyncFail: false,
+    };
+
+    vi.spyOn(explorer, "fetchSchema").mockResolvedValue({
+      vertices: [{ type: person, attributes: [] }],
+      edges: [{ type: knows, attributes: [] }],
+    });
+    const fetchEdgeConnections = vi
+      .spyOn(explorer, "fetchEdgeConnections")
+      // Never answers, so the sync is still in its edge phase when cancelled.
+      .mockImplementation(() => new Promise(() => {}));
+
+    const { result } = renderHookWithState(
+      () => ({ sync: useSchemaSync(), cancel: useCancelSchemaSync() }),
+      state,
+    );
+    await flushPendingAtomUpdates();
+    act(() => {
+      getAppStore().set(schemaAtom, prev => {
+        const id = state.activeConnection.id;
+        const updated = new Map(prev);
+        const existing = prev.get(id)!;
+        updated.set(id, {
+          ...existing,
+          edges: [...existing.edges, { type: explored, attributes: [] }],
+        });
+        return updated;
+      });
+    });
+
+    let refresh: Promise<void> | undefined;
+    act(() => {
+      refresh = result.current.sync.refreshSchema();
+    });
+    await waitFor(() => expect(fetchEdgeConnections).toHaveBeenCalled());
+
+    await act(async () => {
+      await result.current.cancel();
+      await refresh;
+    });
+    await waitFor(() => expect(result.current.sync.isFetching).toBe(false));
+    await flushPendingAtomUpdates();
+
+    expect(persistedSchema(state)?.edgeConnections).toStrictEqual(
+      result.current.sync.edgeDiscoveryQuery.data,
+    );
+  });
+
   it("refreshes edge connections for the stored edge types when the schema refresh fails", async () => {
     const state = new DbState(explorer);
     state.activeSchema = {

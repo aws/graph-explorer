@@ -83,11 +83,15 @@ export function useSchemaSync() {
     if (!result.data || result.data === previousSchema) {
       return;
     }
+    const edgeQuery = edgeConnectionsQuery(result.data);
+    // The sync cleared the stored edge connections, so drop any result an
+    // earlier sync cached for these edge types. Otherwise a cancel reverts the
+    // query to that result while the stored value stays empty.
+    if (!result.data.edgeConnections) {
+      queryClient.removeQueries({ queryKey: edgeQuery.queryKey, exact: true });
+    }
     // The edge query holds any error, so the prefetch needs no handling here.
-    await queryClient.prefetchQuery({
-      ...edgeConnectionsQuery(result.data),
-      staleTime: 0,
-    });
+    await queryClient.prefetchQuery({ ...edgeQuery, staleTime: 0 });
   };
 
   /**
