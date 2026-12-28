@@ -21,6 +21,12 @@ function exponentialBackoff(attempt: number): number {
 const MAX_RETRIES = 3;
 const HTTP_STATUS_TO_NOT_RETRY = [400, 401, 403, 404, 429];
 
+/**
+ * The query that loads the configured default connection. It is app-wide, not
+ * per-connection, so resetting the session keeps it.
+ */
+export const DEFAULT_CONNECTION_QUERY_KEY = ["default-connection"] as const;
+
 export interface GraphExplorerMeta extends Record<string, unknown> {
   store?: AppStore;
 }

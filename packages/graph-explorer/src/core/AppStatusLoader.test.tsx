@@ -277,3 +277,36 @@ describe("default connection activated after the last connection is deleted", ()
     expect(store.get(nodesAtom)).toStrictEqual(toNodeMap([vertexFromDefault]));
   });
 });
+
+test("re-seeds a deleted default connection without fetching it again", async () => {
+  const defaultConnection = createRandomSavedConnection();
+  mockDefaultConnection([defaultConnection]);
+  const handles: { deleteActive?: () => void } = {};
+  function Probe() {
+    handles.deleteActive = connections.useDeleteActiveConnection();
+    return <div>ready</div>;
+  }
+
+  const store = getAppStore();
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Provider store={store}>
+        <AppStatusLoader>
+          <Probe />
+        </AppStatusLoader>
+      </Provider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("ready");
+  expect(store.get(activeConnectionIdAtom)).toBe(defaultConnection.id);
+
+  // The user deletes the seeded default, the only saved connection.
+  act(() => handles.deleteActive!());
+
+  await waitFor(() => {
+    expect(store.get(savedConnectionsAtom).size).toBe(1);
+  });
+  await screen.findByText("ready");
+  expect(store.get(activeConnectionIdAtom)).toBe(defaultConnection.id);
+  expect(connections.fetchDefaultConnection).toHaveBeenCalledTimes(1);
+});

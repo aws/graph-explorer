@@ -11,6 +11,7 @@ import { PanelEmptyState, PanelError, Spinner } from "@/components";
 import { fetchDefaultConnection, useActivateConnection } from "@/connections";
 import { logger } from "@/utils";
 
+import { DEFAULT_CONNECTION_QUERY_KEY } from "./queryClient";
 import { savedConnectionsAtom } from "./StateProvider";
 
 function AppStatusLoader({ children }: PropsWithChildren) {
@@ -31,7 +32,7 @@ function LoadDefaultConnection({ children }: PropsWithChildren) {
   const storeIsEmpty = savedConnections.size === 0;
 
   const defaultConnectionQuery = useQuery({
-    queryKey: ["default-connection"],
+    queryKey: DEFAULT_CONNECTION_QUERY_KEY,
     queryFn: () => fetchDefaultConnection(),
     staleTime: Infinity,
     enabled: storeIsEmpty,

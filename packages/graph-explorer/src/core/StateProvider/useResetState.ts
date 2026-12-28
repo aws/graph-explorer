@@ -12,6 +12,7 @@ import {
 } from "@/modules/SearchSidebar/useKeywordSearch";
 import { logger } from "@/utils";
 
+import { DEFAULT_CONNECTION_QUERY_KEY } from "../queryClient";
 import {
   edgesAtom,
   edgesFilteredIdsAtom,
@@ -72,7 +73,12 @@ export default function useResetState() {
         set(isRestorePreviousSessionAvailableAtom, RESET);
 
         logger.debug("Clearing React Query cache");
-        queryClient.removeQueries();
+        // The default connection query is app-wide, so keep it. Deleting the
+        // last connection re-seeds the default from it without a refetch.
+        queryClient.removeQueries({
+          predicate: query =>
+            query.queryKey[0] !== DEFAULT_CONNECTION_QUERY_KEY[0],
+        });
       },
       [queryClient],
     ),
