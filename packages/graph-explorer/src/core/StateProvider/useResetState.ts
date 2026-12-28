@@ -2,14 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { RESET, useAtomCallback } from "jotai/utils";
 import { useCallback } from "react";
 
-import { selectedTabAtom } from "@/modules/SearchSidebar";
-import { queryTextAtom } from "@/modules/SearchSidebar/QuerySearchTabContent";
 import {
   partialMatchAtom,
+  queryTextAtom,
   searchTermAtom,
   selectedAttributeAtom,
+  selectedTabAtom,
   selectedVertexTypeAtom,
-} from "@/modules/SearchSidebar/useKeywordSearch";
+} from "@/modules/SearchSidebar/searchSidebarAtoms";
 import { logger } from "@/utils";
 
 import {

@@ -1,6 +1,6 @@
 import type { ErrorDetails } from "@/utils/createErrorDetails";
 
-import { logger } from "@/utils";
+import logger from "@/utils/logger";
 
 import type { StorageErrorClassification } from "./classifyStorageError";
 

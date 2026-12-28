@@ -1,5 +1,5 @@
 import type { Edge, EntityPropertyValue, Vertex } from "@/core";
-import type { TextTransformer } from "@/hooks";
+import type { TextTransformer } from "@/hooks/useTextTransform";
 
 import { getDisplayValueForScalar } from "@/connector/entities";
 

@@ -19,7 +19,10 @@ import {
   useEdgeInCanvas,
   type VertexId,
 } from "@/core";
-import { type TextTransformer, textTransformSelector } from "@/hooks";
+import {
+  type TextTransformer,
+  textTransformSelector,
+} from "@/hooks/useTextTransform";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /** Represents an edge's display information after all transformations have been applied. */

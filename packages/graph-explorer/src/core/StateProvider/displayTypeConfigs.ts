@@ -15,7 +15,10 @@ import {
   type VertexTypeConfig,
   vertexTypeConfigSelector,
 } from "@/core";
-import { type TextTransformer, textTransformSelector } from "@/hooks";
+import {
+  type TextTransformer,
+  textTransformSelector,
+} from "@/hooks/useTextTransform";
 import { LABELS, SEARCH_TOKENS } from "@/utils";
 
 import { sortAttributeByName } from "./sortAttributeByName";

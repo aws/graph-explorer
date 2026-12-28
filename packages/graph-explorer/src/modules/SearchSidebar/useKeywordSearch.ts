@@ -1,5 +1,4 @@
 import { useAtom } from "jotai";
-import { atomWithReset } from "jotai/utils";
 
 import type { ComboboxOption } from "@/components";
 
@@ -10,19 +9,16 @@ import useDebounceValue from "@/hooks/useDebounceValue";
 import { SEARCH_TOKENS } from "@/utils";
 
 import { useKeywordSearchQuery } from "../SearchSidebar/useKeywordSearchQuery";
+import {
+  partialMatchAtom,
+  searchTermAtom,
+  selectedAttributeAtom,
+  selectedVertexTypeAtom,
+} from "./searchSidebarAtoms";
 
 export interface PromiseWithCancel<T> extends Promise<T> {
   cancel?: () => void;
 }
-
-export const searchTermAtom = atomWithReset("");
-export const selectedVertexTypeAtom = atomWithReset<string>(
-  SEARCH_TOKENS.ALL_VERTEX_TYPES,
-);
-export const selectedAttributeAtom = atomWithReset<string>(
-  SEARCH_TOKENS.NODE_ID,
-);
-export const partialMatchAtom = atomWithReset(false);
 
 /** Gets all the searchable attributes for the selected vertex type */
 function useAttributeOptions(selectedVertexType: string) {
