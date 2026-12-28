@@ -34,6 +34,7 @@
 ## Testing
 
 - Tests sit beside their source as `*.test.ts` or `*.test.tsx`. Vitest collects only the projects in the root `vite.config.ts`: `packages/*` and `scripts`.
+- While you work, run only the tests your change reaches: `vp test <path>`, or `vp test --changed` for every test that imports a changed file. Run the full `vp test` once, before you commit. A full run takes every core, so parallel agents' full runs slow each other down.
 - Set up state with `DbState` and `renderHookWithState` from `@/utils/testing`, and extend `DbState` when it falls short. Mock only external systems. Assert full values with `toStrictEqual` and full errors with `toThrow(new FooError(...))`.
 - In `packages/graph-explorer`, the test setup already sets UTC and en-US, cleans up mocks, and gives each test a fresh fake-indexeddb. A test that seeds localForage calls `loadPersistedState()`. A test that writes a persisted atom fakes only the clock: `vi.useFakeTimers({ toFake: ["Date"] })`.
 - In the proxy server, assert an outbound fetch by its URL, never by `mock.calls[0]`.
