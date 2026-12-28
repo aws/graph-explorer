@@ -11,18 +11,27 @@ import type { SavedConnection } from "@/connections";
 
 import { TooltipProvider } from "@/components";
 import * as connections from "@/connections";
-import { type AppStore, getAppStore } from "@/core";
+import {
+  allGraphSessionsAtom,
+  type AppStore,
+  getAppStore,
+  nodesAtom,
+  toNodeMap,
+} from "@/core";
+import { useAddToGraph } from "@/hooks/useAddToGraph";
 import Connect from "@/routes/Connect";
 import { logger } from "@/utils";
 import {
   createRandomSavedConnection,
+  createRandomVertex,
+  DbState,
   stubDocumentUrl,
   TestProvider,
 } from "@/utils/testing";
 
 import AppStatusLoader from "./AppStatusLoader";
 import { createQueryClient } from "./queryClient";
-import { savedConnectionsAtom } from "./StateProvider";
+import { activeConnectionIdAtom, savedConnectionsAtom } from "./StateProvider";
 
 function mockDefaultConnection(configs: SavedConnection[]) {
   vi.spyOn(connections, "fetchDefaultConnection").mockResolvedValue(configs);
@@ -199,5 +208,72 @@ describe("AppStatusLoader URL params + default connection", () => {
     expect(
       screen.queryByRole("button", { name: "Add Connection" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("default connection activated after the last connection is deleted", () => {
+  // Captures the real hooks from inside the loader, re-read on every render,
+  // since the loader unmounts its children while it seeds the default.
+  const handles: {
+    deleteActive?: () => void;
+    addToGraph?: ReturnType<typeof useAddToGraph>;
+  } = {};
+
+  function Probe() {
+    handles.deleteActive = connections.useDeleteActiveConnection();
+    handles.addToGraph = useAddToGraph();
+    return <div>ready</div>;
+  }
+
+  async function deleteLastConnectionWithCanvas() {
+    const defaultConnection = createRandomSavedConnection();
+    mockDefaultConnection([defaultConnection]);
+
+    // Connection A is the only saved connection and has a vertex on canvas.
+    const dbState = new DbState();
+    const vertexFromA = createRandomVertex();
+    dbState.addVertexToGraph(vertexFromA);
+    const store = getAppStore();
+    dbState.applyTo(store);
+
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Provider store={store}>
+          <AppStatusLoader>
+            <Probe />
+          </AppStatusLoader>
+        </Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("ready");
+
+    // The user deletes A from the connection detail panel.
+    act(() => handles.deleteActive!());
+
+    // The loader seeds and activates the default connection.
+    await waitFor(() => {
+      expect(store.get(activeConnectionIdAtom)).toBe(defaultConnection.id);
+    });
+    await screen.findByText("ready");
+
+    return { store, defaultConnection, vertexFromA };
+  }
+
+  test("starts the default connection with an empty canvas", async () => {
+    const { store } = await deleteLastConnectionWithCanvas();
+
+    expect(store.get(nodesAtom)).toStrictEqual(new Map());
+  });
+
+  test("does not save the deleted connection's vertices into the default connection's graph session", async () => {
+    const { store, defaultConnection } = await deleteLastConnectionWithCanvas();
+
+    const vertexFromDefault = createRandomVertex();
+    await act(() => handles.addToGraph!({ vertices: [vertexFromDefault] }));
+
+    expect(
+      store.get(allGraphSessionsAtom).get(defaultConnection.id)?.vertices,
+    ).toStrictEqual(new Set([vertexFromDefault.id]));
+    expect(store.get(nodesAtom)).toStrictEqual(toNodeMap([vertexFromDefault]));
   });
 });
