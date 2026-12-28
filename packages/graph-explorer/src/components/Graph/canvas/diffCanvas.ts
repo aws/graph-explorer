@@ -2,7 +2,7 @@ import type cytoscape from "cytoscape";
 
 import type { GraphEdge, GraphNode } from "../Graph.model";
 
-export type ElementData = Readonly<Record<string, unknown>>;
+type ElementData = Readonly<Record<string, unknown>>;
 
 /** The elements and out-of-focus ids the canvas should show. */
 export type CanvasElements = {
@@ -47,18 +47,18 @@ function indexById<T extends GraphNode | GraphEdge>(
   return index;
 }
 
-export type DataPatch = { id: string; data: ElementData };
+type DataPatch = { id: string; data: ElementData };
 
-export type EdgeMove = { id: string; source: string; target: string };
+type EdgeMove = { id: string; source: string; target: string };
 
-export type FocusChange = { id: string; outOfFocus: boolean };
+type FocusChange = { id: string; outOfFocus: boolean };
 
 /** An element to add, whose id is always set. */
-export type AddedElement = cytoscape.ElementDefinition & {
+type AddedElement = cytoscape.ElementDefinition & {
   data: { id: string };
 };
 
-export type ElementsDiff = {
+type ElementsDiff = {
   added: AddedElement[];
   removed: string[];
   changed: DataPatch[];

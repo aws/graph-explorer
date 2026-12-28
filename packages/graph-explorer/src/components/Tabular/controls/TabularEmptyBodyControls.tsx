@@ -4,7 +4,7 @@ import { cn } from "@/utils";
 
 import { useTabularControl } from "../TabularControlsProvider";
 
-export type TabularEmptyBodyControlsProps = PropsWithChildren<{
+type TabularEmptyBodyControlsProps = PropsWithChildren<{
   className?: string;
 }>;
 

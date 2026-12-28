@@ -89,7 +89,6 @@ export * from "./SearchResult";
 export * from "./Select";
 export { default as SelectField } from "./SelectField";
 export * from "./SelectField";
-export * from "./Separator";
 
 export * from "./SettingsPage";
 

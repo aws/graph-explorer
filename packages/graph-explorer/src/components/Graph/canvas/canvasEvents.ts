@@ -2,12 +2,12 @@ import type cytoscape from "cytoscape";
 
 import type { CytoscapeType } from "../Graph.model";
 
-export type Position = {
+type Position = {
   top: number;
   left: number;
 };
 
-export type BoundingRect = {
+type BoundingRect = {
   top: number;
   left: number;
   width: number;

@@ -14,11 +14,7 @@ import type {
 
 import type { ResultEntity } from "./entities";
 
-export type QueryOptions = RequestInit & {
-  queryId?: string;
-};
-
-export type VertexSchemaResponse = Pick<
+type VertexSchemaResponse = Pick<
   VertexTypeConfig,
   "type" | "attributes" | "displayNameAttribute" | "longDisplayNameAttribute"
 > & {

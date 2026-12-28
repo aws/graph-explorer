@@ -33,40 +33,6 @@ export type SPARQLNeighborsRequest = {
   limit?: number;
 };
 
-export type SPARQLNeighborsPredicatesRequest = {
-  /**
-   * Resource URI.
-   */
-  resourceURI: VertexId;
-  /**
-   * All subjects URIs that are related to the resourceURI.
-   */
-  subjectURIs: VertexId[];
-};
-
-export type SPARQLBlankNodeNeighborsPredicatesRequest = {
-  /**
-   * Sub-query where the blank node was found.
-   */
-  subQuery: string;
-  /**
-   * All subjects URIs that are related to the resourceURI.
-   */
-  subjectURIs: VertexId[];
-};
-
-export type SPARQLBlankNodeNeighborsCountRequest = {
-  /**
-   * Sub-query where the blank node was found.
-   */
-  subQuery: string;
-  /**
-   * Limit the number of results.
-   * 0 = No limit.
-   */
-  limit?: number;
-};
-
 export type SPARQLKeywordSearchRequest = {
   /**
    * Search term to match with object values
@@ -136,19 +102,8 @@ export type GraphSummary = {
 
 export const rdfTypeUri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
-export const sparqlResponseHeadSchema = z.object({
+const sparqlResponseHeadSchema = z.object({
   vars: z.array(z.string()),
-});
-
-export const sparqlStringValueSchema = z.object({
-  type: z.literal("literal"),
-  value: z.string(),
-});
-
-export const sparqlDateTimeValueSchema = z.object({
-  datatype: z.literal("http://www.w3.org/2001/XMLSchema#dateTime"),
-  type: z.literal("literal"),
-  value: z.string(),
 });
 
 export const sparqlUriValueSchema = z.object({
@@ -156,7 +111,7 @@ export const sparqlUriValueSchema = z.object({
   value: z.string().url(),
 });
 
-export const sparqlBlankNodeSchema = z.object({
+const sparqlBlankNodeSchema = z.object({
   type: z.literal("bnode"),
   value: z.string(),
 });

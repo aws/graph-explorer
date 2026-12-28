@@ -27,7 +27,7 @@ export type SelectOption = {
   }) => ReactNode;
 };
 
-export type SelectFieldProps = {
+type SelectFieldProps = {
   options: Array<SelectOption>;
   label?: ReactNode;
   labelPlacement?: "top" | "inner";

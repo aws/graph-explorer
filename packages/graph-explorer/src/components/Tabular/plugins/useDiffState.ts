@@ -7,7 +7,7 @@ import { ensurePluginOrder } from "react-table";
 
 const pluginName = "useDiffState";
 
-export type UseDiffState = {
+type UseDiffState = {
   diff: {
     filters: boolean;
   };

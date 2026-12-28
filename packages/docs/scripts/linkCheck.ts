@@ -16,14 +16,14 @@
 /** Built HTML keyed by path relative to the output directory. */
 export type BuiltPages = ReadonlyMap<string, string>;
 
-export type BrokenLink = {
+type BrokenLink = {
   source: string;
   href: string;
   reason: string;
 };
 
 /** A blockquote still starting with an alert marker, so it published without its title and icon. */
-export type UnconvertedAlert = {
+type UnconvertedAlert = {
   source: string;
   marker: string;
 };
@@ -121,7 +121,7 @@ export function findHrefs(html: string): string[] {
 }
 
 /** Collects the alert markers that start a `<blockquote>`, which the renderer would have replaced. */
-export function findUnconvertedAlertMarkers(html: string): string[] {
+function findUnconvertedAlertMarkers(html: string): string[] {
   const markers = html.matchAll(
     /<blockquote[^>]*>\s*<p>\s*(\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])/gi,
   );
@@ -133,7 +133,7 @@ export function findUnconvertedAlertMarkers(html: string): string[] {
  * an icon `<link>`, whether its `rel` is `icon`, `shortcut icon`, or
  * `apple-touch-icon`.
  */
-export function findAssetRefs(html: string): string[] {
+function findAssetRefs(html: string): string[] {
   const icons = tagsNamed(html, "link")
     .filter(tag =>
       readAttribute(tag, "rel")

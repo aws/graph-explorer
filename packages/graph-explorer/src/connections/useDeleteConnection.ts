@@ -12,7 +12,7 @@ import { logger } from "@/utils";
 
 import type { ConnectionId } from "./types";
 
-export function useDeleteConnection() {
+function useDeleteConnection() {
   return useAtomCallback(
     useCallback((_get, set, id: ConnectionId) => {
       logger.log("Deleting connection:", id);

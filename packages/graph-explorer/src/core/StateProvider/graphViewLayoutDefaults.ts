@@ -11,13 +11,13 @@ import {
 } from "./sessionScopedStorage";
 
 /** The two main content views that can be toggled on or off. */
-export const toggleableViewSchema = z.enum(["graph-viewer", "table-view"]);
+const toggleableViewSchema = z.enum(["graph-viewer", "table-view"]);
 export type ToggleableView = z.infer<typeof toggleableViewSchema>;
 /** The toggleable views as a readonly tuple, e.g. for random test selection. */
 export const toggleableViews = toggleableViewSchema.options;
 
 /** Identifiers for the graph view sidebar panels. */
-export const graphViewSidebarItemSchema = z.enum([
+const graphViewSidebarItemSchema = z.enum([
   "search",
   "details",
   "filters",

@@ -1,4 +1,4 @@
-export type Coordinates = {
+type Coordinates = {
   x: number;
   y: number;
 };

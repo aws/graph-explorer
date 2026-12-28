@@ -11,10 +11,6 @@ import { SEARCH_TOKENS } from "@/utils";
 
 import { useKeywordSearchQuery } from "../SearchSidebar/useKeywordSearchQuery";
 
-export interface PromiseWithCancel<T> extends Promise<T> {
-  cancel?: () => void;
-}
-
 export const searchTermAtom = atomWithReset("");
 export const selectedVertexTypeAtom = atomWithReset<string>(
   SEARCH_TOKENS.ALL_VERTEX_TYPES,

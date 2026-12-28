@@ -11,7 +11,7 @@ import { cn } from "@/utils";
 import { Checkbox } from "./Checkbox";
 import { Label } from "./Label";
 
-export type CheckboxListItemProps = {
+type CheckboxListItemProps = {
   id: string;
   text: ReactNode;
   endAdornment?: ReactNode;

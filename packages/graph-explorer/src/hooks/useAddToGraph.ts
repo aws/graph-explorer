@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   activeSchemaSelector,
   createVertexTypeLookup,
-  type Edge,
   edgesAtom,
   type Entities,
   nodesAtom,
@@ -83,12 +82,6 @@ export function useAddToGraph() {
 export function useAddVertexToGraph(vertex: Vertex) {
   const callback = useAddToGraph();
   return () => callback({ vertices: [vertex] });
-}
-
-/** Returns a callback that adds the given edge to the graph. */
-export function useAddEdgeToGraph(edge: Edge) {
-  const callback = useAddToGraph();
-  return () => callback({ edges: [edge] });
 }
 
 /**

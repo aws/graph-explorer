@@ -71,7 +71,7 @@ export async function fetchDefaultConnection() {
 }
 
 /** Attempts to fetch a default connection from the given URL and returns null on a failure. */
-export async function fetchDefaultConnectionFor(
+async function fetchDefaultConnectionFor(
   url: URL,
 ): Promise<DefaultConnectionData | null> {
   try {

@@ -83,7 +83,7 @@ function createReconcilingFlush<T>(
  * a migration: it never writes and leaves the stored value untouched. See the
  * read-time-transform-for-persisted-values ADR.
  */
-export type ReadTransform<T> = (loaded: T) => T;
+type ReadTransform<T> = (loaded: T) => T;
 
 export type AtomWithLocalForageOptions<T> = {
   /**

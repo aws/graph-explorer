@@ -15,14 +15,14 @@ export type CanvasView = {
 
 /** Space kept between what the camera reveals and the canvas edge, in screen pixels. */
 export const REVEAL_PADDING = 60;
-export const GLIDE_MS = 300;
-export const GLIDE_EASING = "ease-in-out-cubic";
+const GLIDE_MS = 300;
+const GLIDE_EASING = "ease-in-out-cubic";
 
-export function prefersReducedMotion() {
+function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function canvasView(cy: CytoscapeType): CanvasView {
+function canvasView(cy: CytoscapeType): CanvasView {
   return {
     width: cy.width(),
     height: cy.height(),

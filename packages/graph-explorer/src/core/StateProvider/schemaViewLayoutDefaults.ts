@@ -15,7 +15,7 @@ import {
 } from "./sessionScopedStorage";
 
 /** Identifiers for the schema view sidebar panels. */
-export const schemaViewSidebarItemSchema = z.enum(["details", "styles"]);
+const schemaViewSidebarItemSchema = z.enum(["details", "styles"]);
 export type SchemaViewSidebarItem = z.infer<typeof schemaViewSidebarItemSchema>;
 /** The sidebar panels as a readonly tuple, e.g. for random test selection. */
 export const schemaViewSidebarItems = schemaViewSidebarItemSchema.options;

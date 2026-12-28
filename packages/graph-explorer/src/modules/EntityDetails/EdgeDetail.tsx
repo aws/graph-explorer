@@ -33,7 +33,7 @@ import {
 
 import EntityAttribute from "./EntityAttribute";
 
-export type EdgeDetailProps = {
+type EdgeDetailProps = {
   edge: DisplayEdge;
 };
 

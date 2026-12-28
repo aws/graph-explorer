@@ -29,7 +29,6 @@ import {
   createPatchedResultEdge,
   createPatchedResultVertex,
   createResultEdge,
-  createResultScalar,
   createResultVertex,
 } from "@/connector/entities";
 import { createRdfEdgeId } from "@/connector/sparql/createRdfEdgeId";
@@ -51,7 +50,6 @@ import {
   type Entities,
   type EntityProperties,
   type EntityRawId,
-  type FeatureFlags,
   type GraphViewLayout,
   layoutNames,
   type LineStyle,
@@ -109,17 +107,6 @@ export function createRandomAttributeConfig(): AttributeConfig {
 }
 
 /**
- * Creates a random AttributeConfig object with a URL as the name.
- * @returns A random AttributeConfig object.
- */
-export function createRandomAttributeConfigForRdf(): AttributeConfig {
-  return {
-    ...createRandomAttributeConfig(),
-    name: createRandomUrlString(),
-  };
-}
-
-/**
  * Creates a random EdgeTypeConfig object.
  * @returns A random EdgeTypeConfig object.
  */
@@ -140,20 +127,8 @@ export function createRandomEdgeTypeConfig(): EdgeTypeConfig {
   };
 }
 
-/**
- * Creates a random EdgeTypeConfig object with a URL as the type.
- * @returns A random EdgeTypeConfig object.
- */
-export function createRandomEdgeTypeConfigForRdf(): EdgeTypeConfig {
-  return {
-    ...createRandomEdgeTypeConfig(),
-    type: createEdgeType(createRandomUrlString()),
-    attributes: createArray(6, createRandomAttributeConfigForRdf),
-  };
-}
-
 /** An uploaded-style icon, so rendering one never hits the network. */
-export function createRandomIconDataUrl(): string {
+function createRandomIconDataUrl(): string {
   return `data:image/png;base64,${btoa(createRandomName("icon"))}`;
 }
 
@@ -174,18 +149,6 @@ export function createRandomVertexTypeConfig(): VertexTypeConfig {
     color: createRandomColor(),
     iconImageType: "image/png",
     iconUrl: createRandomIconDataUrl(),
-  };
-}
-
-/**
- * Creates a random VertexTypeConfig object with a URL as the type.
- * @returns A random VertexTypeConfig object.
- */
-export function createRandomVertexTypeConfigForRdf(): VertexTypeConfig {
-  return {
-    ...createRandomVertexTypeConfig(),
-    type: createVertexType(createRandomUrlString()),
-    attributes: createArray(6, createRandomAttributeConfigForRdf),
   };
 }
 
@@ -255,7 +218,7 @@ export function createRandomEntities(): Entities {
   return { vertices: nodes, edges: edges };
 }
 
-export function createRandomEntitiesForRdf(): Entities {
+function createRandomEntitiesForRdf(): Entities {
   const nodes = createArray(3, createRandomVertexForRdf);
   const edges = [
     createRandomEdgeForRdf(nodes[0], nodes[1]),
@@ -552,7 +515,7 @@ export function createRandomEntityAttribute() {
   };
 }
 
-export function createRandomEntityAttributeForRdf() {
+function createRandomEntityAttributeForRdf() {
   return {
     key: createRandomUrlString(),
     value: createRandomBoolean()
@@ -574,7 +537,7 @@ export function createRandomExportedGraphConnection(): ExportedGraphConnection {
   };
 }
 
-export function createRandomVersion(): string {
+function createRandomVersion(): string {
   return `${createRandomInteger()}.${createRandomInteger()}.${createRandomInteger()}`;
 }
 
@@ -754,18 +717,11 @@ export function createRandomEdgeStyle(): Writable<EdgeStyle> {
   return resolveEdgeStyle(stored.type, stored);
 }
 
-export function createRandomFeatureFlags(): FeatureFlags {
-  return {
-    showDebugActions: createRandomBoolean(),
-    allowLoggingDbQuery: createRandomBoolean(),
-  };
-}
-
-export function createRandomLineStyle(): LineStyle {
+function createRandomLineStyle(): LineStyle {
   return pickRandomElement(["solid", "dotted", "dashed"]);
 }
 
-export function createRandomArrowStyle(): ArrowStyle {
+function createRandomArrowStyle(): ArrowStyle {
   return pickRandomElement([
     "triangle",
     "triangle-tee",
@@ -795,13 +751,6 @@ export function createRandomScalarValue() {
   ];
   const generator = pickRandomElement(generators);
   return generator();
-}
-
-export function createRandomeResultScalar() {
-  return createResultScalar({
-    name: createRandomName("name"),
-    value: createRandomScalarValue(),
-  });
 }
 
 /** Picks a random subset (possibly empty) of the given values. */

@@ -12,7 +12,7 @@ export type DefaultConnectionResponse =
   | { status: 200; invalidJson: string };
 
 /** What a start leaves behind, whether or not the server runs afterwards. */
-export type LeftBehind = {
+type LeftBehind = {
   /** Whether this start generated the self-signed certificate. */
   certificatesGenerated: boolean;
 };
@@ -26,7 +26,7 @@ type ObservedEnvironment = Omit<Partial<EnvironmentValues>, OriginKey> & {
 };
 
 /** A server that started, with everything an operator can observe about it. */
-export type ServerStart = LeftBehind & {
+type ServerStart = LeftBehind & {
   /** Every field of the server's settings that isn't undefined. */
   environment: ObservedEnvironment;
   listener: { protocol: "http" | "https"; port: number };
@@ -45,7 +45,7 @@ export type ServerStart = LeftBehind & {
  * for a setting or a `config.json` it can't use, or the certificate error it
  * stopped on.
  */
-export type ServerFailure = LeftBehind & { serverFailed: string };
+type ServerFailure = LeftBehind & { serverFailed: string };
 
 /** What one start of the container does. */
 export type StartupOutcome = { started: ServerStart } | ServerFailure;
@@ -96,7 +96,7 @@ export type Deployment = DeploymentInputs &
   );
 
 /** Expects the server to stop because the preset meets an HTTPS `true` set in `place`. */
-export function notebookConflict(place: string): ServerFailure {
+function notebookConflict(place: string): ServerFailure {
   return {
     serverFailed: `Graph Explorer can't start, because NEPTUNE_NOTEBOOK and PROXY_SERVER_HTTPS_CONNECTION are both true. The Neptune Notebook preset serves Graph Explorer over HTTP and doesn't generate TLS certificates. PROXY_SERVER_HTTPS_CONNECTION is set in ${place}. Set it to false or remove it to run under the notebook preset, or set NEPTUNE_NOTEBOOK to false to run with TLS.`,
     certificatesGenerated: false,
@@ -112,7 +112,7 @@ const notebookFalseKeyProblem =
   "NEPTUNE_NOTEBOOK isn't a config.json setting. Remove it, since only -e NEPTUNE_NOTEBOOK=true turns the Neptune Notebook preset on.";
 
 /** Expects the server to stop on a `config.json` whose settings have the `problems`, in order. */
-export function configJsonRefusal(...problems: string[]): ServerFailure {
+function configJsonRefusal(...problems: string[]): ServerFailure {
   return {
     serverFailed: expect.stringMatching(
       new RegExp(
@@ -125,7 +125,7 @@ export function configJsonRefusal(...problems: string[]): ServerFailure {
 }
 
 /** Expects the server to stop on a `config.json` that isn't plain JSON. */
-export function configJsonNotJson(): ServerFailure {
+function configJsonNotJson(): ServerFailure {
   return {
     serverFailed: expect.stringMatching(
       /^Graph Explorer can't start, because \S*config\.json isn't valid JSON: [\s\S]+\. config\.json must be plain JSON, without comments or trailing commas\.$/,
@@ -136,7 +136,7 @@ export function configJsonNotJson(): ServerFailure {
 }
 
 /** Expects the server to stop on the text settings it can't use, one line each. */
-export function settingRefusal(...lines: string[]): ServerFailure {
+function settingRefusal(...lines: string[]): ServerFailure {
   return {
     serverFailed:
       "Graph Explorer can't start, because it can't use these settings:\n" +
@@ -146,25 +146,25 @@ export function settingRefusal(...lines: string[]): ServerFailure {
   };
 }
 
-export function deprecated(name: string) {
+function deprecated(name: string) {
   return `${name} is deprecated. Use PROXY_SERVER_PORT instead.`;
 }
 
-export function configJsonOverride(key: string) {
+function configJsonOverride(key: string) {
   return `${key} from the environment overrides a different value in config.json.`;
 }
 
-export function ignored(name: string, value: number, port: number) {
+function ignored(name: string, value: number, port: number) {
   return `${name} (${value}) is ignored because PROXY_SERVER_PORT (${port}) is set. ${name} is deprecated, remove it.`;
 }
 
 /** The warning for the `.env` lines earlier versions appended, such as `ignoredLines("2-7 and 9-20")`. */
-export function ignoredLines(list: string) {
+function ignoredLines(list: string) {
   return `Ignored lines ${list} of .env, which earlier versions of Graph Explorer added at every start. You can delete them.`;
 }
 
 /** The warning for a `NEPTUNE_NOTEBOOK=true` in `file`, which only the environment sets. */
-export function ignoredNotebook(file: string) {
+function ignoredNotebook(file: string) {
   return `NEPTUNE_NOTEBOOK in ${file} is ignored. Set NEPTUNE_NOTEBOOK in the environment instead, such as --env NEPTUNE_NOTEBOOK=true with docker run.`;
 }
 
@@ -185,7 +185,7 @@ const presetNotice =
 const httpsOffNotice =
   "SSL disabled. Skipping self-signed certificate generation.";
 
-export const https: ServerStart = {
+const https: ServerStart = {
   environment: {
     HOST: "localhost",
     PROXY_SERVER_LISTEN_ADDRESS: "::",
@@ -200,7 +200,7 @@ export const https: ServerStart = {
   warnings: [],
   httpsNotice: undefined,
 };
-export const http: ServerStart = {
+const http: ServerStart = {
   environment: { ...https.environment, PROXY_SERVER_HTTPS_CONNECTION: false },
   listener: { protocol: "http", port: 80 },
   certificatesGenerated: false,
@@ -208,7 +208,7 @@ export const http: ServerStart = {
   warnings: [],
   httpsNotice: httpsOffNotice,
 };
-export const notebook: ServerStart = {
+const notebook: ServerStart = {
   environment: {
     ...http.environment,
     NEPTUNE_NOTEBOOK: true,
@@ -226,7 +226,7 @@ export const notebook: ServerStart = {
  * A start that serves like `base`, apart from `changes`. Their `environment`
  * merges over the base's, and a field set to undefined is removed.
  */
-export function served(
+function served(
   base: ServerStart,
   {
     environment = {},
@@ -244,9 +244,9 @@ export function served(
   };
 }
 
-export const standardTls = served(https);
-export const standardHttp = served(http);
-export const notebookPreset = served(notebook);
+const standardTls = served(https);
+const standardHttp = served(http);
+const notebookPreset = served(notebook);
 
 /** What an HTTP container, an HTTPS container, and a notebook container each appended per start. */
 const httpContainerBlock = {

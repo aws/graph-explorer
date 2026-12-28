@@ -32,7 +32,7 @@ export type ConnectionLinkProblem = {
  * per offending parameter so the user is told which part of their link was
  * wrong, rather than that "something" was.
  */
-export class ConnectionLinkError extends Error {
+class ConnectionLinkError extends Error {
   readonly problems: readonly ConnectionLinkProblem[];
 
   constructor(problems: readonly ConnectionLinkProblem[]) {

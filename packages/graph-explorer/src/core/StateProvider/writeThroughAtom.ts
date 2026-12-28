@@ -1,7 +1,7 @@
 import { atom, type WritableAtom } from "jotai";
 import { atomWithDefault } from "jotai/utils";
 
-export type SetStateAction<Value> = Value | ((prev: Value) => Value);
+type SetStateAction<Value> = Value | ((prev: Value) => Value);
 
 /** A persisted atom: synchronous reads and writes, seeded by a later load. */
 export type PersistedAtom<Value> = WritableAtom<

@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 
 import { Button } from "./Button";
 
-export interface NavButtonProps extends Omit<
+interface NavButtonProps extends Omit<
   ComponentPropsWithRef<typeof Button>,
   "onClick" | "asChild"
 > {

@@ -2,7 +2,7 @@ import type cytoscape from "cytoscape";
 
 import type { LayoutName } from "@/core/graphLayout";
 
-export const concentricLayout = {
+const concentricLayout = {
   name: "concentric",
 
   fit: true, // whether to fit the viewport to the graph
@@ -49,7 +49,7 @@ export const concentricLayout = {
   }, // transform a given node position. Useful for changing flow direction in discrete layouts
 };
 
-export const dagreLayoutTopToBottom = {
+const dagreLayoutTopToBottom = {
   name: "dagre",
 
   // dagre algo options, uses default value on undefined
@@ -93,22 +93,22 @@ export const dagreLayoutTopToBottom = {
   // stop: function () {}, // on layoutstop
 };
 
-export const dagreLayoutBottomToTop = {
+const dagreLayoutBottomToTop = {
   ...dagreLayoutTopToBottom,
   rankDir: "BT",
 };
 
-export const dagreLayoutLeftToRight = {
+const dagreLayoutLeftToRight = {
   ...dagreLayoutTopToBottom,
   rankDir: "LR",
 };
 
-export const dagreLayoutRightToLeft = {
+const dagreLayoutRightToLeft = {
   ...dagreLayoutTopToBottom,
   rankDir: "RL",
 };
 
-export const subwayLayoutTopToBottom = {
+const subwayLayoutTopToBottom = {
   name: "dagre",
 
   // dagre algo options, uses default value on undefined
@@ -146,17 +146,17 @@ export const subwayLayoutTopToBottom = {
   // stop: function () {}, // on layoutstop
 };
 
-export const subwayLayoutLeftToRight = {
+const subwayLayoutLeftToRight = {
   ...subwayLayoutTopToBottom,
   rankDir: "LR",
 };
 
-export const subwayLayoutRightToLeft = {
+const subwayLayoutRightToLeft = {
   ...subwayLayoutTopToBottom,
   rankDir: "RL",
 };
 
-export const subwayLayoutBottomToTop = {
+const subwayLayoutBottomToTop = {
   ...subwayLayoutTopToBottom,
   rankDir: "BT",
 };
