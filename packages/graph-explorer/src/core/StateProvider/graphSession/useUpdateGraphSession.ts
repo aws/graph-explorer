@@ -3,7 +3,7 @@ import { useCallback } from "react";
 
 import type { EdgeId, VertexId } from "@/core";
 
-import { logger } from "@/utils";
+import { logger, setUnion } from "@/utils";
 
 import { edgesAtom } from "../edges";
 import { nodesAtom } from "../nodes";
@@ -11,7 +11,7 @@ import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
 import {
   activeGraphSessionAtom,
   type GraphSessionStorageModel,
-  isRestorePreviousSessionAvailableAtom,
+  restoreSessionStateAtom,
 } from "./storage";
 
 /**
@@ -41,17 +41,23 @@ export function useUpdateGraphSession() {
         }
       }
 
-      // Construct the graph storage model
-      const graphSession: GraphSessionStorageModel = {
-        vertices,
-        edges,
-        layout: get(graphViewLayoutAlgorithmAtom),
-      };
+      // While a restore is in flight, keep the Session it restores, so a
+      // failed restore loses none of it
+      const restoreState = get(restoreSessionStateAtom);
+      const graphSession: GraphSessionStorageModel =
+        restoreState.status === "restoring"
+          ? {
+              vertices: setUnion(restoreState.session.vertices, vertices),
+              edges: setUnion(restoreState.session.edges, edges),
+              layout: restoreState.session.layout,
+            }
+          : { vertices, edges, layout: get(graphViewLayoutAlgorithmAtom) };
 
-      // Update the session
       logger.debug("Updating graph session", graphSession);
       set(activeGraphSessionAtom, graphSession);
-      set(isRestorePreviousSessionAvailableAtom, false);
+      if (restoreState.status === "offered") {
+        set(restoreSessionStateAtom, { status: "settled" });
+      }
     }, []),
   );
 }

@@ -13,6 +13,7 @@ import {
   nodesFilteredIdsAtom,
   nodesOutOfFocusIdsAtom,
   nodesSelectedIdsAtom,
+  restoreSessionStateAtom,
   useUpdateGraphSession,
   type VertexId,
 } from "@/core";
@@ -103,6 +104,8 @@ export function useClearGraph() {
       set(nodesFilteredIdsAtom, RESET);
       set(edgesFilteredIdsAtom, RESET);
       set(activeGraphSessionAtom, RESET);
+      // Clearing dismisses the offer and cancels a restore in flight
+      set(restoreSessionStateAtom, { status: "settled" });
     }, []),
   );
 }
