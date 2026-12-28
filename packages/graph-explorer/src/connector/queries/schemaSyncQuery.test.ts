@@ -14,6 +14,7 @@ import {
   schemaAtom,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import {
   createCancelledError,
   createRandomEdgeConnection,
@@ -42,7 +43,7 @@ describe("schemaSyncQuery", () => {
     // Set up a configuration so the schema can be stored
     const config = createRandomSavedConnection();
     store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-    store.set(activeConnectionIdAtom, config.id);
+    store.set(activeConnectionIdStorageAtom, config.id);
     store.set(schemaAtom, new Map());
     store.set(explorerForTestingAtom, explorer);
   });

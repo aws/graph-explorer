@@ -3,7 +3,6 @@ import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
-  activeConnectionIdAtom,
   savedConnectionsAtom,
   createEdgeType,
   createVertexType,
@@ -11,6 +10,7 @@ import {
   explorerForTestingAtom,
   schemaAtom,
 } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { getAppStore } from "@/core/StateProvider/appStore";
 import { NetworkError } from "@/utils";
 import {
@@ -61,7 +61,7 @@ describe("useSchemaSync", () => {
       return renderHookWithJotai(
         () => useSchemaSync(),
         store => {
-          store.set(activeConnectionIdAtom, null);
+          store.set(activeConnectionIdStorageAtom, null);
           store.set(savedConnectionsAtom, new Map());
           store.set(schemaAtom, new Map());
           store.set(explorerForTestingAtom, explorer);
@@ -511,7 +511,7 @@ describe("useSchemaSync", () => {
           updated.set(newConfig.id, newConfig);
           return updated;
         });
-        store.set(activeConnectionIdAtom, newConfig.id);
+        store.set(activeConnectionIdStorageAtom, newConfig.id);
         rerender();
       });
 

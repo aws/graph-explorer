@@ -14,6 +14,31 @@ const deepRelativeImports = {
     "Don't climb more than two directories; in graph-explorer, import through the `@/` or `@shared/` alias.",
 };
 
+const graphExplorerImportPatterns = [
+  deepRelativeImports,
+  {
+    group: ["@/connections/*", "@/connections/**"],
+    message:
+      "Import from the connections module barrel (@/connections), not its internals. The barrel is the module's interface.",
+  },
+];
+
+const connectionsImportPatterns = [
+  deepRelativeImports,
+  {
+    group: ["@/core"],
+    message:
+      "Import a specific core path (e.g. @/core/StateProvider), not the @/core barrel, from inside the connections module.",
+  },
+];
+
+const activeConnectionWrite = {
+  group: ["**/activeConnectionStorage"],
+  importNames: ["activeConnectionIdStorageAtom"],
+  message:
+    "Change the active connection with useActivateConnection, which resets the state that belongs to it. Read it with activeConnectionIdAtom.",
+};
+
 export default defineConfig({
   test: {
     projects: ["packages/*", "scripts"],
@@ -263,14 +288,7 @@ export default defineConfig({
             "error",
             {
               paths: [dateFnsRootImport],
-              patterns: [
-                deepRelativeImports,
-                {
-                  group: ["@/connections/*", "@/connections/**"],
-                  message:
-                    "Import from the connections module barrel (@/connections), not its internals. The barrel is the module's interface.",
-                },
-              ],
+              patterns: [...graphExplorerImportPatterns, activeConnectionWrite],
             },
           ],
         },
@@ -282,15 +300,38 @@ export default defineConfig({
             "error",
             {
               paths: [dateFnsRootImport],
-              patterns: [
-                deepRelativeImports,
-                {
-                  group: ["@/core"],
-                  message:
-                    "Import a specific core path (e.g. @/core/StateProvider), not the @/core barrel, from inside the connections module.",
-                },
-              ],
+              patterns: [...connectionsImportPatterns, activeConnectionWrite],
             },
+          ],
+        },
+      },
+      // The files that may write the stored active connection id.
+      {
+        files: [
+          "packages/graph-explorer/src/core/StateProvider/storageAtoms.ts",
+          "packages/graph-explorer/src/utils/testing/**",
+          "packages/graph-explorer/src/**/*.test.{ts,tsx}",
+        ],
+        excludeFiles: ["packages/graph-explorer/src/connections/**"],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            {
+              paths: [dateFnsRootImport],
+              patterns: graphExplorerImportPatterns,
+            },
+          ],
+        },
+      },
+      {
+        files: [
+          "packages/graph-explorer/src/connections/useActivateConnection.ts",
+          "packages/graph-explorer/src/connections/**/*.test.{ts,tsx}",
+        ],
+        rules: {
+          "no-restricted-imports": [
+            "error",
+            { paths: [dateFnsRootImport], patterns: connectionsImportPatterns },
           ],
         },
       },

@@ -12,35 +12,38 @@ import { logger } from "@/utils";
 
 import type { ConnectionId } from "./types";
 
+import useActivateConnection from "./useActivateConnection";
+
 export function useDeleteConnection() {
+  const activateConnection = useActivateConnection();
   return useAtomCallback(
-    useCallback((_get, set, id: ConnectionId) => {
-      logger.log("Deleting connection:", id);
-      set(activeConnectionIdAtom, prev => {
-        if (prev === id) {
-          return null;
+    useCallback(
+      (get, set, id: ConnectionId) => {
+        logger.log("Deleting connection:", id);
+        if (get(activeConnectionIdAtom) === id) {
+          activateConnection(null);
         }
-        return prev;
-      });
 
-      set(savedConnectionsAtom, prevConnections => {
-        const updatedConnections = new Map(prevConnections);
-        updatedConnections.delete(id);
-        return updatedConnections;
-      });
+        set(savedConnectionsAtom, prevConnections => {
+          const updatedConnections = new Map(prevConnections);
+          updatedConnections.delete(id);
+          return updatedConnections;
+        });
 
-      set(schemaAtom, prevSchemas => {
-        const updatedSchemas = new Map(prevSchemas);
-        updatedSchemas.delete(id);
-        return updatedSchemas;
-      });
+        set(schemaAtom, prevSchemas => {
+          const updatedSchemas = new Map(prevSchemas);
+          updatedSchemas.delete(id);
+          return updatedSchemas;
+        });
 
-      set(allGraphSessionsAtom, prev => {
-        const updatedGraphs = new Map(prev);
-        updatedGraphs.delete(id);
-        return updatedGraphs;
-      });
-    }, []),
+        set(allGraphSessionsAtom, prev => {
+          const updatedGraphs = new Map(prev);
+          updatedGraphs.delete(id);
+          return updatedGraphs;
+        });
+      },
+      [activateConnection],
+    ),
   );
 }
 

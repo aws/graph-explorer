@@ -6,11 +6,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { LayoutName } from "@/core/graphLayout";
 
-import {
-  activeConnectionIdAtom,
-  allGraphSessionsAtom,
-  getAppStore,
-} from "@/core";
+import { allGraphSessionsAtom, getAppStore } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { logger } from "@/utils";
 import { createRandomGraphViewLayout, DbState } from "@/utils/testing";
 import { renderHookWithState } from "@/utils/testing/renderHookWithJotai";
@@ -69,7 +66,7 @@ describe("backward compatibility: legacy sessions without a layout", () => {
     expect(result.current?.layout).toBe("DAGRE_LR");
 
     // Switching to the legacy connection reads no layout.
-    act(() => store.set(activeConnectionIdAtom, legacyConnection.id));
+    act(() => store.set(activeConnectionIdStorageAtom, legacyConnection.id));
     const legacyRead = store.get(activeGraphSessionAtom);
     expect(legacyRead).not.toBeNull();
     expect(legacyRead?.layout).toBeUndefined();

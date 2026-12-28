@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom } from "jotai";
 import {
   type PropsWithChildren,
   startTransition,
@@ -8,10 +8,10 @@ import {
 } from "react";
 
 import { PanelEmptyState, PanelError, Spinner } from "@/components";
-import { fetchDefaultConnection } from "@/connections";
+import { fetchDefaultConnection, useActivateConnection } from "@/connections";
 import { logger } from "@/utils";
 
-import { activeConnectionIdAtom, savedConnectionsAtom } from "./StateProvider";
+import { savedConnectionsAtom } from "./StateProvider";
 
 function AppStatusLoader({ children }: PropsWithChildren) {
   return (
@@ -22,7 +22,7 @@ function AppStatusLoader({ children }: PropsWithChildren) {
 }
 
 function LoadDefaultConnection({ children }: PropsWithChildren) {
-  const setActiveConnectionId = useSetAtom(activeConnectionIdAtom);
+  const activateConnection = useActivateConnection();
   const [savedConnections, setSavedConnections] = useAtom(savedConnectionsAtom);
 
   // An empty store is what drives the whole default-connection flow: the query
@@ -67,11 +67,11 @@ function LoadDefaultConnection({ children }: PropsWithChildren) {
         });
         return updatedConnections;
       });
-      setActiveConnectionId(defaultConnections[0].id);
+      activateConnection(defaultConnections[0].id);
     });
   }, [
     storeIsEmpty,
-    setActiveConnectionId,
+    activateConnection,
     setSavedConnections,
     defaultConnections,
   ]);

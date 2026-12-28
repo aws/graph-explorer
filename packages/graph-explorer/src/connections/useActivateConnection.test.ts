@@ -61,7 +61,7 @@ describe("useActivateConnection", () => {
     const nodeCountBefore = store.get(nodesAtom).size;
     expect(nodeCountBefore).toBeGreaterThan(0);
 
-    act(() => result.current(activeId!));
+    act(() => result.current(activeId));
 
     expect(store.get(activeConnectionIdAtom)).toBe(activeId);
     expect(store.get(nodesAtom).size).toBe(nodeCountBefore);

@@ -6,6 +6,8 @@ accepted
 
 **Updated:** 2026-10-06 — identifiers renamed in #2361. The decision below is unchanged. Read it with these substitutions: `activeConfigurationAtom`→`activeConnectionIdAtom`, `activeConfigSelector`→`activeSavedConnectionSelector`. The `useActivateConnection` hook it proposes was extracted in fc31e201 and backs the connection list and the connect route. Importing and creating a connection still pair the set with a reset by hand.
 
+**Updated:** 2026-12-28 — `useActivateConnection` is now the only writer of the active connection id, and it resets the session state on every change, including clearing the id when the active connection is deleted and seeding the default connection. The stored atom is `activeConnectionIdStorageAtom` in `activeConnectionStorage.ts`, which lint keeps out of other app files. `activeConnectionIdAtom` is now read-only.
+
 ## Context
 
 "Active connection" was a single value persisted to shared IndexedDB (the `active-configuration` localForage key, read once at startup with no cross-tab sync), yet the entire app consumed it as if it were per-tab state. Two same-origin tabs therefore could not hold different active connections: whoever wrote last silently changed what the other tab was exploring, and a reload adopted whatever was persisted last. The URL-connect feature (open a connection from a link, in a new tab) made this latent flaw trivially triggerable, but it exists independently on `main`.

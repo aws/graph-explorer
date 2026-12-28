@@ -9,13 +9,13 @@ import type { SavedConnection } from "@/connections";
 
 import { TooltipProvider } from "@/components";
 import {
-  activeConnectionIdAtom,
   savedConnectionsAtom,
   getAppStore,
   nodesAtom,
   toNodeMap,
 } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import {
   createRandomSavedConnection,
   createRandomVertex,
@@ -33,7 +33,7 @@ describe("ConnectionRow", () => {
     const vertex = createRandomVertex();
 
     store.set(savedConnectionsAtom, new Map([[connection.id, connection]]));
-    store.set(activeConnectionIdAtom, connection.id);
+    store.set(activeConnectionIdStorageAtom, connection.id);
     store.set(nodesAtom, toNodeMap([vertex]));
 
     const queryClient = createQueryClient();
@@ -72,7 +72,7 @@ describe("ConnectionRow", () => {
         [otherConnection.id, otherConnection],
       ]),
     );
-    store.set(activeConnectionIdAtom, activeConnection.id);
+    store.set(activeConnectionIdStorageAtom, activeConnection.id);
     store.set(nodesAtom, toNodeMap([vertex]));
 
     const queryClient = createQueryClient();

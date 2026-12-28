@@ -3,19 +3,18 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 
 import {
-  activeConnectionIdAtom,
   savedConnectionsAtom,
   schemaAtom,
 } from "@/core/StateProvider/storageAtoms";
-import useResetState from "@/core/StateProvider/useResetState";
 import { fromFileToJson } from "@/utils/fileData";
 
 import { transformLegacyConnection } from "./legacyConnection";
 import { parseConnectionFile } from "./parseConnectionFile";
 import { createNewConnectionId } from "./types";
+import useActivateConnection from "./useActivateConnection";
 
 export function useImportConnectionFile() {
-  const resetState = useResetState();
+  const activateConnection = useActivateConnection();
   return useAtomCallback(
     useCallback(
       async (_get, set, file: File) => {
@@ -51,11 +50,9 @@ export function useImportConnectionFile() {
           updatedSchema.set(newId, parsedFile.schema);
           return updatedSchema;
         });
-        set(activeConnectionIdAtom, newId);
-
-        resetState();
+        activateConnection(newId);
       },
-      [resetState],
+      [activateConnection],
     ),
   );
 }

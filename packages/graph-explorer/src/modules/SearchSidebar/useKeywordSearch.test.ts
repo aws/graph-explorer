@@ -7,12 +7,12 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
-  activeConnectionIdAtom,
   type AppStore,
   savedConnectionsAtom,
   schemaAtom,
   useSearchableAttributes,
 } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { SEARCH_TOKENS } from "@/utils";
 import {
   createRandomSavedConnection,
@@ -40,7 +40,7 @@ function initializeConfigWithQueryEngine(queryEngine: QueryEngine) {
     store.set(savedConnectionsAtom, new Map([[config.id, config]]));
 
     // Make config active
-    store.set(activeConnectionIdAtom, config.id);
+    store.set(activeConnectionIdStorageAtom, config.id);
   };
 }
 
@@ -146,7 +146,7 @@ describe("useKeywordSearch", () => {
       store.set(schemaAtom, new Map([[config.id, schema]]));
 
       // Make config active
-      store.set(activeConnectionIdAtom, config.id);
+      store.set(activeConnectionIdStorageAtom, config.id);
     }
 
     it("Should default to precision match exact", () => {
@@ -259,7 +259,7 @@ describe("useKeywordSearch", () => {
 
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
         store.set(schemaAtom, new Map([[config.id, schema]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
       };
     }
 
@@ -330,7 +330,7 @@ describe("useKeywordSearch", () => {
 
       store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConnectionIdAtom, config.id);
+      store.set(activeConnectionIdStorageAtom, config.id);
 
       return {
         vertexType1: schema.vertices[0].type,
@@ -350,7 +350,7 @@ describe("useKeywordSearch", () => {
 
       store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConnectionIdAtom, config.id);
+      store.set(activeConnectionIdStorageAtom, config.id);
     }
 
     it("returns the same array reference across renders when the vertex type is unchanged", () => {
