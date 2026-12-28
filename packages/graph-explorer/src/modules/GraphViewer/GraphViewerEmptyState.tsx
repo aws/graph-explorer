@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef } from "react";
 
+import { useAtomValue } from "jotai";
 import { PlusCircleIcon, RotateCwIcon } from "lucide-react";
 
 import { Button } from "@/components";
@@ -7,6 +8,7 @@ import { SearchIcon } from "@/components/icons";
 import { PanelEmptyState } from "@/components/PanelEmptyState";
 import {
   type GraphSessionStorageModel,
+  restoreSessionStateAtom,
   useAvailablePreviousSession,
   useRestoreGraphSession,
 } from "@/core";
@@ -35,6 +37,9 @@ function RestorePreviousSessionEmptyState({
   prevSession: GraphSessionStorageModel;
 } & ComponentPropsWithRef<"div">) {
   const restore = useRestoreGraphSession();
+  // Read the shared state, since a restore may outlive this mount
+  const isRestoring =
+    useAtomValue(restoreSessionStateAtom).status === "restoring";
 
   const entityCounts = useFormattedEntityCounts(
     prevSession.vertices.size,
@@ -57,7 +62,7 @@ function RestorePreviousSessionEmptyState({
           onClick={() => {
             restore.mutate(prevSession);
           }}
-          disabled={restore.isPending}
+          disabled={isRestoring}
         >
           <RotateCwIcon />
           Restore Previous Session

@@ -10,6 +10,8 @@ import { useEntityCountFormatterCallback } from "@/hooks/useEntityCountFormatter
 import { logger } from "@/utils";
 import { createDisplayError } from "@/utils/createDisplayError";
 
+import { edgesAtom } from "../edges";
+import { nodesAtom } from "../nodes";
 import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
 import {
   type GraphSessionStorageModel,
@@ -55,6 +57,20 @@ export function useRestoreGraphSession() {
     ),
   );
 
+  /**
+   * The state a restore that added nothing returns to: the offer again on an
+   * empty canvas, or `settled` once the user has put entities on it.
+   */
+  const unrestoredState = useAtomCallback(
+    useCallback(
+      (get): RestoreSessionState =>
+        get(nodesAtom).size === 0 && get(edgesAtom).size === 0
+          ? { status: "offered" }
+          : { status: "settled" },
+      [],
+    ),
+  );
+
   const mutation = useMutation({
     mutationFn: async (graph: GraphSessionStorageModel) => {
       logger.debug("Restoring graph session", graph);
@@ -83,12 +99,19 @@ export function useRestoreGraphSession() {
             queryClient,
           );
         } catch (error) {
-          transitionRestoreState(restoring, { status: "offered" });
+          transitionRestoreState(restoring, unrestoredState());
           throw error;
         }
 
         // Drop the result when the graph moved on during the fetch
-        if (!transitionRestoreState(restoring, { status: "settled" })) {
+        const loadedAny =
+          result.entities.vertices.length + result.entities.edges.length > 0;
+        if (
+          !transitionRestoreState(
+            restoring,
+            loadedAny ? { status: "settled" } : unrestoredState(),
+          )
+        ) {
           logger.debug("Graph changed during restore; dropping the result");
           return null;
         }
