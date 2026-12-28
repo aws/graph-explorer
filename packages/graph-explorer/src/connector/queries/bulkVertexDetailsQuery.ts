@@ -6,6 +6,7 @@ import type { Vertex, VertexId } from "@/core";
 import { DEFAULT_BATCH_REQUEST_SIZE } from "@/utils";
 
 import {
+  captureConnection,
   getExplorer,
   getStore,
   setVertexDetailsQueryCache,
@@ -24,6 +25,7 @@ export function bulkVertexDetailsQuery(
     queryFn: async ({ client, meta, signal }) => {
       const explorer = getExplorer(meta);
       const store = getStore(meta);
+      const connection = captureConnection(store);
 
       const shouldIgnoreCache = options?.ignoreCache ?? false;
 
@@ -59,6 +61,10 @@ export function bulkVertexDetailsQuery(
             .then(r => r.vertices),
         ),
       ).then(results => results.flat());
+
+      if (!connection.isActive()) {
+        return { vertices: [...cachedVertices, ...vertices] };
+      }
 
       // Update cache
       vertices.forEach(v => setVertexDetailsQueryCache(client, v));

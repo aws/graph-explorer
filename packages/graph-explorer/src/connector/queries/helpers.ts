@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { GraphExplorerMeta } from "@/core/queryClient";
 
 import {
+  activeConnectionIdAtom,
   type AppStore,
   createEdge,
   createVertex,
@@ -118,6 +119,19 @@ export function updateEdgeGraphCanvasState(store: AppStore, edges: Edge[]) {
 
     return updated;
   });
+}
+
+/**
+ * Ties a request to the connection active when it starts. Switching
+ * connections does not stop a request in flight, so a request checks
+ * `isActive()` before it writes its result to the graph, the schema, or the
+ * details caches, and drops the result when its connection is gone.
+ */
+export function captureConnection(store: AppStore) {
+  const connectionId = store.get(activeConnectionIdAtom);
+  return {
+    isActive: () => store.get(activeConnectionIdAtom) === connectionId,
+  };
 }
 
 /** Extracts the explorer from the meta objects */
