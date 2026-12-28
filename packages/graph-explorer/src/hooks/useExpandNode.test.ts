@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 
+import { useQueryClient } from "@tanstack/react-query";
 import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { NeighborsResponse } from "@/connector";
 
 import { useActivateConnection } from "@/connections";
+import { edgeDetailsQuery, vertexDetailsQuery } from "@/connector";
 import {
   activeConnectionIdAtom,
   allGraphSessionsAtom,
@@ -376,6 +378,7 @@ describe("useExpandNode across a connection switch", () => {
       () => ({
         expand: useExpandNode(),
         activateConnection: useActivateConnection(),
+        client: useQueryClient(),
       }),
       dbState,
     );
@@ -428,6 +431,20 @@ describe("useExpandNode across a connection switch", () => {
     expect
       .soft(t.store.get(schemaAtom).get(t.connectionB.id))
       .toStrictEqual(t.schemaB);
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          vertexDetailsQuery(t.neighborA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          edgeDetailsQuery(t.edgeA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
   });
 
   it("keeps connection A's neighbors off connection B after a multiple expand resolves", async () => {
@@ -456,6 +473,20 @@ describe("useExpandNode across a connection switch", () => {
     expect
       .soft(t.store.get(schemaAtom).get(t.connectionB.id))
       .toStrictEqual(t.schemaB);
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          vertexDetailsQuery(t.neighborA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          edgeDetailsQuery(t.edgeA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
   });
 });
 
