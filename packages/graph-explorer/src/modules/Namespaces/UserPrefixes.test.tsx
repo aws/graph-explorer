@@ -93,4 +93,39 @@ describe("UserPrefixes create dialog", () => {
       { prefix: "ex", uri: "http://example.com/" },
     ]);
   });
+
+  test("keeps Create Namespace active after a failed submit", async () => {
+    const user = userEvent.setup();
+    renderUserPrefixes();
+
+    await user.click(
+      screen.getByRole("button", { name: "Create a new namespace" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Create Namespace" }));
+    expect(screen.getByText("URI is required")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Create Namespace" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("does not create the namespace when Enter is pressed in a field", async () => {
+    const user = userEvent.setup();
+    const { store, state } = renderUserPrefixes();
+    const existingPrefixes = state.activeSchema.prefixes;
+
+    await user.click(
+      screen.getByRole("button", { name: "Create a new namespace" }),
+    );
+    await user.type(screen.getByRole("textbox", { name: "Namespace" }), "ex");
+    await user.type(
+      screen.getByRole("textbox", { name: "URI" }),
+      "http://example.com/{Enter}",
+    );
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      store.get(schemaAtom).get(state.activeConnection.id)?.prefixes,
+    ).toStrictEqual(existingPrefixes);
+  });
 });

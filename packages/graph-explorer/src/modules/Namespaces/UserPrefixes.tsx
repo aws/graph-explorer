@@ -1,6 +1,6 @@
 import { revalidateLogic } from "@tanstack/react-form";
 import { useAtomCallback } from "jotai/utils";
-import { useCallback, useState } from "react";
+import { type KeyboardEvent, useCallback, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { z } from "zod";
 
@@ -193,6 +193,13 @@ const prefixFormSchema = z.object({
   uri: z.string().min(1, "URI is required"),
 });
 
+/** Enter in a field doesn't submit; only Create Namespace does. */
+function ignoreEnter(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+  }
+}
+
 function EditPrefixModal({
   opened,
   onClose,
@@ -246,6 +253,8 @@ function CreatePrefixForm({ onClose }: { onClose: () => void }) {
     defaultValues: { prefix: "", uri: "" },
     validationLogic: revalidateLogic(),
     validators: { onDynamic: prefixFormSchema },
+    // Keep Create Namespace active after a failed submit, as it was before useAppForm.
+    canSubmitWhenInvalid: true,
     onSubmit: ({ value }) => {
       const { prefix, uri } = prefixFormSchema.parse(value);
       onSave(prefix, uri);
@@ -273,7 +282,7 @@ function CreatePrefixForm({ onClose }: { onClose: () => void }) {
             {field => (
               <field.Wrapper>
                 <field.Label>Namespace</field.Label>
-                <field.Input placeholder="Namespace" />
+                <field.Input placeholder="Namespace" onKeyDown={ignoreEnter} />
                 <field.Error />
               </field.Wrapper>
             )}
@@ -282,7 +291,7 @@ function CreatePrefixForm({ onClose }: { onClose: () => void }) {
             {field => (
               <field.Wrapper>
                 <field.Label>URI</field.Label>
-                <field.Input placeholder="URI" />
+                <field.Input placeholder="URI" onKeyDown={ignoreEnter} />
                 <field.Error />
               </field.Wrapper>
             )}
