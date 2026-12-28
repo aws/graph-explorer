@@ -72,9 +72,15 @@ export function useSchemaSync() {
       schemaSyncQueryKey(connectionId),
     );
     const result = await schemaDiscoveryQuery.refetch();
-    // A failed or cancelled schema fetch leaves the previous data in place, so
-    // there is no new schema to discover edge connections for.
-    if (result.isError || !result.data || result.data === previousSchema) {
+    // A failed schema fetch leaves the previous schema in place, whose edge
+    // types this render's edge query is keyed on, so refresh that query.
+    if (result.isError) {
+      await edgeDiscoveryQuery.refetch();
+      return;
+    }
+    // A cancelled schema fetch leaves the previous data in place, so there is
+    // no new schema to discover edge connections for.
+    if (!result.data || result.data === previousSchema) {
       return;
     }
     // The edge query holds any error, so the prefetch needs no handling here.

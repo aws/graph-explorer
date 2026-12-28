@@ -9,6 +9,7 @@ import {
   schemaAtom,
 } from "@/core";
 import { getAppStore } from "@/core/StateProvider/appStore";
+import { NetworkError } from "@/utils";
 import {
   DbState,
   FakeExplorer,
@@ -145,5 +146,38 @@ describe("edge connection state across schema refresh", () => {
     expect(persistedSchema(state)?.edgeConnections).toStrictEqual(
       result.current.sync.edgeDiscoveryQuery.data,
     );
+  });
+
+  it("refreshes edge connections for the stored edge types when the schema refresh fails", async () => {
+    const state = new DbState(explorer);
+    state.activeSchema = {
+      vertices: [{ type: person, attributes: [] }],
+      edges: [{ type: knows, attributes: [] }],
+      edgeConnections: undefined,
+      // The last edge discovery failed, so nothing fetches edges on mount.
+      lastEdgeConnectionSyncFail: true,
+      lastUpdate: new Date(),
+      lastSyncFail: false,
+    };
+    vi.spyOn(explorer, "fetchSchema").mockRejectedValue(
+      new NetworkError("Schema summary failed", 500, undefined),
+    );
+    vi.spyOn(explorer, "fetchEdgeConnections").mockResolvedValue({
+      edgeConnections: [knowsConnection],
+    });
+
+    const { result } = renderHookWithState(() => useSchemaSync(), state);
+    await flushPendingAtomUpdates();
+
+    await act(async () => {
+      await result.current.refreshSchema();
+    });
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    await flushPendingAtomUpdates();
+
+    const stored = persistedSchema(state);
+    expect(stored?.lastSyncFail).toBe(true);
+    expect(stored?.edgeConnections).toStrictEqual([knowsConnection]);
+    expect(stored?.lastEdgeConnectionSyncFail).toBe(false);
   });
 });

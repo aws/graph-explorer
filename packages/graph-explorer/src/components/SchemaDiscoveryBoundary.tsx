@@ -104,8 +104,10 @@ export function SchemaDiscoveryBoundary({
     return children;
   }
 
-  // 3. If the last sync failed, show error state
-  if (lastSyncFailed) {
+  // 3. If the last sync failed, show error state. An edge discovery error
+  // carries details the persisted schema failure does not, so it comes first.
+  const edgeError = requireEdgeConnections ? edgeDiscoveryQuery.error : null;
+  if (schemaDiscoveryQuery.error || (lastSyncFailed && !edgeError)) {
     return (
       <Layout>
         <SyncFailed
@@ -116,11 +118,11 @@ export function SchemaDiscoveryBoundary({
     );
   }
 
-  if (requireEdgeConnections && edgeDiscoveryQuery.error) {
+  if (edgeError) {
     return (
       <Layout>
         <PanelError
-          error={edgeDiscoveryQuery.error}
+          error={edgeError}
           onRetry={() => void edgeDiscoveryQuery.refetch()}
         />
       </Layout>

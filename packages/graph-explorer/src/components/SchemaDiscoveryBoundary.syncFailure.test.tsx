@@ -2,7 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
-import { getAppStore } from "@/core";
+import { createEdgeType, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 import { NetworkError } from "@/utils";
 import {
@@ -54,5 +54,38 @@ describe("SchemaDiscoveryBoundary after a failed first sync", () => {
 
     expect(screen.queryByText("No Schema Available")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
+describe("SchemaDiscoveryBoundary after a failed refresh", () => {
+  test("shows the edge discovery error over the persisted sync failure", async () => {
+    const explorer = new FakeExplorer();
+    const state = new DbState(explorer);
+    // A refresh failed after an earlier sync, and the edge types it changed
+    // left no edge connections behind.
+    state.activeSchema = {
+      vertices: [],
+      edges: [{ type: createEdgeType("knows"), attributes: [] }],
+      edgeConnections: undefined,
+      lastUpdate: new Date(),
+      lastSyncFail: true,
+    };
+    state.applyTo(getAppStore());
+    vi.spyOn(explorer, "fetchEdgeConnections").mockRejectedValue(
+      new NetworkError("Edge query broke", 400, undefined),
+    );
+
+    render(
+      <TestProvider client={createQueryClient()} store={getAppStore()}>
+        <SchemaDiscoveryBoundary requireEdgeConnections>
+          <div>Children</div>
+        </SchemaDiscoveryBoundary>
+      </TestProvider>,
+    );
+
+    expect(await screen.findByText("Bad Request")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Synchronization Failed"),
+    ).not.toBeInTheDocument();
   });
 });
