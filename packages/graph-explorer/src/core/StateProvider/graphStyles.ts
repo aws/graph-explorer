@@ -7,6 +7,11 @@ import { isEqual } from "lodash";
 import { useDeferredValue } from "react";
 
 import {
+  type PaletteTheme,
+  type PaletteToken,
+  resolvePaletteColor,
+} from "@/core/palette";
+import {
   RESERVED_ID_PROPERTY,
   RESERVED_TYPES_PROPERTY,
   typedEntries,
@@ -65,12 +70,20 @@ export type ArrowStyle = (typeof ARROW_STYLES)[number];
 
 /**
  * The visual appearance of a vertex — the fields that make sense for both a
- * per-type style and a type-less global default. Every field is required: this
- * is the resolved baseline shape a rendered vertex always has.
+ * per-type style and a type-less global default. Every field but `colorToken`
+ * is required: this is the resolved baseline shape a rendered vertex always
+ * has.
  */
 export type VertexVisualStyle = {
   /** Color overwrite for vertex */
   color: string;
+  /**
+   * The palette color for the fill and the border. When set, it draws in place
+   * of `color` and `borderColor`, which hold its light-theme hex so older
+   * builds draw something close. Read the colors to draw through
+   * {@link resolveVertexColors}.
+   */
+  colorToken?: PaletteToken;
   /** Icon overwrite for vertex */
   iconUrl: string;
   /** Icon overwrite for vertex */
@@ -234,6 +247,21 @@ export function resolveVertexStyle(
     ...appDefaultVertexStyle,
     ...user,
   } as const;
+}
+
+/**
+ * The fill and border colors a vertex draws in the theme: its palette color for
+ * both when it has one, otherwise its stored colors.
+ */
+export function resolveVertexColors(
+  style: Pick<VertexVisualStyle, "color" | "borderColor" | "colorToken">,
+  theme: PaletteTheme,
+): { color: string; borderColor: string } {
+  if (style.colorToken === undefined) {
+    return { color: style.color, borderColor: style.borderColor };
+  }
+  const color = resolvePaletteColor(style.colorToken, theme);
+  return { color, borderColor: color };
 }
 
 /** The user's edge style overlaid on the app defaults. */

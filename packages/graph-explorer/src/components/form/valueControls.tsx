@@ -1,7 +1,10 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
+import type { PaletteToken } from "@/core/palette";
+
 import { ColorPopover } from "../ColorPopover";
 import { NumberInput } from "../NumberInput";
+import { PaletteColorPicker } from "../PaletteColorPicker";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "../Select";
 import { Switch } from "../Switch";
 import { useFieldParts, useIsFieldInvalid } from "./fieldParts";
@@ -64,6 +67,29 @@ export function BoundColorPopover() {
       id={controlId}
       color={field.state.value}
       onColorChange={field.handleChange}
+      aria-describedby={describedBy}
+    />
+  );
+}
+
+/** PaletteColorPicker bound to the surrounding palette color field, with its grid named by the field's label. */
+export function BoundPaletteColorPicker({
+  fallbackColor,
+}: {
+  /** The color the trigger shows while no palette color is selected. */
+  fallbackColor: string;
+}) {
+  const field = useFieldContext<PaletteToken | undefined>();
+  const { controlId, labelId, describedBy } = useFieldParts(
+    "field.PaletteColorPicker",
+  );
+  return (
+    <PaletteColorPicker
+      id={controlId}
+      value={field.state.value}
+      fallbackColor={fallbackColor}
+      onValueChange={field.handleChange}
+      aria-labelledby={labelId}
       aria-describedby={describedBy}
     />
   );

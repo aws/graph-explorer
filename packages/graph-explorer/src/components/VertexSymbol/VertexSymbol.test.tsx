@@ -50,6 +50,47 @@ describe("VertexSymbol", () => {
     expect((icon as SVGElement).style.color).toBe("rgb(255, 0, 0)");
   });
 
+  it("fills and borders with the stored colors when there is no palette color", () => {
+    const root = renderSymbol({
+      color: "#ff0000",
+      borderColor: "#00ff00",
+      borderWidth: 2,
+    });
+
+    expect(root.querySelector("g[fill-opacity]")).toHaveAttribute(
+      "fill",
+      "#ff0000",
+    );
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke",
+      "#00ff00",
+    );
+  });
+
+  it("fills, borders, and colors the icon with the palette color", async () => {
+    const root = renderSymbol({
+      colorToken: "blue-strong",
+      color: "#ff0000",
+      borderColor: "#00ff00",
+      borderWidth: 2,
+      iconUrl: "lucide:plane",
+      iconImageType: "image/svg+xml",
+    });
+
+    expect(root.querySelector("g[fill-opacity]")).toHaveAttribute(
+      "fill",
+      "#1d5fa1",
+    );
+    expect(root.querySelector("g[stroke]")).toHaveAttribute(
+      "stroke",
+      "#1d5fa1",
+    );
+    await waitFor(() => expect(root.querySelector("svg")).toBeTruthy());
+    expect((iconElement(root) as SVGElement).style.color).toBe(
+      "rgb(29, 95, 161)",
+    );
+  });
+
   it("renders an untrusted svg through an image element, keeping it out of the live DOM", async () => {
     const root = renderSymbol({
       iconUrl: createSvgIconDataUrl(UNTRUSTED_SVG),

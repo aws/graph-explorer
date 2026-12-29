@@ -1,12 +1,18 @@
 import { DynamicIcon } from "lucide-react/dynamic";
 
-import { useVertexStyle, type VertexStyle, type VertexType } from "@/core";
+import {
+  resolveVertexColors,
+  useVertexStyle,
+  type VertexStyle,
+  type VertexType,
+} from "@/core";
 import {
   classifyIconSource,
   type IconSource,
   toIconImageUrl,
   useResolvedIcon,
 } from "@/core/icons";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 import { cn } from "@/utils";
 import { isValidLucideIconName } from "@/utils/lucideIcons";
 
@@ -19,6 +25,7 @@ interface Props {
 function VertexIcon({ vertexStyle, className, alt }: Props) {
   const source = classifyIconSource(vertexStyle);
   const altText = alt ?? `${vertexStyle.displayLabel ?? vertexStyle.type} icon`;
+  const { color } = resolveVertexColors(vertexStyle, GRAPH_PALETTE_THEME);
 
   switch (source.kind) {
     case "none":
@@ -29,7 +36,7 @@ function VertexIcon({ vertexStyle, className, alt }: Props) {
         <DynamicIcon
           name={source.name}
           className={cn("size-6 shrink-0", className)}
-          style={{ color: vertexStyle.color }}
+          style={{ color }}
           fallback={() => <IconPlaceholder className={className} />}
         />
       ) : null;
@@ -39,7 +46,7 @@ function VertexIcon({ vertexStyle, className, alt }: Props) {
       return (
         <SvgIcon
           source={source}
-          color={vertexStyle.color}
+          color={color}
           alt={altText}
           className={className}
         />

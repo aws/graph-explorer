@@ -113,6 +113,20 @@ describe("canvasBackgroundImage", () => {
     expect(decodeIcon(url)).toContain("color:#00FF00");
   });
 
+  it("styles an icon in the node's palette color when it has one", async () => {
+    const config = makeConfig({
+      type: createVertexType("Palette"),
+      iconUrl: "lucide:user",
+      iconImageType: "image/svg+xml",
+      colorToken: "blue-strong",
+      color: "#00FF00",
+    });
+
+    const url = await resolvedBackgroundImage(config);
+    expect(decodeIcon(url)).toContain("color:#1d5fa1");
+    expect(decodeIcon(url)).not.toContain("color:#00FF00");
+  });
+
   it("returns none for a style without an icon", () => {
     const none = makeConfig({ type: createVertexType("None"), iconUrl: "" });
 

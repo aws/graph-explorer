@@ -11,6 +11,8 @@ import { useFieldContext } from "./formContexts";
 
 type FieldPartsContextValue = {
   controlId: string;
+  /** The label's id, for a control that names a part of itself by the label, such as a popup's group. */
+  labelId: string;
   descriptionId: string;
   errorId: string;
   /** The ids of the description and error on the page, for the control's aria-describedby. */
@@ -39,6 +41,7 @@ export function useIsFieldInvalid(): boolean {
 /** Field that marks the field invalid and shares its ids with the parts inside it. */
 export function BoundField(props: ComponentPropsWithRef<typeof Field>) {
   const id = useId();
+  const labelId = `${id}-label`;
   const descriptionId = `${id}-description`;
   const errorId = `${id}-error`;
   const [hasDescription, setHasDescription] = useState(false);
@@ -63,6 +66,7 @@ export function BoundField(props: ComponentPropsWithRef<typeof Field>) {
     <FieldPartsContext
       value={{
         controlId: id,
+        labelId,
         descriptionId,
         errorId,
         describedBy,
@@ -77,10 +81,10 @@ export function BoundField(props: ComponentPropsWithRef<typeof Field>) {
 
 /** FieldLabel pointed at the field's control. */
 export function BoundFieldLabel(
-  props: Omit<ComponentPropsWithRef<typeof FieldLabel>, "htmlFor">,
+  props: Omit<ComponentPropsWithRef<typeof FieldLabel>, "htmlFor" | "id">,
 ) {
-  const { controlId } = useFieldParts("field.Label");
-  return <FieldLabel {...props} htmlFor={controlId} />;
+  const { controlId, labelId } = useFieldParts("field.Label");
+  return <FieldLabel {...props} id={labelId} htmlFor={controlId} />;
 }
 
 /** FieldDescription with the id the field's control is described by. */

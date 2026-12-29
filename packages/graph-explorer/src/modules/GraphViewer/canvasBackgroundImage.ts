@@ -1,11 +1,11 @@
-import type { VertexStyle } from "@/core";
-
+import { resolveVertexColors, type VertexStyle } from "@/core";
 import {
   classifyIconSource,
   iconRegistry,
   iconSourceId,
   toCanvasBackgroundImage,
 } from "@/core/icons";
+import { GRAPH_PALETTE_THEME } from "@/core/palette";
 
 type IconStyle = Pick<VertexStyle, "iconUrl" | "iconImageType">;
 
@@ -20,12 +20,17 @@ export function requestCanvasIcons(styles: Iterable<IconStyle>): void {
  * icons already requested with `requestCanvasIcons`.
  */
 export function canvasBackgroundImage(
-  style: IconStyle & Pick<VertexStyle, "color">,
+  style: IconStyle & Pick<VertexStyle, "color" | "borderColor" | "colorToken">,
 ): string | null {
   const id = iconSourceId(classifyIconSource(style));
   if (id === null || iconRegistry.isUnresolvable(id)) {
     return "none";
   }
   const icon = iconRegistry.getSnapshot().get(id);
-  return icon ? toCanvasBackgroundImage(icon, style.color) : null;
+  return icon
+    ? toCanvasBackgroundImage(
+        icon,
+        resolveVertexColors(style, GRAPH_PALETTE_THEME).color,
+      )
+    : null;
 }

@@ -31,6 +31,7 @@ import {
 import { useAppForm } from "@/components/form";
 import { useDisplayVertexTypeConfig, type VertexType } from "@/core";
 import { isAllowedIconValue } from "@/core/icons";
+import { paletteTokenSchema, resolvePaletteColor } from "@/core/palette";
 import {
   LINE_STYLES,
   resolveVertexStyle,
@@ -103,6 +104,7 @@ const vertexStyleDraftSchema = z.object({
   iconUrl: z.string(),
   iconImageType: z.string(),
   color: colorValueSchema,
+  colorToken: paletteTokenSchema.optional(),
   backgroundOpacity: styleNumberSchema("backgroundOpacity"),
   borderWidth: styleNumberSchema("borderWidth"),
   borderColor: colorValueSchema,
@@ -122,7 +124,8 @@ type VertexStyleDraftValues = Omit<
 
 function toDraft(style: VertexStyle): VertexStyleDraftValues {
   const { type: _type, displayLabel: _displayLabel, ...draft } = style;
-  return draft;
+  // Set even when undefined, so saving a draft without a palette color removes a stored one.
+  return { ...draft, colorToken: style.colorToken };
 }
 
 function Content({
@@ -339,11 +342,31 @@ function Content({
                 </FieldGroup>
                 <FieldGroup>
                   <div className="grid grid-cols-2 gap-4">
-                    <form.AppField name="color">
+                    <form.AppField
+                      name="colorToken"
+                      listeners={{
+                        onChange: ({ value }) => {
+                          if (value === undefined) {
+                            return;
+                          }
+                          // The palette color draws the fill and the border. The
+                          // hex is its light-theme color, which older builds read.
+                          const hex = resolvePaletteColor(value, "light");
+                          form.setFieldValue("color", hex);
+                          form.setFieldValue("borderColor", hex);
+                        },
+                      }}
+                    >
                       {field => (
                         <field.Wrapper>
                           <field.Label>{t("node")} Color</field.Label>
-                          <field.ColorPopover />
+                          <form.Subscribe
+                            selector={state => state.values.color}
+                          >
+                            {color => (
+                              <field.PaletteColorPicker fallbackColor={color} />
+                            )}
+                          </form.Subscribe>
                         </field.Wrapper>
                       )}
                     </form.AppField>
@@ -360,15 +383,7 @@ function Content({
                       )}
                     </form.AppField>
                   </div>
-                  <div className="grid grid-cols-3 gap-4">
-                    <form.AppField name="borderColor">
-                      {field => (
-                        <field.Wrapper>
-                          <field.Label>Border Color</field.Label>
-                          <field.ColorPopover />
-                        </field.Wrapper>
-                      )}
-                    </form.AppField>
+                  <div className="grid grid-cols-2 gap-4">
                     <form.AppField name="borderWidth">
                       {field => (
                         <field.Wrapper>

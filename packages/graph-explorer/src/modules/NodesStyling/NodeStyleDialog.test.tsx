@@ -48,6 +48,25 @@ async function open(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "open" }));
 }
 
+/** The label reads "Node Color" or "Resource Color", by the connection's query language. */
+const COLOR_LABEL = /^(Node|Resource) Color$/;
+
+async function pickPaletteColor(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(screen.getByRole("button", { name: COLOR_LABEL }));
+  await user.click(screen.getByRole("radio", { name }));
+  await waitFor(() => expect(screen.queryByRole("radiogroup")).toBeNull());
+}
+
+function previewFill() {
+  return screen
+    .getByRole("img", { name: "Person symbol" })
+    .querySelector("g[fill-opacity]")
+    ?.getAttribute("fill");
+}
+
 async function editSession(user: ReturnType<typeof userEvent.setup>) {
   await open(user);
   const opacity = screen.getByRole("spinbutton", {
@@ -58,11 +77,7 @@ async function editSession(user: ReturnType<typeof userEvent.setup>) {
   await user.type(opacity, "0.75");
   await user.clear(borderWidth);
   await user.type(borderWidth, "3");
-  await user.click(screen.getByRole("button", { name: "Border Color" }));
-  const hex = screen.getByRole("textbox");
-  await user.clear(hex);
-  await user.type(hex, "ff0000");
-  await user.keyboard("{Escape}");
+  await pickPaletteColor(user, "Blue strong");
 }
 
 function fileInput() {
@@ -91,7 +106,9 @@ describe("NodeStyleDialog", () => {
       type: vertexType,
       backgroundOpacity: 0.75,
       borderWidth: 3,
-      borderColor: "#ff0000",
+      colorToken: "blue-strong",
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
     });
   });
 
@@ -262,6 +279,128 @@ describe("NodeStyleDialog", () => {
     });
   });
 
+  test("picking a palette color stores it with its light-theme hex as the fill and border", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { borderColor: "#00ff00" }),
+    );
+
+    await open(user);
+    expect(
+      screen.queryByRole("button", { name: "Border Color" }),
+    ).not.toBeInTheDocument();
+    await pickPaletteColor(user, "Blue strong");
+    expect(writes()).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      colorToken: "blue-strong",
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
+    });
+  });
+
+  test("the preview draws the picked palette color before Save", async () => {
+    const user = userEvent.setup();
+    const { writes } = renderDialog(state =>
+      state.addVertexStyle(vertexType, { color: "#e66412" }),
+    );
+
+    await open(user);
+    expect(previewFill()).toBe("#e66412");
+    await pickPaletteColor(user, "Teal subtle");
+
+    expect(previewFill()).toBe("#72dac1");
+    expect(writes()).toBe(0);
+  });
+
+  test("a type with a palette color opens with its swatch checked", async () => {
+    const user = userEvent.setup();
+    renderDialog(state =>
+      state.addVertexStyle(vertexType, {
+        colorToken: "pink",
+        color: "#d34a9a",
+        borderColor: "#d34a9a",
+      }),
+    );
+
+    await open(user);
+    const trigger = screen.getByRole("button", { name: COLOR_LABEL });
+    expect(trigger).toHaveAccessibleDescription("Pink");
+    await user.click(trigger);
+
+    expect(screen.getByRole("radiogroup", { name: COLOR_LABEL })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Pink" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  test("a type with only a saved hex opens with no swatch checked", async () => {
+    const user = userEvent.setup();
+    renderDialog(state =>
+      state.addVertexStyle(vertexType, { color: "#e66412" }),
+    );
+
+    await open(user);
+    const trigger = screen.getByRole("button", { name: COLOR_LABEL });
+    expect(trigger).toHaveAccessibleDescription("#e66412");
+    await user.click(trigger);
+
+    expect(
+      screen
+        .getAllByRole("radio")
+        .filter(radio => radio.getAttribute("aria-checked") === "true"),
+    ).toStrictEqual([]);
+  });
+
+  test("saving a type with only a saved hex keeps its colors and adds no palette color", async () => {
+    const user = userEvent.setup();
+    const { store, writes } = renderDialog(state =>
+      state.addVertexStyle(vertexType, {
+        color: "#e66412",
+        borderColor: "#0c4a6e",
+      }),
+    );
+
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(writes()).toBe(1);
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toStrictEqual({
+      type: vertexType,
+      color: "#e66412",
+      borderColor: "#0c4a6e",
+    });
+  });
+
+  test("Reset to Default clears the palette color and the preview draws the default", async () => {
+    const user = userEvent.setup();
+    const { store } = renderDialog(state =>
+      state.addVertexStyle(vertexType, {
+        colorToken: "red",
+        color: "#e24947",
+        borderColor: "#e24947",
+      }),
+    );
+
+    await open(user);
+    expect(previewFill()).toBe("#e24947");
+    await user.click(screen.getByRole("button", { name: "Reset to Default" }));
+
+    expect(previewFill()).toBe("#128EE5");
+    expect(
+      screen.getByRole("button", { name: COLOR_LABEL }),
+    ).toHaveAccessibleDescription("#128EE5");
+    await user.click(screen.getByRole("button", { name: "Save Style" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    expect(store.get(userVertexStylesAtom).get(vertexType)).toBeUndefined();
+  });
+
   test("the preview shows the draft before Save", async () => {
     const user = userEvent.setup();
     const { writes } = renderDialog();
@@ -411,14 +550,14 @@ describe("closing with unsaved changes", () => {
     );
   });
 
-  test("a color button is named by its label and described by its color", async () => {
+  test("the color button is named by its label and described by its color", async () => {
     const user = userEvent.setup();
     renderDialog();
 
     await open(user);
 
     expect(
-      screen.getByRole("button", { name: "Border Color" }),
+      screen.getByRole("button", { name: COLOR_LABEL }),
     ).toHaveAccessibleDescription("#128EE5");
   });
 

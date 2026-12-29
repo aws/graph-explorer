@@ -13,6 +13,8 @@ import {
   edgeStyleAtom,
   edgeStyleByTypeAtom,
   type EdgeStyleStorage,
+  resolveVertexColors,
+  resolveVertexStyle,
   useEdgeStyling,
   useVertexStyling,
   vertexStyleAtom,
@@ -181,6 +183,58 @@ describe("useVertexStyling", () => {
     expect(
       getAppStore().get(userVertexStylesAtom).get(vertexType),
     ).toStrictEqual({ type: vertexType, displayLabel: "People" });
+  });
+
+  it("stores a palette color with its light-theme hex", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("test");
+    const { result } = renderHookWithState(
+      () => useVertexStyling(vertexType),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveVertexStyle({
+        ...appDefaultVertexStyle,
+        colorToken: "blue-strong",
+        color: "#1d5fa1",
+        borderColor: "#1d5fa1",
+      }),
+    );
+
+    expect(
+      getAppStore().get(userVertexStylesAtom).get(vertexType),
+    ).toStrictEqual({
+      type: vertexType,
+      colorToken: "blue-strong",
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
+    });
+  });
+
+  it("removes a stored palette color when the draft has none", () => {
+    const dbState = new DbState();
+    const vertexType = createVertexType("test");
+    dbState.addVertexStyle(vertexType, {
+      colorToken: "red",
+      color: "#e24947",
+    });
+    const { result } = renderHookWithState(
+      () => useVertexStyling(vertexType),
+      dbState,
+    );
+
+    act(() =>
+      result.current.saveVertexStyle({
+        ...appDefaultVertexStyle,
+        colorToken: undefined,
+        color: "#e24947",
+      }),
+    );
+
+    expect(
+      getAppStore().get(userVertexStylesAtom).get(vertexType),
+    ).toStrictEqual({ type: vertexType, color: "#e24947" });
   });
 
   it("deletes the entry when the draft equals the defaults", () => {
@@ -466,6 +520,50 @@ describe("useDeferredAtom integration", () => {
         borderColor: "blue",
       }),
     );
+  });
+});
+
+describe("resolveVertexColors", () => {
+  const type = createVertexType("test");
+
+  it("draws the stored colors when there is no palette color", () => {
+    const style = resolveVertexStyle(type, {
+      type,
+      color: "#ff0000",
+      borderColor: "#00ff00",
+    });
+
+    expect(resolveVertexColors(style, "light")).toStrictEqual({
+      color: "#ff0000",
+      borderColor: "#00ff00",
+    });
+  });
+
+  it("draws the default colors for a type with no style", () => {
+    expect(
+      resolveVertexColors(resolveVertexStyle(type), "light"),
+    ).toStrictEqual({
+      color: appDefaultVertexStyle.color,
+      borderColor: appDefaultVertexStyle.borderColor,
+    });
+  });
+
+  it("draws the palette color for both fill and border in each theme", () => {
+    const style = resolveVertexStyle(type, {
+      type,
+      colorToken: "blue-strong",
+      color: "#ff0000",
+      borderColor: "#00ff00",
+    });
+
+    expect(resolveVertexColors(style, "light")).toStrictEqual({
+      color: "#1d5fa1",
+      borderColor: "#1d5fa1",
+    });
+    expect(resolveVertexColors(style, "dark")).toStrictEqual({
+      color: "#acc7e7",
+      borderColor: "#acc7e7",
+    });
   });
 });
 
