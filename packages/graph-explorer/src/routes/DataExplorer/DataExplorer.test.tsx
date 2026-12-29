@@ -75,6 +75,23 @@ describe("DataExplorer", () => {
     });
   });
 
+  test("keeps the search when redirecting to the first vertex type", async () => {
+    const state = new DbState();
+    const vertex = createTestableVertex().with({ types: ["Person"] });
+    state.addTestableVertexToGraph(vertex);
+
+    renderDataExplorer("/data-explorer?settings=styles", state);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/data-explorer/Person",
+      );
+    });
+    expect(screen.getByTestId("location-search")).toHaveTextContent(
+      "?settings=styles",
+    );
+  });
+
   test("renders empty state when no vertexType param and no vertex types", () => {
     const state = new DbState().withNoActiveSchema();
 

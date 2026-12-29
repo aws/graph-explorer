@@ -35,7 +35,7 @@ function renderStyles(state: DbState) {
   });
 
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/graph-explorer"]}>
       <QueryClientProvider client={queryClient}>
         <Provider store={store}>
           <TooltipProvider>
@@ -58,12 +58,12 @@ describe("Styles", () => {
     expect(screen.getByText("Airport")).toBeInTheDocument();
   });
 
-  test("has a link to the styles settings page", () => {
+  test("has a link that opens the settings dialog at Styles", () => {
     const state = new DbState();
     renderStyles(state);
 
     const link = screen.getByRole("link", { name: "Style settings" });
-    expect(link).toHaveAttribute("href", "/settings/styles");
+    expect(link).toHaveAttribute("href", "/graph-explorer?settings=styles");
   });
 
   test("shows edge styling after switching to the edges tab", async () => {

@@ -7,12 +7,7 @@ import DataExplorer from "./routes/DataExplorer";
 import DefaultLayout from "./routes/DefaultLayout";
 import GraphExplorer from "./routes/GraphExplorer";
 import SchemaExplorer from "./routes/SchemaExplorer";
-import {
-  SettingsAbout,
-  SettingsGeneral,
-  SettingsRoot,
-  SettingsStyles,
-} from "./routes/Settings";
+import { SettingsRedirect } from "./routes/Settings";
 
 export default function App() {
   return (
@@ -24,11 +19,7 @@ export default function App() {
         <Route path="/data-explorer/:vertexType" element={<DataExplorer />} />
         <Route path="/graph-explorer" element={<GraphExplorer />} />
         <Route path="/schema-explorer" element={<SchemaExplorer />} />
-        <Route path="/settings" element={<SettingsRoot />}>
-          <Route path="general" element={<SettingsGeneral />} />
-          <Route path="styles" element={<SettingsStyles />} />
-          <Route path="about" element={<SettingsAbout />} />
-        </Route>
+        <Route path="/settings/:page?" element={<SettingsRedirect />} />
         <Route path="*" element={<Redirect to="/graph-explorer" />} />
       </Route>
     </Routes>

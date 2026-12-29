@@ -1,4 +1,4 @@
-import { SwatchBookIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 
 import {
   Group,
@@ -7,10 +7,6 @@ import {
   GroupMedia,
   GroupTitle,
   LabelledSetting,
-  SettingsPageDescription,
-  SettingsPageHeader,
-  SettingsPageIcon,
-  SettingsPageTitle,
   SettingsPage,
 } from "@/components";
 import { LoadStylesButton } from "@/modules/StyleImport";
@@ -21,17 +17,6 @@ import SaveStylesButton from "./SaveStylesButton";
 export default function SettingsStyles() {
   return (
     <SettingsPage>
-      <SettingsPageHeader>
-        <SettingsPageIcon>
-          <SwatchBookIcon />
-        </SettingsPageIcon>
-        <SettingsPageTitle>Styles</SettingsPageTitle>
-        <SettingsPageDescription>
-          Share your node and edge styles with others, or reset them back to
-          defaults.
-        </SettingsPageDescription>
-      </SettingsPageHeader>
-
       <Group>
         <GroupHeader>
           <GroupTitle>Style Sharing</GroupTitle>
