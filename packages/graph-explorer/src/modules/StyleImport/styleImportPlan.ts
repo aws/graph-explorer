@@ -15,6 +15,7 @@ import {
   resolveVertexStyle,
 } from "@/core/StateProvider/graphStyles";
 import { transformVertexStyles } from "@/core/StateProvider/vertexStylesTransform";
+import { omitFields } from "@/utils";
 
 /**
  * Whether the type already has a user style the load would replace (`existing`)
@@ -68,6 +69,9 @@ export type StyleImportPlan = {
  * field to its existing effective value is skipped, regardless of how the two
  * storage partials happen to differ.
  *
+ * A vertex's saved background opacity no longer changes how it draws, so a
+ * type that differs only there is skipped too.
+ *
  * Incoming entries are normalized first, as stored ones are on load, so the
  * previews and the write both see styles with no unusable color or retired
  * shape.
@@ -84,7 +88,7 @@ export function buildStyleImportPlan(
     const current = currentVertexStyles.get(type);
     const incomingStyle = resolveVertexStyle(type, incoming);
     const currentStyle = resolveVertexStyle(type, current);
-    if (isEqual(incomingStyle, currentStyle)) {
+    if (sameIgnoringBackgroundOpacity(incomingStyle, currentStyle)) {
       skippedCount++;
       continue;
     }
@@ -117,4 +121,15 @@ export function buildStyleImportPlan(
   }
 
   return { items, skippedCount };
+}
+
+/** Whether two vertex styles match apart from the background opacity, which no renderer reads. */
+function sameIgnoringBackgroundOpacity(
+  a: VertexStyle,
+  b: VertexStyle,
+): boolean {
+  return isEqual(
+    omitFields(a, ["backgroundOpacity"]),
+    omitFields(b, ["backgroundOpacity"]),
+  );
 }

@@ -29,6 +29,7 @@ import {
   type VertexVisualStyle,
 } from "@/core";
 import { iconRegistry } from "@/core/icons";
+import { lightenColor } from "@/utils";
 
 import {
   canvasBackgroundImage,
@@ -45,7 +46,6 @@ const LINE_DASH_PATTERN: Record<LineStyle, number[]> = {
 type VertexTypeValues = {
   "background-image": string;
   "background-color": string;
-  "background-opacity": number;
   "border-color": string;
   "border-width": number;
   "border-opacity": number;
@@ -326,8 +326,9 @@ function toVertexTypeValues(
 ): VertexTypeValues {
   return {
     "background-image": backgroundImage,
-    "background-color": canvasColor(style.color, appDefaultVertexStyle.color),
-    "background-opacity": style.backgroundOpacity,
+    // `lightenColor` returns an opaque rgb(), which Cytoscape reads, so it skips
+    // `canvasColor`, which rejects 8-digit hex that `lightenColor` reads.
+    "background-color": lightenColor(style.color, appDefaultVertexStyle.color),
     "border-color": canvasColor(
       style.borderColor,
       appDefaultVertexStyle.borderColor,

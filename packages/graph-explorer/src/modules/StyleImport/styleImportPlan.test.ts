@@ -203,13 +203,44 @@ describe("buildStyleImportPlan", () => {
     ]);
   });
 
+  test("excludes a type whose incoming style differs only in background opacity", () => {
+    const type = createVertexType("Airport");
+    const current: VertexStyleStorage = { type, backgroundOpacity: 0.4 };
+    const incoming: VertexStyleStorage = { type, backgroundOpacity: 1 };
+
+    const plan = buildStyleImportPlan(
+      parseResult(new Map([[type, incoming]])),
+      new Map([[type, current]]),
+      new Map(),
+    );
+
+    expect(plan).toStrictEqual({ items: [], skippedCount: 1 });
+  });
+
+  test("keeps the incoming background opacity of a type that changes how it draws", () => {
+    const type = createVertexType("Airport");
+    const incoming: VertexStyleStorage = {
+      type,
+      color: "#abc",
+      backgroundOpacity: 1,
+    };
+
+    const plan = buildStyleImportPlan(
+      parseResult(new Map([[type, incoming]])),
+      new Map(),
+      new Map(),
+    );
+
+    expect(plan.items.map(item => item.incoming)).toStrictEqual([incoming]);
+  });
+
   test("clamps incoming numbers outside their style dialog ranges", () => {
     const type = createVertexType("Airport");
     const edgeType = createEdgeType("route");
 
     const plan = buildStyleImportPlan(
       parseResult(
-        new Map([[type, { type, backgroundOpacity: 5 }]]),
+        new Map([[type, { type, color: "#abc", backgroundOpacity: 5 }]]),
         new Map([[edgeType, { type: edgeType, lineThickness: 0 }]]),
       ),
       new Map(),
@@ -219,7 +250,7 @@ describe("buildStyleImportPlan", () => {
     expect(plan.items).toStrictEqual([
       expect.objectContaining({
         kind: "vertex",
-        incoming: { type, backgroundOpacity: 1 },
+        incoming: { type, color: "#abc", backgroundOpacity: 1 },
       }),
       expect.objectContaining({
         kind: "edge",
@@ -241,11 +272,32 @@ describe("buildStyleImportPlan", () => {
  * carry a style number outside its range.
  */
 describe("backward compatibility: style file numbers outside their ranges", () => {
+  test("skips a vertex whose only out-of-range numbers clamp to drawing the default", () => {
+    const edgeType = createEdgeType("knows");
+    const parsed = parseStylingPayload({
+      vertices: { Person: { backgroundOpacity: 5, borderWidth: -1 } },
+      edges: { knows: { lineThickness: 0 } },
+    });
+
+    const plan = buildStyleImportPlan(parsed, new Map(), new Map());
+
+    // Clamped, Person draws the default: a border width of 0 is the default,
+    // and a background opacity no longer changes how a vertex draws.
+    expect(plan.skippedCount).toBe(1);
+    expect(plan.items.map(item => item.incoming)).toStrictEqual([
+      { type: edgeType, lineThickness: 0.5 },
+    ]);
+  });
+
   test("imports a file with out-of-range numbers, clamped into their ranges", () => {
     const vertexType = createVertexType("Person");
     const edgeType = createEdgeType("knows");
     const parsed = parseStylingPayload({
-      vertices: { Person: { backgroundOpacity: 5, borderWidth: -1 } },
+      // The color keeps the type in the plan, since a background opacity
+      // alone no longer changes how a vertex draws.
+      vertices: {
+        Person: { color: "#abc", backgroundOpacity: 5, borderWidth: -1 },
+      },
       edges: {
         knows: {
           labelBackgroundOpacity: -1,
@@ -258,7 +310,12 @@ describe("backward compatibility: style file numbers outside their ranges", () =
     const plan = buildStyleImportPlan(parsed, new Map(), new Map());
 
     expect(plan.items.map(item => item.incoming)).toStrictEqual([
-      { type: vertexType, backgroundOpacity: 1, borderWidth: 0 },
+      {
+        type: vertexType,
+        color: "#abc",
+        backgroundOpacity: 1,
+        borderWidth: 0,
+      },
       {
         type: edgeType,
         labelBackgroundOpacity: 0,

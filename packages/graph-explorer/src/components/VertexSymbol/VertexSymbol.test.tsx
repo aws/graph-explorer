@@ -171,3 +171,63 @@ describe("border", () => {
     );
   });
 });
+
+/** The group that fills the node's shape behind its icon. */
+function backgroundGroup(root: HTMLElement): Element {
+  const group = root.querySelector(':scope > g[fill]:not([fill="none"])');
+  if (!group) {
+    throw new Error("no background rendered");
+  }
+  return group;
+}
+
+describe("background", () => {
+  it("fills the shape with a solid, lighter version of the vertex color", async () => {
+    const root = renderSymbol({
+      iconUrl: "lucide:plane",
+      iconImageType: "image/svg+xml",
+      color: "#128EE5",
+    });
+
+    await waitFor(() => expect(root.querySelector("svg")).toBeTruthy());
+    const background = backgroundGroup(root);
+
+    expect(background).toHaveAttribute("fill", "rgb(201, 222, 242)");
+    expect(background).not.toHaveAttribute("fill-opacity");
+    // The icon keeps the color as picked.
+    expect((iconElement(root) as SVGElement).style.color).toBe(
+      "rgb(18, 142, 229)",
+    );
+  });
+});
+
+describe("background of a color with an alpha", () => {
+  it.each(["#ff000080", "rgba(255, 0, 0, 0.5)"])(
+    "fills %s with the same opaque color as the canvas",
+    color => {
+      const root = renderSymbol({ color });
+
+      expect(backgroundGroup(root)).toHaveAttribute(
+        "fill",
+        "rgb(254, 205, 197)",
+      );
+    },
+  );
+});
+
+describe("backward compatibility: saved background opacity", () => {
+  // Older builds stored `backgroundOpacity` per vertex type, a number from 0
+  // to 1 that defaulted to 0.4, and drew the background color at that
+  // opacity. Stored styles still carry it, so don't delete this without a
+  // migration that drops the field.
+  it.each([1, 0.1])(
+    "fills a style saved with background opacity %s like the default",
+    backgroundOpacity => {
+      const root = renderSymbol({ color: "#128EE5", backgroundOpacity });
+      const background = backgroundGroup(root);
+
+      expect(background).toHaveAttribute("fill", "rgb(201, 222, 242)");
+      expect(background).not.toHaveAttribute("fill-opacity");
+    },
+  );
+});

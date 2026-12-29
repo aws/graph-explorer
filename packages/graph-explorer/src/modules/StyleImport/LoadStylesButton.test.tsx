@@ -335,6 +335,59 @@ describe("LoadStylesButton", () => {
     expect(screen.getAllByLabelText("route edge preview")).toHaveLength(2);
   });
 
+  test("fills a vertex card's before and after previews with each lighter color", async () => {
+    const user = userEvent.setup();
+    renderButton(state => {
+      state.addVertexStyle(createVertexType("Airport"), {
+        color: "#128EE5",
+        backgroundOpacity: 0.1,
+      });
+    });
+
+    await user.upload(
+      fileInput(),
+      stylingFile({
+        vertices: { Airport: { color: "#ff0000", backgroundOpacity: 1 } },
+        edges: {},
+      }),
+    );
+
+    const [before, after] = await screen.findAllByRole("img", {
+      name: "Airport symbol",
+    });
+    expect(previewBackground(before)).toHaveAttribute(
+      "fill",
+      "rgb(201, 222, 242)",
+    );
+    expect(previewBackground(after)).toHaveAttribute(
+      "fill",
+      "rgb(254, 205, 197)",
+    );
+    for (const symbol of [before, after]) {
+      expect(previewBackground(symbol)).not.toHaveAttribute("fill-opacity");
+    }
+  });
+
+  test("reports a file whose only change is a background opacity as already matching", async () => {
+    const user = userEvent.setup();
+    renderButton(state => {
+      state.addVertexStyle(createVertexType("Airport"), {
+        color: "#abc",
+        backgroundOpacity: 0.1,
+      });
+    });
+
+    await user.upload(
+      fileInput(),
+      stylingFile({
+        vertices: { Airport: { color: "#abc", backgroundOpacity: 1 } },
+        edges: {},
+      }),
+    );
+
+    expect(await screen.findByText("No Styles to Load")).toBeInTheDocument();
+  });
+
   test("shows the incoming non-visual properties a vertex style sets", async () => {
     const user = userEvent.setup();
     renderButton();
@@ -515,3 +568,12 @@ describe("LoadStylesButton", () => {
     expect(fallbackSeen).toBe(false);
   });
 });
+
+/** The group that fills a preview vertex's shape behind its icon. */
+function previewBackground(symbol: HTMLElement): Element {
+  const group = symbol.querySelector(':scope > g[fill]:not([fill="none"])');
+  if (!group) {
+    throw new Error("no preview background rendered");
+  }
+  return group;
+}
