@@ -28,7 +28,7 @@ import {
   edgesTableSortsAtom,
   edgesTypesFilteredAtom,
 } from "./edges";
-import { isRestorePreviousSessionAvailableAtom } from "./graphSession";
+import { restoreSessionStateAtom } from "./graphSession";
 import {
   nodesAtom,
   nodesFilteredIdsAtom,
@@ -112,11 +112,13 @@ describe("useResetState", () => {
     const { result } = renderHookWithState(() => useResetState());
     const store = getAppStore();
 
-    store.set(isRestorePreviousSessionAvailableAtom, false);
+    store.set(restoreSessionStateAtom, { status: "settled" });
 
     act(() => result.current());
 
-    expect(store.get(isRestorePreviousSessionAvailableAtom)).toBe(true);
+    expect(store.get(restoreSessionStateAtom)).toStrictEqual({
+      status: "offered",
+    });
   });
 
   test("should remove all queries from the query client", () => {

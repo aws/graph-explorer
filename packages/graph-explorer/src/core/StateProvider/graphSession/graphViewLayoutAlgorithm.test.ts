@@ -16,10 +16,7 @@ import type { GraphViewLayout } from "../graphViewLayoutDefaults";
 
 import { graphViewLayoutAtom } from "../storageAtoms";
 import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
-import {
-  activeGraphSessionAtom,
-  isRestorePreviousSessionAvailableAtom,
-} from "./storage";
+import { activeGraphSessionAtom, restoreSessionStateAtom } from "./storage";
 
 const storedLayout: GraphViewLayout = {
   ...createRandomGraphViewLayout(),
@@ -66,7 +63,7 @@ describe("graphViewLayoutAlgorithmAtom", () => {
   it("updates the active Session's layout once the graph has changed", () => {
     const { result } = renderLayoutAlgorithm();
     const store = getAppStore();
-    act(() => store.set(isRestorePreviousSessionAvailableAtom, false));
+    act(() => store.set(restoreSessionStateAtom, { status: "settled" }));
 
     act(() => result.current.setLayoutAlgorithm("KLAY_TB"));
 
@@ -104,7 +101,7 @@ describe("graphViewLayoutAlgorithmAtom", () => {
           layout: "CONCENTRIC",
         }),
       );
-      store.set(isRestorePreviousSessionAvailableAtom, false);
+      store.set(restoreSessionStateAtom, { status: "settled" });
     });
 
     act(() => result.current.activateConnection(connectionB.id));
@@ -120,7 +117,7 @@ describe("graphViewLayoutAlgorithmAtom", () => {
     const store = getAppStore();
     act(() => {
       store.set(allGraphSessionsAtom, new Map());
-      store.set(isRestorePreviousSessionAvailableAtom, false);
+      store.set(restoreSessionStateAtom, { status: "settled" });
     });
 
     act(() => result.current.setLayoutAlgorithm("KLAY_TB"));

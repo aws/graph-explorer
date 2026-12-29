@@ -3,10 +3,7 @@ import { atom } from "jotai";
 import type { LayoutName } from "@/core/graphLayout";
 
 import { graphViewLayoutAtom } from "../storageAtoms";
-import {
-  activeGraphSessionAtom,
-  isRestorePreviousSessionAvailableAtom,
-} from "./storage";
+import { activeGraphSessionAtom, restoreSessionStateAtom } from "./storage";
 
 /**
  * The Graph View's chosen layout algorithm. Choosing one while the graph on
@@ -26,7 +23,7 @@ export const graphViewLayoutAlgorithmAtom = atom(
     if (
       session &&
       session.layout !== layoutAlgorithm &&
-      !get(isRestorePreviousSessionAvailableAtom)
+      get(restoreSessionStateAtom).status === "settled"
     ) {
       set(activeGraphSessionAtom, { ...session, layout: layoutAlgorithm });
     }

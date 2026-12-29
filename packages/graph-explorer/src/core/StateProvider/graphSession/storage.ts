@@ -14,7 +14,26 @@ export type GraphSessionStorageModel = {
   layout?: LayoutName;
 };
 
-export const isRestorePreviousSessionAvailableAtom = atomWithReset(true);
+/**
+ * Where the active connection's stored Session stands against the canvas.
+ *
+ * - `offered`: the stored Session is not on the canvas yet and can be restored.
+ * - `restoring`: a restore of `session` is in flight. Edits union with it, so a
+ *   failed restore keeps its ids.
+ * - `settled`: the canvas is the Session, because the user restored it, edited
+ *   the canvas, or cleared it.
+ *
+ * Held in memory only. Resetting it returns to `offered`, which drops the
+ * write of any restore still in flight.
+ */
+export type RestoreSessionState =
+  | { status: "offered" }
+  | { status: "restoring"; session: GraphSessionStorageModel }
+  | { status: "settled" };
+
+export const restoreSessionStateAtom = atomWithReset<RestoreSessionState>({
+  status: "offered",
+});
 
 /** Gets or sets the active connection's graph session data. */
 export const activeGraphSessionAtom = atom(

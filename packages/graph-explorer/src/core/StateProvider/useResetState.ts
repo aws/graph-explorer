@@ -21,7 +21,7 @@ import {
   edgesTableSortsAtom,
   edgesTypesFilteredAtom,
 } from "./edges";
-import { isRestorePreviousSessionAvailableAtom } from "./graphSession";
+import { restoreSessionStateAtom } from "./graphSession";
 import {
   nodesAtom,
   nodesFilteredIdsAtom,
@@ -69,7 +69,7 @@ export default function useResetState() {
         set(queryTextAtom, RESET);
 
         // Previous session
-        set(isRestorePreviousSessionAvailableAtom, RESET);
+        set(restoreSessionStateAtom, RESET);
 
         logger.debug("Clearing React Query cache");
         queryClient.removeQueries();
