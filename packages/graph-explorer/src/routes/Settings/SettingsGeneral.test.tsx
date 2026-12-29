@@ -18,6 +18,8 @@ import {
   defaultNeighborExpansionLimitAtom,
   defaultNeighborExpansionLimitEnabledAtom,
   diagnosticLoggingAtom,
+  focusDepthAtom,
+  focusModeAtom,
   getAppStore,
   showDebugActionsAtom,
 } from "@/core";
@@ -322,6 +324,91 @@ describe("SettingsGeneral > auto-save", () => {
       screen.getByRole("switch", { name: "Diagnostic logging" }),
     ).toHaveAccessibleDescription(
       "Enables verbose logging to the browser console for troubleshooting.",
+    );
+  });
+});
+
+describe("SettingsGeneral > focus mode", () => {
+  test("starts from the saved focus settings", () => {
+    renderSettings(new DbState().withFocusMode("hover").withFocusDepth(3));
+
+    expect(
+      screen.getByRole("combobox", { name: "Focus mode" }),
+    ).toHaveTextContent("On hover");
+    expect(
+      screen.getByRole("combobox", { name: "Default focus depth" }),
+    ).toHaveTextContent("3 hops");
+  });
+
+  test("starts as off with a depth of 1 hop", () => {
+    renderSettings();
+
+    expect(
+      screen.getByRole("combobox", { name: "Focus mode" }),
+    ).toHaveTextContent("Off");
+    expect(
+      screen.getByRole("combobox", { name: "Default focus depth" }),
+    ).toHaveTextContent("1 hop");
+  });
+
+  test("offers every focus mode and depth", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(screen.getByRole("combobox", { name: "Focus mode" }));
+    const modes = screen.getAllByRole("option").map(o => o.textContent);
+    await user.keyboard("{Escape}");
+    await user.click(
+      screen.getByRole("combobox", { name: "Default focus depth" }),
+    );
+    const depths = screen.getAllByRole("option").map(o => o.textContent);
+
+    expect({ modes, depths }).toStrictEqual({
+      modes: ["Off", "On select", "On hover", "On select and hover"],
+      depths: ["1 hop", "2 hops", "3 hops"],
+    });
+  });
+
+  test("saves the focus mode and depth the user picks", async () => {
+    const user = userEvent.setup();
+    const store = renderSettings();
+
+    await user.click(screen.getByRole("combobox", { name: "Focus mode" }));
+    await user.click(
+      screen.getByRole("option", { name: "On select and hover" }),
+    );
+    await user.click(
+      screen.getByRole("combobox", { name: "Default focus depth" }),
+    );
+    await user.click(screen.getByRole("option", { name: "2 hops" }));
+
+    await vi.waitFor(() =>
+      expect({
+        mode: store.get(focusModeAtom),
+        depth: store.get(focusDepthAtom),
+      }).toStrictEqual({ mode: "select-and-hover", depth: 2 }),
+    );
+  });
+
+  test("saves the focus mode while the neighbor expansion limit is invalid", async () => {
+    const user = userEvent.setup();
+    const store = renderSettings();
+
+    await enterLimit(user, "0");
+    await user.click(screen.getByRole("combobox", { name: "Focus mode" }));
+    await user.click(screen.getByRole("option", { name: "On select" }));
+
+    await vi.waitFor(() => expect(store.get(focusModeAtom)).toBe("select"));
+    expect(store.get(defaultNeighborExpansionLimitAtom)).toBe(10);
+  });
+
+  test("describes each focus setting by its description", () => {
+    renderSettings();
+
+    expect(
+      screen.getByRole("combobox", { name: "Default focus depth" }),
+    ).toHaveAccessibleDescription(
+      "How many hops from the focused node or edge stay at full strength.",
     );
   });
 });

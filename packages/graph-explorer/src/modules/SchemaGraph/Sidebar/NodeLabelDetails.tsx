@@ -6,6 +6,7 @@ import {
   toHumanString,
   VertexSymbolByType,
 } from "@/components";
+import { FocusPinButton } from "@/components/Graph";
 import {
   createEdgeConnectionId,
   useDisplayVertexTypeConfig,
@@ -17,6 +18,7 @@ import { useTranslations } from "@/hooks";
 
 import type { SchemaGraphSelectionItem } from "../SchemaGraph";
 
+import { schemaViewFocusPinAtom } from "../schemaViewFocusPin";
 import {
   Details,
   DetailsHeader,
@@ -51,11 +53,15 @@ export function NodeLabelDetails({
     <Panel {...props}>
       <DetailsPanelHeader />
       <PanelContent className="space-y-8 p-3">
-        <div className="flex flex-row items-center justify-between gap-2">
-          <DetailsHeader>
+        <div className="flex flex-row items-center gap-2">
+          <DetailsHeader className="min-w-0 grow">
             <DetailsTitle>{t("node-type")}</DetailsTitle>
             <DetailsValue>{vertexType}</DetailsValue>
           </DetailsHeader>
+          <FocusPinButton
+            pinAtom={schemaViewFocusPinAtom}
+            pin={{ type: "vertex-type", id: vertexType }}
+          />
           <VertexSymbolByType vertexType={vertexType} />
         </div>
 

@@ -23,6 +23,8 @@ export type MinimapGraph = {
 
 // Smallest dot radius in minimap pixels, so a node stays visible in a large graph.
 const MIN_NODE_RADIUS = 1;
+/** The fill for a node a Table View filter or a focus fades, since the minimap draws every node at full strength. */
+const OUT_OF_FOCUS_COLOR = "rgb(160,160,160)";
 const EDGE_ALPHA = 0.35;
 const EDGE_LINE_WIDTH = 1;
 const VIEWPORT_FILL_ALPHA = 0.06;
@@ -44,7 +46,9 @@ export function readMinimapGraph(cy: cytoscape.Core): MinimapGraph {
     }
     const { x, y } = node.position();
     const box = { x, y, width: node.width(), height: node.height() };
-    const color: string = node.style("background-color");
+    const color: string = node.hasClass("out-of-focus")
+      ? OUT_OF_FOCUS_COLOR
+      : node.style("background-color");
     nodes.push(box);
     const group = nodesByColor.get(color);
     if (group) {

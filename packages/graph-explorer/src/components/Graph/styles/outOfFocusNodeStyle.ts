@@ -1,13 +1,12 @@
-import type { RenderedNodeStyle } from "../Graph.model";
+import type cytoscape from "cytoscape";
 
-const outOfFocusNodeStyle: Partial<RenderedNodeStyle> = {
-  backgroundOpacity: 0.1,
-  background: "#a0a0a0",
-  borderOpacity: 0.2,
-  opacity: 0.2,
-  transitionDuration: "200ms",
-  transitionProperty: "opacity",
-  label: "",
+import { HIDDEN_LABEL_FONT_SIZE, OUT_OF_FOCUS_Z_INDEX } from "./outOfFocus";
+
+/** Fades a node a Table View filter or a focus leaves out, in its own colors, with its label hidden. */
+const outOfFocusNodeStyle: cytoscape.Css.Node = {
+  opacity: 0.18,
+  "min-zoomed-font-size": HIDDEN_LABEL_FONT_SIZE,
+  "z-index": OUT_OF_FOCUS_Z_INDEX,
 };
 
 export default outOfFocusNodeStyle;

@@ -28,15 +28,19 @@ import {
   GraphProvider,
   MinimapToggleButton,
   RerunLayoutButton,
+  type FocusTarget,
   type SelectedElements,
   SelectLayout,
   ZoomInButton,
   ZoomOutButton,
   ZoomToFitButton,
+  useCanvasFocus,
 } from "@/components/Graph";
 import {
   createRenderedEdgeId,
   createRenderedVertexId,
+  focusDepthAtom,
+  focusModeAtom,
   getEdgeIdFromRenderedEdgeId,
   getVertexIdFromRenderedVertexId,
   graphViewLayoutAlgorithmAtom,
@@ -56,6 +60,10 @@ import { cn, isVisible } from "@/utils";
 
 import { ExportGraphButton } from "./ExportGraphButton";
 import { GraphViewerEmptyState } from "./GraphViewerEmptyState";
+import {
+  type GraphViewFocusPin,
+  graphViewFocusPinAtom,
+} from "./graphViewFocusPin";
 import { HighlightOnExpandSetting } from "./HighlightOnExpandSetting";
 import { ImportGraphButton } from "./ImportGraphButton";
 import ContextMenu from "./internalComponents/ContextMenu";
@@ -93,16 +101,31 @@ function GraphViewerContent({
   const selectedVertices = graphSelection.vertices.map(createRenderedVertexId);
   const selectedEdges = graphSelection.edges.map(createRenderedEdgeId);
 
+  const { vertices: nodes, edges } = useRenderedEntities();
+
+  const focusPin = useAtomValue(graphViewFocusPinAtom);
+  const focusMode = useAtomValue(focusModeAtom);
+  const focusDepth = useAtomValue(focusDepthAtom);
+  const focus = useCanvasFocus({
+    canvas: { nodes, edges },
+    selection: { vertexIds: selectedVertices, edgeIds: selectedEdges },
+    pinned: toFocusTarget(focusPin),
+    mode: focusMode,
+    depth: focusDepth,
+  });
+
   const nodesOutIds = useAtomValue(nodesOutOfFocusIdsAtom);
   const edgesOutIds = useAtomValue(edgesOutOfFocusIdsAtom);
 
-  // Map the ids to rendered IDs for compatibility with Cytoscape
-  const nodesOutRenderedIds = new Set(
-    Array.from(nodesOutIds).map(createRenderedVertexId),
-  );
-  const edgesOutRenderedIds = new Set(
-    Array.from(edgesOutIds).map(createRenderedEdgeId),
-  );
+  // Map the ids to rendered IDs for compatibility with Cytoscape. A Table View filter and the focus each fade their own elements, so clearing one leaves the other.
+  const nodesOutRenderedIds = new Set<string>([
+    ...Array.from(nodesOutIds, createRenderedVertexId),
+    ...focus.outOfFocusNodesIds,
+  ]);
+  const edgesOutRenderedIds = new Set<string>([
+    ...Array.from(edgesOutIds, createRenderedEdgeId),
+    ...focus.outOfFocusEdgesIds,
+  ]);
 
   const onSelectedElementIdsChange = ({
     nodeIds,
@@ -154,8 +177,6 @@ function GraphViewerContent({
   const [highlightOnExpand] = useHighlightOnExpand();
   const [showMinimap, setShowMinimap] = useGraphViewMinimap();
   useForgetNodesOutsideSession(graphViewKnownNodeIds);
-
-  const { vertices: nodes, edges } = useRenderedEntities();
 
   const isEmpty = !nodes.length && !edges.length;
 
@@ -212,6 +233,7 @@ function GraphViewerContent({
             onNodeRightClick={onNodeRightClick}
             onEdgeRightClick={onEdgeRightClick}
             onGraphRightClick={onGraphRightClick}
+            {...focus.hoverHandlers}
             styles={styles}
             subscribeStyles={subscribeStyles}
             layout={layout}
@@ -250,6 +272,16 @@ function GraphViewerContent({
       </Panel>
     </div>
   );
+}
+
+/** The canvas ids of the element the details panel holds focus on. */
+function toFocusTarget(pin: GraphViewFocusPin | null): FocusTarget | null {
+  if (!pin) {
+    return null;
+  }
+  return pin.type === "vertex"
+    ? { vertexIds: [createRenderedVertexId(pin.id)], edgeIds: [] }
+    : { vertexIds: [], edgeIds: [createRenderedEdgeId(pin.id)] };
 }
 
 function Legend({

@@ -72,8 +72,8 @@ export interface GraphProps<
   onZoomChanged?: (...args: any) => any;
   onPanChanged?: (...args: any) => any;
   //components
-  outOfFocusNodesIds?: Set<string>;
-  outOfFocusEdgesIds?: Set<string>;
+  outOfFocusNodesIds?: ReadonlySet<string>;
+  outOfFocusEdgesIds?: ReadonlySet<string>;
   //property getters
   badgesEnabled?: boolean;
   /**

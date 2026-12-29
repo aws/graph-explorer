@@ -64,7 +64,10 @@ export const getStyles = ({
     }
   }
 
-  function addDefault(selector: string, style: { [key: string]: unknown }) {
+  function addDefault(
+    selector: string,
+    style: cytoscape.Css.Node | cytoscape.Css.Edge | { [key: string]: unknown },
+  ) {
     const stylesWithDefault = styles?.[selector]
       ? { ...style, ...styles?.[selector] }
       : style;
@@ -101,14 +104,14 @@ export const getStyles = ({
 
   // Selected overrides
   addDefault("node:selected", toCyNodeStyle(selectedNodeStyle));
-  addDefault("node.out-of-focus", toCyNodeStyle(outOfFocusNodeStyle));
+  addDefault("node.out-of-focus", outOfFocusNodeStyle);
 
   if (isSubwayLayout) {
     addDefault("edge:selected", toCyEdgeStyle(selectedSubwayEdgeStyles));
   } else {
     addDefault("edge:selected", toCyEdgeStyle(selectedEdgeStyle));
   }
-  addDefault("edge.out-of-focus", toCyEdgeStyle(outOfFocusEdgeStyle));
+  addDefault("edge.out-of-focus", outOfFocusEdgeStyle);
 
   rootStyles.push({
     selector: "node[__iconUrl]",

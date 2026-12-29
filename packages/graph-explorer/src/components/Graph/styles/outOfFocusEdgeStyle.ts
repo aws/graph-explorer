@@ -1,14 +1,12 @@
-import type { RenderedEdgeStyle } from "../Graph.model";
+import type cytoscape from "cytoscape";
 
-const outOfFocusEdgeStyle: Partial<RenderedEdgeStyle> = {
-  label: "",
-  lineColor: "#a0a0a0",
-  opacity: 0.2,
-  sourceArrowColor: "#a0a0a0",
-  targetArrowColor: "#a0a0a0",
-  transitionDuration: "200ms",
-  transitionProperty: "opacity",
-  width: 2,
+import { HIDDEN_LABEL_FONT_SIZE, OUT_OF_FOCUS_Z_INDEX } from "./outOfFocus";
+
+/** Fades an edge a Table View filter or a focus leaves out, in its own colors and width, with its label hidden. */
+const outOfFocusEdgeStyle: cytoscape.Css.Edge = {
+  opacity: 0.12,
+  "min-zoomed-font-size": HIDDEN_LABEL_FONT_SIZE,
+  "z-index": OUT_OF_FOCUS_Z_INDEX,
 };
 
 export default outOfFocusEdgeStyle;

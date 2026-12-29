@@ -2,10 +2,9 @@ import type {
   Badge,
   BadgeRenderer,
 } from "@/components/Graph/canvas/canvasBadges";
-import type { RenderedVertexId } from "@/core";
 
 const useNodeBadges = () => {
-  return (outOfFocusIds: Set<RenderedVertexId>): BadgeRenderer =>
+  return (outOfFocusIds: ReadonlySet<string>): BadgeRenderer =>
     (nodeData, boundingBox, { zoomLevel }) => {
       return [
         {
