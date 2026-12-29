@@ -303,6 +303,31 @@ describe("getDisplayValueForBundle", () => {
       );
     });
 
+    it("should apply the value transformer to scalar values only", () => {
+      const bundle = createPatchedResultBundle({
+        values: [
+          createResultScalar({ value: "john", name: "name" }),
+          createResultScalar({ value: "active" }),
+          createPatchedResultBundle({
+            name: "sub_bundle",
+            values: [createResultScalar({ value: "test" })],
+          }),
+        ],
+      });
+
+      const upperCaseTransformer = (text: string) => text.toUpperCase();
+      const identityTransformer = (text: string) => text;
+      const result = getDisplayValueForBundle(
+        bundle,
+        upperCaseTransformer,
+        identityTransformer,
+      );
+
+      expect(result).toBe(
+        `NAME: john${ASCII.NBSP}• active${ASCII.NBSP}• SUB_BUNDLE: [...]`,
+      );
+    });
+
     it("should work with identity transformer (no change)", () => {
       const bundle = createPatchedResultBundle({
         values: [

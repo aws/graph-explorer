@@ -47,7 +47,7 @@ export type SchemaStorageModel = {
   vertices: VertexTypeConfig[];
   /** Edge type configurations with their attributes. */
   edges: EdgeTypeConfig[];
-  /** RDF namespace prefixes for SPARQL connections. */
+  /** Namespace prefixes that shorten IRIs for display, for every query language. */
   prefixes?: PrefixTypeConfig[];
   /** Edge connections between node labels. */
   edgeConnections?: EdgeConnection[];
@@ -652,7 +652,7 @@ export function getSchemaUris(schema: {
   return result;
 }
 
-/** Updates the schema with any new vertex or edge types, any new attributes, and updates the generated prefixes for sparql connections. */
+/** Updates the schema with any new vertex or edge types, any new attributes, and updates the generated prefixes. */
 export function useUpdateSchemaFromEntities() {
   return useAtomCallback(
     useCallback((get, set, entities: Partial<Entities>) => {

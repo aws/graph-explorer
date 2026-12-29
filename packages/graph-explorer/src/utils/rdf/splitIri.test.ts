@@ -9,6 +9,13 @@ describe("splitIri", () => {
     expect(splitIri("")).toBeNull();
   });
 
+  it("returns null for strings without a scheme colon", () => {
+    expect(splitIri("Person/Employee")).toBeNull();
+    expect(splitIri("example.org/resource/London")).toBeNull();
+    expect(splitIri("//example.org/resource/London")).toBeNull();
+    expect(splitIri("example.org#Person")).toBeNull();
+  });
+
   it("returns null for URIs without a path or fragment value", () => {
     expect(splitIri("http://example.org/")).toBeNull();
     expect(splitIri("http://example.org")).toBeNull();

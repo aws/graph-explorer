@@ -88,6 +88,9 @@ export function createPatchedResultBundle({
  * - Bundles: "name: [...]" or just "[...]" if no name
  *
  * @param bundle - The bundle to format
+ * @param textTransformer - Transforms scalar and bundle names
+ * @param valueTransformer - Transforms scalar values, defaulting to
+ * `textTransformer`
  * @returns A formatted string with values separated by " • " (non-breaking
  * space + bullet)
  *
@@ -109,15 +112,17 @@ export function createPatchedResultBundle({
 export function getDisplayValueForBundle(
   bundle: PatchedResultBundle,
   textTransformer?: TextTransformer,
+  valueTransformer?: TextTransformer,
 ): string {
   const transform = textTransformer ?? (text => text);
+  const transformValue = valueTransformer ?? transform;
   return bundle.values
     .map(entity => {
       switch (entity.entityType) {
         case "scalar":
           return entity.name != null
-            ? `${transform(entity.name)}: ${transform(getDisplayValueForScalar(entity.value))}`
-            : transform(getDisplayValueForScalar(entity.value));
+            ? `${transform(entity.name)}: ${transformValue(getDisplayValueForScalar(entity.value))}`
+            : transformValue(getDisplayValueForScalar(entity.value));
         case "patched-vertex":
           return entity.name
             ? `${entity.name}: v(${entity.id})`

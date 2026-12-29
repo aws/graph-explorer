@@ -232,6 +232,47 @@ describe("useDisplayVertexFromVertex", () => {
     expect(displayVertex.displayTypes).toStrictEqual("example-class:bar");
   });
 
+  it.each<QueryEngine>(["gremlin", "openCypher"])(
+    "shortens IRI types and property names but keeps the IRI ID for %s",
+    queryEngine => {
+      const vertex = createVertex({
+        id: "http://www.example.com/resources#foo",
+        types: ["http://www.example.com/class#bar"],
+        attributes: {
+          "http://www.example.com/class#website": "http://www.example.com/a",
+        },
+      });
+      const schema = createRandomSchema();
+      schema.prefixes = [
+        {
+          prefix: "example" as RdfPrefix,
+          uri: "http://www.example.com/resources#" as IriNamespace,
+        },
+        {
+          prefix: "example-class" as RdfPrefix,
+          uri: "http://www.example.com/class#" as IriNamespace,
+        },
+      ];
+
+      const displayVertex = act(
+        vertex,
+        withSchemaAndConnection(schema, queryEngine),
+      );
+
+      expect(displayVertex.displayId).toStrictEqual(
+        "http://www.example.com/resources#foo",
+      );
+      expect(displayVertex.displayTypes).toStrictEqual("example-class:bar");
+      expect(displayVertex.attributes).toStrictEqual([
+        {
+          name: "http://www.example.com/class#website",
+          displayLabel: "example-class:website",
+          displayValue: "http://www.example.com/a",
+        },
+      ]);
+    },
+  );
+
   // Helpers
 
   function act(vertex: Vertex, initializeState?: (store: AppStore) => void) {

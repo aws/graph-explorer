@@ -15,6 +15,7 @@ import {
 
 import type { SavedConnection } from "./types";
 
+import { parseConnectionFile } from "./parseConnectionFile";
 import { prepareConnectionForExport } from "./prepareConnectionForExport";
 import { createConnectionId } from "./types";
 
@@ -164,13 +165,9 @@ describe("prepareConnectionForExport", () => {
     ]);
   });
 
-  test.each<{ queryEngine: QueryEngine; keepsPrefixes: boolean }>([
-    { queryEngine: "gremlin", keepsPrefixes: false },
-    { queryEngine: "openCypher", keepsPrefixes: false },
-    { queryEngine: "sparql", keepsPrefixes: true },
-  ])(
-    "keeps prefixes only for a SPARQL connection ($queryEngine)",
-    ({ queryEngine, keepsPrefixes }) => {
+  test.each<QueryEngine>(["gremlin", "openCypher", "sparql"])(
+    "keeps prefixes for a %s connection",
+    queryEngine => {
       const savedConnection = createRandomSavedConnection();
       savedConnection.connection = {
         ...savedConnection.connection!,
@@ -183,9 +180,7 @@ describe("prepareConnectionForExport", () => {
 
       const result = prepareConnectionForExport(savedConnection, schema);
 
-      expect(result.schema.prefixes).toEqual(
-        keepsPrefixes ? schema.prefixes : undefined,
-      );
+      expect(result.schema.prefixes).toStrictEqual(schema.prefixes);
     },
   );
 
@@ -212,6 +207,46 @@ describe("prepareConnectionForExport", () => {
 
     expect(result.schema.vertices.map(v => v.type)).toEqual([
       createVertexType("ActiveType"),
+    ]);
+  });
+});
+
+describe("backward compatibility: prefixes on a property graph export", () => {
+  // Before prefixing ran for every query language, the export dropped
+  // `schema.prefixes` from a Gremlin or openCypher connection, so those files
+  // have no `prefixes` key. Older builds parse `prefixes` with no query
+  // language check, so they read the new files too. Do not delete this
+  // without a migration.
+  test("imports a property graph file written without prefixes", () => {
+    const file = {
+      id: createConnectionId("88888888-8888-4888-8888-888888888888"),
+      displayLabel: "Older openCypher export",
+      connection: {
+        graphDbUrl: "https://neptune.example.com:8182",
+        queryEngine: "openCypher",
+        proxyConnection: true,
+      },
+      schema: { vertices: [], edges: [] },
+    };
+
+    expect(parseConnectionFile(file)?.schema.prefixes).toBeUndefined();
+  });
+
+  test("imports the prefixes a property graph export now writes", () => {
+    const savedConnection = createRandomSavedConnection();
+    savedConnection.connection = {
+      ...savedConnection.connection!,
+      queryEngine: "openCypher",
+    };
+    const prefix = createRandomPrefixTypeConfig();
+    const schema = { ...createRandomSchema(), prefixes: [prefix] };
+
+    const exported = JSON.parse(
+      JSON.stringify(prepareConnectionForExport(savedConnection, schema)),
+    );
+
+    expect(parseConnectionFile(exported)?.schema.prefixes).toStrictEqual([
+      prefix,
     ]);
   });
 });

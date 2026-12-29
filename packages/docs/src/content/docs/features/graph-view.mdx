@@ -29,7 +29,7 @@ The sidebar on the right of the graph has actions, configuration, and details fo
 - [**Filters panel**](#filters-panel) controls the display of nodes and edges that are already expanded in the Graph View. Click to hide or show nodes and edges.
 - [**Expand panel**](#expand-panel) provides controls and filters to help focus large neighbor expansions.
 - [**Styles panel**](#styles-panel) holds node and edge display options, such as color, icon, and the property to use for the displayed name, split across a **Nodes** tab and an **Edges** tab.
-- [**Namespaces panel (RDF only)**](#namespace-panel) shortens how resource URIs display in the app, using auto-generated prefixes, commonly used prefix libraries, or custom prefixes that you set. Custom prefixes take priority over common prefixes, and common prefixes take priority over auto-generated ones.
+- [**Namespaces panel**](#namespace-panel) shortens how URIs display in the app, using auto-generated prefixes, commonly used prefix libraries, or custom prefixes that you set. Custom prefixes take priority over common prefixes, and common prefixes take priority over auto-generated ones.
 
 Graph Explorer remembers the active panel, the sidebar width, and which views are toggled on for each browser tab, so two tabs can keep different sidebar and view setups side by side. When you reopen Graph Explorer after closing all tabs, it resumes the setup you most recently used.
 
@@ -102,7 +102,7 @@ On the **Edges** tab, you can customize each edge type in these ways:
 
 ### Namespace panel
 
-- Only visible in RDF connections
+- Works with every query language. For a Gremlin or openCypher connection, it shortens node labels, edge labels, and property names that are URIs. Node and edge IDs and property values display as written, so you can copy them into a query.
 - Displays any automatically generated namespace prefixes for the connection
 - Displays all the common prefixes that are built-in
 - Allows creation and management of any custom namespace prefixes
