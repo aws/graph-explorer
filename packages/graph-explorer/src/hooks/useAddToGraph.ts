@@ -14,9 +14,9 @@ import {
   toEdgeMap,
   toNodeMap,
   updateSchemaFromEntities,
-  useUpdateGraphSession,
   type Vertex,
 } from "@/core";
+import { useUpdateGraphSession } from "@/core/StateProvider/graphSession/useUpdateGraphSession";
 import { logger } from "@/utils";
 import { createDisplayError } from "@/utils/createDisplayError";
 

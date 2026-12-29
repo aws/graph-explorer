@@ -1,10 +1,11 @@
 import { atom } from "jotai";
 import { atomWithReset, RESET } from "jotai/utils";
 
-import { activeConnectionIdAtom, allGraphSessionsAtom } from "@/core";
 import { type LayoutName, optionalLayoutNameSchema } from "@/core/graphLayout";
 
 import type { EdgeId, VertexId } from "../../entities";
+
+import { activeConnectionIdAtom, allGraphSessionsAtom } from "../storageAtoms";
 
 /** A model for the graph data that is stored in local storage. */
 export type GraphSessionStorageModel = {

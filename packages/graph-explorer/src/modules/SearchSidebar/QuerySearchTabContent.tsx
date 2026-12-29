@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
-import { atomWithReset } from "jotai/utils";
 import { SendHorizonalIcon, SendHorizontalIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -25,16 +24,9 @@ import { useUpdateSchemaFromEntities } from "@/core";
 import { isCancellationError, logger } from "@/utils";
 
 import { SearchResultsList } from "./SearchResultsList";
+import { queryTextAtom } from "./searchSidebarAtoms";
 
 const querySchema = z.object({ query: z.string() });
-
-/**
- * Stores the current query text.
- *
- * This is used to restore the query text when the user switches tabs in the
- * sidebar, which forces React to create this view from scratch.
- */
-export const queryTextAtom = atomWithReset("");
 
 export function QuerySearchTabContent() {
   const queryText = useAtomValue(queryTextAtom);

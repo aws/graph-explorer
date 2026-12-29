@@ -1,5 +1,4 @@
 import { useAtom } from "jotai";
-import { atomWithReset } from "jotai/utils";
 import { CodeIcon, ListFilterIcon } from "lucide-react";
 
 import {
@@ -20,8 +19,7 @@ import { cn } from "@/utils";
 import { SidebarCloseButton } from "../SidebarCloseButton";
 import { FilterSearchTabContent } from "./FilterSearchTabContent";
 import { QuerySearchTabContent } from "./QuerySearchTabContent";
-
-export const selectedTabAtom = atomWithReset("filter");
+import { selectedTabAtom } from "./searchSidebarAtoms";
 
 export function SearchSidebarPanel() {
   const [selectedTab, setSelectedTab] = useAtom(selectedTabAtom);

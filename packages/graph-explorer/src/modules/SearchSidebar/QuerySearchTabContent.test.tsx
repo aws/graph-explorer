@@ -10,7 +10,8 @@ import { createQueryClient } from "@/core/queryClient";
 import { DatabaseTimeoutError } from "@/utils";
 import { DbState, FakeExplorer, TestProvider } from "@/utils/testing";
 
-import { QuerySearchTabContent, queryTextAtom } from "./QuerySearchTabContent";
+import { QuerySearchTabContent } from "./QuerySearchTabContent";
+import { queryTextAtom } from "./searchSidebarAtoms";
 
 function renderQuerySearchTabContent(explorer: FakeExplorer) {
   const store = getAppStore();

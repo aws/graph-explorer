@@ -18,7 +18,10 @@ import {
   vertexTypeStyleByTypeAtom,
   typeDisplayLabel,
 } from "@/core";
-import { type TextTransformer, textTransformSelector } from "@/hooks";
+import {
+  type TextTransformer,
+  textTransformSelector,
+} from "@/hooks/useTextTransform";
 import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /** Represents a vertex's display information after all transformations have been applied. */
