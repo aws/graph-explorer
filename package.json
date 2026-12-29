@@ -26,7 +26,7 @@
     "release:version": "node scripts/releaseVersion.ts"
   },
   "devDependencies": {
-    "@tanstack/eslint-plugin-query": "5.108.9",
+    "@tanstack/eslint-plugin-query": "5.108.10",
     "@types/node": "^24.19.5",
     "eslint-plugin-baseline-js": "0.7.8",
     "eslint-plugin-es-x": "10.1.0",
