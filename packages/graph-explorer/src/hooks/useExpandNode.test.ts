@@ -1,13 +1,26 @@
 // @vitest-environment happy-dom
 
+import { useQueryClient } from "@tanstack/react-query";
 import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { NeighborsResponse } from "@/connector";
+
+import { useActivateConnection } from "@/connections";
+import { edgeDetailsQuery, vertexDetailsQuery } from "@/connector";
 import {
+  activeConnectionIdAtom,
+  allGraphSessionsAtom,
   defaultNeighborExpansionLimitAtom,
   defaultNeighborExpansionLimitEnabledAtom,
+  edgesAtom,
+  getAppStore,
+  nodesAtom,
+  schemaAtom,
 } from "@/core";
 import {
+  createRandomSavedConnection,
+  createRandomSchema,
   createTestableEdge,
   createTestableVertex,
   DbState,
@@ -340,3 +353,148 @@ describe("useExpandNode", () => {
     });
   });
 });
+
+describe("useExpandNode across a connection switch", () => {
+  function setup() {
+    const explorerA = new FakeExplorer();
+    const connectionB = createRandomSavedConnection();
+    const dbState = new DbState(explorerA).addInactiveConnection(connectionB);
+
+    const vertexA = createTestableVertex();
+    const neighborA = createTestableVertex();
+    const edgeA = createTestableEdge()
+      .withSource(vertexA)
+      .withTarget(neighborA);
+    dbState.addTestableVertexToGraph(vertexA);
+    explorerA.addTestableEdge(edgeA);
+
+    // Hold connection A's neighbor response until the test releases it
+    const response = deferred<NeighborsResponse>();
+    vi.spyOn(explorerA, "fetchNeighbors").mockImplementation(
+      () => response.promise,
+    );
+
+    const { result } = renderHookWithState(
+      () => ({
+        expand: useExpandNode(),
+        activateConnection: useActivateConnection(),
+        client: useQueryClient(),
+      }),
+      dbState,
+    );
+    const store = getAppStore();
+
+    // Connection B has its own schema, so a leak into it is observable
+    const schemaB = createRandomSchema();
+    store.set(schemaAtom, prev => new Map(prev).set(connectionB.id, schemaB));
+
+    return {
+      result,
+      store,
+      explorerA,
+      connectionB,
+      schemaB,
+      vertexA,
+      neighborA,
+      edgeA,
+      release: () =>
+        response.resolve({
+          vertices: [neighborA.asVertex()],
+          edges: [edgeA.asEdge()],
+        }),
+    };
+  }
+
+  it("keeps connection A's neighbors off connection B after a single expand resolves", async () => {
+    const t = setup();
+
+    act(() => {
+      t.result.current.expand.expandNode({ vertexId: t.vertexA.id });
+    });
+    await waitFor(() => expect(t.explorerA.fetchNeighbors).toHaveBeenCalled());
+
+    act(() => {
+      t.result.current.activateConnection(t.connectionB.id);
+    });
+    expect(t.store.get(activeConnectionIdAtom)).toBe(t.connectionB.id);
+
+    act(() => {
+      t.release();
+    });
+    await waitFor(() => expect(t.result.current.expand.isPending).toBe(false));
+
+    expect.soft(t.store.get(nodesAtom)).toStrictEqual(new Map());
+    expect.soft(t.store.get(edgesAtom)).toStrictEqual(new Map());
+    expect
+      .soft(t.store.get(allGraphSessionsAtom).get(t.connectionB.id))
+      .toBeUndefined();
+    expect
+      .soft(t.store.get(schemaAtom).get(t.connectionB.id))
+      .toStrictEqual(t.schemaB);
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          vertexDetailsQuery(t.neighborA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          edgeDetailsQuery(t.edgeA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+  });
+
+  it("keeps connection A's neighbors off connection B after a multiple expand resolves", async () => {
+    const t = setup();
+
+    act(() => {
+      t.result.current.expand.expandNodes({ vertexIds: [t.vertexA.id] });
+    });
+    await waitFor(() => expect(t.explorerA.fetchNeighbors).toHaveBeenCalled());
+
+    act(() => {
+      t.result.current.activateConnection(t.connectionB.id);
+    });
+    expect(t.store.get(activeConnectionIdAtom)).toBe(t.connectionB.id);
+
+    act(() => {
+      t.release();
+    });
+    await waitFor(() => expect(t.result.current.expand.isPending).toBe(false));
+
+    expect.soft(t.store.get(nodesAtom)).toStrictEqual(new Map());
+    expect.soft(t.store.get(edgesAtom)).toStrictEqual(new Map());
+    expect
+      .soft(t.store.get(allGraphSessionsAtom).get(t.connectionB.id))
+      .toBeUndefined();
+    expect
+      .soft(t.store.get(schemaAtom).get(t.connectionB.id))
+      .toStrictEqual(t.schemaB);
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          vertexDetailsQuery(t.neighborA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+    expect
+      .soft(
+        t.result.current.client.getQueryData(
+          edgeDetailsQuery(t.edgeA.id).queryKey,
+        ),
+      )
+      .toBeUndefined();
+  });
+});
+
+/** A promise the test resolves by hand, to hold a database response. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>(r => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}

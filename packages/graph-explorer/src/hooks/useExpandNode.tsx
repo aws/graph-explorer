@@ -9,15 +9,17 @@ import {
   setEdgeDetailsQueryCache,
   setVertexDetailsQueryCache,
 } from "@/connector";
-import { getExplorer } from "@/connector/queries/helpers";
+import {
+  captureConnection,
+  getExplorer,
+  getStore,
+} from "@/connector/queries/helpers";
 import {
   defaultNeighborExpansionLimitAtom,
   defaultNeighborExpansionLimitEnabledAtom,
-  type Edge,
   type Entities,
   useFetchedNeighborsCallback,
   useNeighborsCallback,
-  type Vertex,
   type VertexId,
 } from "@/core";
 import { serverLogger } from "@/core/connector";
@@ -70,6 +72,7 @@ export default function useExpandNode() {
     },
     mutationFn: async (request: NeighborsRequest, { client, meta }) => {
       const explorer = getExplorer(meta);
+      const connection = captureConnection(getStore(meta));
 
       const expandPromise = fetchNeighbors(
         request,
@@ -90,6 +93,10 @@ export default function useExpandNode() {
       });
 
       const result = await expandPromise;
+
+      if (!connection.isActive()) {
+        return;
+      }
 
       // No neighbors to add
       if (result.vertices.length + result.edges.length <= 0) {
@@ -114,6 +121,7 @@ export default function useExpandNode() {
     },
     mutationFn: async (request: ExpandNodesRequest, { client, meta }) => {
       const explorer = getExplorer(meta);
+      const connection = captureConnection(getStore(meta));
       const { vertexIds, ...filters } = request;
 
       const expandPromise = (async () => {
@@ -129,26 +137,10 @@ export default function useExpandNode() {
           ),
         );
 
-        // Combine all results & update cache
-        const combinedVertices: Vertex[] = [];
-        const combinedEdges: Edge[] = [];
-
-        for (const result of results) {
-          for (const vertex of result.vertices) {
-            combinedVertices.push(vertex);
-            setVertexDetailsQueryCache(client, vertex);
-          }
-
-          for (const edge of result.edges) {
-            combinedEdges.push(edge);
-            setEdgeDetailsQueryCache(client, edge);
-          }
-        }
-
         return {
-          vertices: combinedVertices,
-          edges: combinedEdges,
-        };
+          vertices: results.flatMap(result => result.vertices),
+          edges: results.flatMap(result => result.edges),
+        } satisfies Entities;
       })();
 
       toast.promise(expandPromise, {
@@ -164,10 +156,18 @@ export default function useExpandNode() {
 
       const combined = await expandPromise;
 
+      if (!connection.isActive()) {
+        return;
+      }
+
       if (combined.vertices.length + combined.edges.length <= 0) {
         toast.info("No more neighbors to expand");
         return;
       }
+
+      // Update the vertex and edge details caches
+      combined.vertices.forEach(v => setVertexDetailsQueryCache(client, v));
+      combined.edges.forEach(e => setEdgeDetailsQueryCache(client, e));
 
       await addToGraph(combined);
 

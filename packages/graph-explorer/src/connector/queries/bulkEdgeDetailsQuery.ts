@@ -7,6 +7,7 @@ import { DEFAULT_BATCH_REQUEST_SIZE } from "@/utils";
 
 import { edgeDetailsQuery } from "./edgeDetailsQuery";
 import {
+  captureConnection,
   getExplorer,
   getStore,
   setEdgeDetailsQueryCache,
@@ -24,6 +25,7 @@ export function bulkEdgeDetailsQuery(
     queryFn: async ({ client, meta, signal }) => {
       const explorer = getExplorer(meta);
       const store = getStore(meta);
+      const connection = captureConnection(store);
 
       const shouldIgnoreCache = options?.ignoreCache ?? false;
 
@@ -59,6 +61,10 @@ export function bulkEdgeDetailsQuery(
             .then(r => r.edges),
         ),
       ).then(results => results.flat());
+
+      if (!connection.isActive()) {
+        return { edges: [...cachedEdges, ...edges] };
+      }
 
       // Update cache
       edges.forEach(e => setEdgeDetailsQueryCache(client, e));
