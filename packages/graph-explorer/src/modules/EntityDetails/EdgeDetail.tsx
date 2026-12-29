@@ -51,6 +51,7 @@ const EdgeDetail = ({ edge }: EdgeDetailProps) => {
             name: RESERVED_ID_PROPERTY,
             displayLabel: t("edge-id"),
             displayValue: edge.displayId,
+            displayValueIri: edge.displayIdIri,
           },
         ]
       : []),
@@ -58,26 +59,31 @@ const EdgeDetail = ({ edge }: EdgeDetailProps) => {
       name: RESERVED_TYPES_PROPERTY,
       displayLabel: t("edge-type"),
       displayValue: edge.displayTypes,
+      displayValueIri: edge.displayTypesIri,
     },
     {
       name: "sourceVertex",
       displayLabel: t("source-id"),
       displayValue: sourceVertex.displayId,
+      displayValueIri: sourceVertex.displayIdIri,
     },
     {
       name: "sourceVertexType",
       displayLabel: t("source-type"),
       displayValue: sourceVertex.displayTypes,
+      displayValueIri: sourceVertex.displayTypesIri,
     },
     {
       name: "targetVertex",
       displayLabel: t("target-id"),
       displayValue: targetVertex.displayId,
+      displayValueIri: targetVertex.displayIdIri,
     },
     {
       name: "targetVertexType",
       displayLabel: t("target-type"),
       displayValue: targetVertex.displayTypes,
+      displayValueIri: targetVertex.displayTypesIri,
     },
     ...edge.attributes,
   ];

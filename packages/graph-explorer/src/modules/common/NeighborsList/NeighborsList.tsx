@@ -5,6 +5,7 @@ import {
   Button,
   Chip,
   Tooltip,
+  IriTooltip,
   TooltipContent,
   TooltipTrigger,
   VertexIcon,
@@ -76,7 +77,9 @@ function NeighborTypeRow({
     <>
       <span className="flex items-center gap-2 font-medium break-all">
         <VertexIcon vertexStyle={vertexStyle} />
-        {op.label}
+        <IriTooltip iri={op.labelIri}>
+          <span>{op.label}</span>
+        </IriTooltip>
       </span>
       <Tooltip>
         <TooltipTrigger asChild>

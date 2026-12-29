@@ -102,6 +102,7 @@ const useFiltersConfig = () => {
       return {
         id: vertexConfig.type,
         text: vertexConfig.displayLabel,
+        textIri: vertexConfig.displayLabelIri,
         endAdornment: <VertexIconByType vertexType={vertexConfig.type} />,
       };
     },
@@ -112,6 +113,7 @@ const useFiltersConfig = () => {
       return {
         id: edgeConfig.type,
         text: edgeConfig.displayLabel,
+        textIri: edgeConfig.displayLabelIri,
         endAdornment: <EdgeIcon />,
       };
     },

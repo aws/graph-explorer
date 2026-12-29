@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  IriTooltip,
 } from "@/components";
 import { useSearchableAttributes } from "@/core";
 import useTranslations from "@/hooks/useTranslations";
@@ -53,6 +54,7 @@ function useAttributeOptions(selectedType: string) {
   const allSearchableAttributes = useSearchableAttributes(selectedType);
   return allSearchableAttributes.map(a => ({
     label: a.displayLabel,
+    labelIri: a.displayLabelIri,
     value: a.name,
   }));
 }
@@ -141,7 +143,9 @@ const NodeExpandFilters = ({
                                 key={option.value}
                                 value={option.value}
                               >
-                                {option.label}
+                                <IriTooltip iri={option.labelIri}>
+                                  <span>{option.label}</span>
+                                </IriTooltip>
                               </SelectItem>
                             ))}
                           </SelectContent>

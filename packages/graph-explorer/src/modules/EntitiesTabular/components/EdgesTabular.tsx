@@ -10,7 +10,7 @@ import {
   EmptyStateDescription,
   EmptyStateTitle,
 } from "@/components";
-import { makeIconToggleCell } from "@/components/Tabular/builders";
+import { makeIconToggleCell, makeIriCell } from "@/components/Tabular/builders";
 import { TabularEmptyBodyControls } from "@/components/Tabular/controls";
 import Tabular from "@/components/Tabular/Tabular";
 import {
@@ -40,11 +40,16 @@ function createEdgeForTable(
   return {
     id: edge.id,
     displayTypes: edge.displayTypes,
+    displayTypesIri: edge.displayTypesIri,
     displayName: edge.displayName,
     sourceDisplayId: source?.displayId ?? LABELS.MISSING_VALUE,
+    sourceDisplayIdIri: source?.displayIdIri,
     sourceDisplayTypes: source?.displayTypes ?? LABELS.MISSING_TYPE,
+    sourceDisplayTypesIri: source?.displayTypesIri,
     targetDisplayId: target?.displayId ?? LABELS.MISSING_VALUE,
+    targetDisplayIdIri: target?.displayIdIri,
     targetDisplayTypes: target?.displayTypes ?? LABELS.MISSING_TYPE,
+    targetDisplayTypesIri: target?.displayTypesIri,
   };
 }
 
@@ -52,6 +57,16 @@ function createEdgeForTable(
 type ToggleEdge = ReturnType<typeof createEdgeForTable> & {
   __is_visible: boolean;
 };
+
+const typesCell = makeIriCell<ToggleEdge>(row => row.displayTypesIri);
+const sourceIdCell = makeIriCell<ToggleEdge>(row => row.sourceDisplayIdIri);
+const sourceTypesCell = makeIriCell<ToggleEdge>(
+  row => row.sourceDisplayTypesIri,
+);
+const targetIdCell = makeIriCell<ToggleEdge>(row => row.targetDisplayIdIri);
+const targetTypesCell = makeIriCell<ToggleEdge>(
+  row => row.targetDisplayTypesIri,
+);
 
 interface EdgesTabularProps {
   ref?: React.Ref<TabularInstance<ToggleEdge>>;
@@ -87,6 +102,7 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
     {
       id: "edge-type",
       accessor: "displayTypes",
+      cellComponent: typesCell,
       label: t("edge-type"),
       overflow: "ellipsis",
       width: 160,
@@ -94,12 +110,14 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
     {
       id: "source-id",
       accessor: "sourceDisplayId",
+      cellComponent: sourceIdCell,
       label: t("source-id"),
       overflow: "ellipsis",
     },
     {
       id: "source-type",
       accessor: "sourceDisplayTypes",
+      cellComponent: sourceTypesCell,
       label: t("source-type"),
       overflow: "ellipsis",
       width: 130,
@@ -107,12 +125,14 @@ function EdgesTabular({ ref }: EdgesTabularProps) {
     {
       id: "target-id",
       accessor: "targetDisplayId",
+      cellComponent: targetIdCell,
       label: t("target-id"),
       overflow: "ellipsis",
     },
     {
       id: "target-type",
       accessor: "targetDisplayTypes",
+      cellComponent: targetTypesCell,
       label: t("target-type"),
       overflow: "ellipsis",
       width: 130,

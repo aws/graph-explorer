@@ -6,9 +6,12 @@ import { act } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
+
 import {
   activeConnectionIdAtom,
   type AppStore,
+  createVertexType,
   savedConnectionsAtom,
   schemaAtom,
   useSearchableAttributes,
@@ -18,7 +21,9 @@ import {
   createRandomSavedConnection,
   createRandomSchema,
   createRandomVertexTypeConfig,
+  DbState,
   renderHookWithJotai,
+  renderHookWithState,
 } from "@/utils/testing";
 
 import useKeywordSearch from "./useKeywordSearch";
@@ -189,7 +194,7 @@ describe("useKeywordSearch", () => {
           value: SEARCH_TOKENS.ALL_ATTRIBUTES,
           label: "All string datatype properties",
         },
-        { value: "rdfs:label", label: "rdfs:label" },
+        { value: "rdfs:label", label: "rdfs:label", labelIri: undefined },
       ]);
     });
   });
@@ -400,5 +405,46 @@ describe("useKeywordSearch", () => {
 
       expect(result.current.attributes).toBe(firstAttributes);
     });
+  });
+
+  describe("shortened IRIs in the pickers", () => {
+    it.each<QueryEngine>(["gremlin", "openCypher", "sparql"])(
+      "carries the full IRI of shortened types and properties for %s",
+      queryEngine => {
+        const state = new DbState();
+        state.activeConnection.connection!.queryEngine = queryEngine;
+        state.activeSchema.prefixes = [
+          {
+            prefix: "ont" as RdfPrefix,
+            uri: "http://example.org/ont#" as IriNamespace,
+          },
+        ];
+        const vtConfig = createRandomVertexTypeConfig();
+        vtConfig.type = createVertexType("http://example.org/ont#Person");
+        vtConfig.attributes = [
+          { name: "http://example.org/ont#name", dataType: "String" },
+        ];
+        state.activeSchema.vertices = [vtConfig];
+
+        const { result } = renderHookWithState(() => useKeywordSearch(), state);
+
+        expect(
+          result.current.vertexOptions.find(o => o.value === vtConfig.type),
+        ).toStrictEqual({
+          label: "ont:Person",
+          labelIri: "http://example.org/ont#Person",
+          value: vtConfig.type,
+        });
+        expect(
+          result.current.attributesOptions.find(
+            o => o.value === "http://example.org/ont#name",
+          ),
+        ).toStrictEqual({
+          label: "ont:name",
+          labelIri: "http://example.org/ont#name",
+          value: "http://example.org/ont#name",
+        });
+      },
+    );
   });
 });

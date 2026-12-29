@@ -5,6 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { Provider } from "jotai";
 import { MemoryRouter } from "react-router";
 
+import { TooltipProvider } from "@/components/Tooltip";
 import { type AppStore, getAppStore } from "@/core";
 import { createQueryClient } from "@/core/queryClient";
 
@@ -30,7 +31,10 @@ export function TestProvider({
   return (
     <QueryClientProvider client={client}>
       <Provider store={store}>
-        <MemoryRouter initialEntries={initialEntries}>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={initialEntries}>
+          {/* The app mounts one for every route, so a tooltip works anywhere */}
+          <TooltipProvider>{children}</TooltipProvider>
+        </MemoryRouter>
       </Provider>
     </QueryClientProvider>
   );

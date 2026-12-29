@@ -25,6 +25,7 @@ export default function NodeDetail({ node }: VertexDetailProps) {
             name: RESERVED_TYPES_PROPERTY,
             displayLabel: t("node-type"),
             displayValue: node.displayTypes,
+            displayValueIri: node.displayTypesIri,
           },
         ]
       : [];
@@ -35,6 +36,7 @@ export default function NodeDetail({ node }: VertexDetailProps) {
       // Blank node IDs are not standard IDs, so they get a custom label
       displayLabel: node.isBlankNode ? LABELS.BLANK_NODE_ID : t("node-id"),
       displayValue: node.displayId,
+      displayValueIri: node.displayIdIri,
     },
     ...displayTypes,
     ...node.attributes,

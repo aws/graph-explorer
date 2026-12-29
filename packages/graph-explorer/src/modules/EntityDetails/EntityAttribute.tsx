@@ -2,6 +2,7 @@ import type { ComponentPropsWithoutRef } from "react";
 
 import type { DisplayAttribute } from "@/core";
 
+import { IriTooltip } from "@/components";
 import { cn } from "@/utils";
 
 export type EntityAttributeProps = {
@@ -20,10 +21,14 @@ export default function EntityAttribute({
       {...props}
     >
       <div className="text-muted-foreground text-sm text-balance break-words">
-        {attribute.displayLabel}
+        <IriTooltip iri={attribute.displayLabelIri}>
+          <span>{attribute.displayLabel}</span>
+        </IriTooltip>
       </div>
       <div className="text-foreground font-medium text-balance break-words">
-        {attribute.displayValue}
+        <IriTooltip iri={attribute.displayValueIri}>
+          <span>{attribute.displayValue}</span>
+        </IriTooltip>
       </div>
     </li>
   );

@@ -27,6 +27,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name,
       displayLabel: name,
+      displayLabelIri: undefined,
       displayValue: value,
     });
   });
@@ -38,6 +39,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name,
       displayLabel: name,
+      displayLabelIri: undefined,
       displayValue: LABELS.EMPTY_VALUE,
     });
   });
@@ -49,6 +51,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name,
       displayLabel: name,
+      displayLabelIri: undefined,
       displayValue: getDisplayValueForScalar(value),
     });
   });
@@ -60,6 +63,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name,
       displayLabel: name,
+      displayLabelIri: undefined,
       displayValue: String(value),
     });
   });
@@ -71,6 +75,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name,
       displayLabel: name,
+      displayLabelIri: undefined,
       displayValue: formatDate(value),
     });
   });
@@ -88,6 +93,7 @@ describe("mapToDisplayAttribute", () => {
     expect(displayAttribute).toStrictEqual({
       name: config.name,
       displayLabel: "prefixed value",
+      displayLabelIri: config.name,
       displayValue: value,
     });
   });

@@ -13,6 +13,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  IriTooltip,
 } from "@/components";
 import {
   createEdgeConnectionId,
@@ -115,7 +116,11 @@ export function PropertiesDetails({
                 key={attr.name}
                 className="flex flex-wrap items-center justify-between gap-2"
               >
-                <DetailsValue>{attr.displayLabel}</DetailsValue>
+                <DetailsValue>
+                  <IriTooltip iri={attr.displayLabelIri}>
+                    <span>{attr.displayLabel}</span>
+                  </IriTooltip>
+                </DetailsValue>
                 <div className="text-muted-foreground bg-muted border-neutral-subtle-hover place-self-end rounded-md border px-2 py-1.5 text-right font-mono text-sm leading-none lowercase">
                   {attr.dataType}
                 </div>
@@ -202,9 +207,13 @@ export function EdgeConnectionRow({
  *
  * The `data-selected` styling lives only on the span branch: a button is rendered
  * only when the type is not selected, so it never needs the selected variants.
+ *
+ * A type a namespace prefix shortened shows its full `iri` in the tooltip. The
+ * button already has one, so the IRI joins it rather than nesting a second.
  */
 function ClickableTypeText({
   label,
+  iri,
   selected,
   onClick,
   className,
@@ -212,6 +221,7 @@ function ClickableTypeText({
   children,
 }: {
   label: string;
+  iri: string | undefined;
   selected: boolean;
   onClick?: () => void;
   className?: string;
@@ -220,13 +230,15 @@ function ClickableTypeText({
 }) {
   if (selected || !onClick) {
     return (
-      <span
-        className={className}
-        data-selected={selected ? true : undefined}
-        style={style}
-      >
-        {children}
-      </span>
+      <IriTooltip iri={iri}>
+        <span
+          className={className}
+          data-selected={selected ? true : undefined}
+          style={style}
+        >
+          {children}
+        </span>
+      </IriTooltip>
     );
   }
 
@@ -245,7 +257,10 @@ function ClickableTypeText({
           {children}
         </button>
       </TooltipTrigger>
-      <TooltipContent>Change selection to {label}</TooltipContent>
+      <TooltipContent>
+        Change selection to {label}
+        {iri ? <div className="break-all">{iri}</div> : null}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -259,11 +274,12 @@ function EdgeTypeText({
   selected: boolean;
   onClick?: () => void;
 }) {
-  const { displayLabel } = useDisplayEdgeTypeConfig(edgeType);
+  const { displayLabel, displayLabelIri } = useDisplayEdgeTypeConfig(edgeType);
 
   return (
     <ClickableTypeText
       label={displayLabel}
+      iri={displayLabelIri}
       selected={selected}
       onClick={onClick}
       className="data-selected:text-foreground italic data-selected:font-semibold"
@@ -283,11 +299,13 @@ function VertexTypeText({
   onClick?: () => void;
 }) {
   const style = useVertexStyle(vertexType);
-  const { displayLabel } = useDisplayVertexTypeConfig(vertexType);
+  const { displayLabel, displayLabelIri } =
+    useDisplayVertexTypeConfig(vertexType);
 
   return (
     <ClickableTypeText
       label={displayLabel}
+      iri={displayLabelIri}
       selected={selected}
       onClick={onClick}
       className="data-selected:text-foreground underline decoration-2 underline-offset-4 data-selected:font-semibold"

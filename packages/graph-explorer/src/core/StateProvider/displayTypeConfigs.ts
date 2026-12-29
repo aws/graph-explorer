@@ -15,7 +15,11 @@ import {
   type VertexTypeConfig,
   vertexTypeConfigSelector,
 } from "@/core";
-import { type TextTransformer, textTransformSelector } from "@/hooks";
+import {
+  iriIfShortened,
+  type TextTransformer,
+  textTransformSelector,
+} from "@/hooks";
 import { LABELS, SEARCH_TOKENS } from "@/utils";
 
 import { sortAttributeByName } from "./sortAttributeByName";
@@ -23,18 +27,24 @@ import { sortAttributeByName } from "./sortAttributeByName";
 export type DisplayVertexTypeConfig = {
   type: VertexType;
   displayLabel: string;
+  /** The full type, set only when a namespace prefix shortened `displayLabel`. */
+  displayLabelIri?: string;
   attributes: DisplayConfigAttribute[];
 };
 
 export type DisplayEdgeTypeConfig = {
   type: EdgeType;
   displayLabel: string;
+  /** The full type, set only when a namespace prefix shortened `displayLabel`. */
+  displayLabelIri?: string;
   attributes: DisplayConfigAttribute[];
 };
 
 export type DisplayConfigAttribute = {
   name: string;
   displayLabel: string;
+  /** The full attribute name, set only when a namespace prefix shortened `displayLabel`. */
+  displayLabelIri?: string;
   dataType: string;
   isSearchable: boolean;
 };
@@ -165,13 +175,30 @@ export const displayEdgeTypeConfigsSelector = atom(get => {
   );
 });
 
-/** The label a type is shown by: the user's display label, otherwise the transformed type name. */
+/** The label a type is shown by, and the full IRI when a namespace prefix shortened it. */
+export type TypeDisplayLabel = Pick<
+  DisplayVertexTypeConfig,
+  "displayLabel" | "displayLabelIri"
+>;
+
+/**
+ * The label a type is shown by: the user's display label, otherwise the
+ * transformed type name. Only the transformed name can carry an IRI, since a
+ * label the user typed is not shortening.
+ */
 export function typeDisplayLabel(
   type: VertexType | EdgeType,
   displayLabel: string | undefined,
   textTransform: TextTransformer,
-): string {
-  return displayLabel || textTransform(type) || LABELS.MISSING_TYPE;
+): TypeDisplayLabel {
+  if (displayLabel) {
+    return { displayLabel, displayLabelIri: undefined };
+  }
+  const transformed = textTransform(type);
+  return {
+    displayLabel: transformed || LABELS.MISSING_TYPE,
+    displayLabelIri: iriIfShortened(type, transformed),
+  };
 }
 
 export function mapToDisplayVertexTypeConfig(
@@ -179,25 +206,11 @@ export function mapToDisplayVertexTypeConfig(
   displayLabel: string | undefined,
   textTransform: TextTransformer,
 ): DisplayVertexTypeConfig {
-  const attributes: DisplayConfigAttribute[] = typeConfig.attributes
-    .map(attr => ({
-      name: attr.name,
-      displayLabel: textTransform(attr.name),
-      dataType: attr.dataType ?? LABELS.MISSING_TYPE,
-      isSearchable: isAttributeSearchable(attr),
-    }))
-    .toSorted(sortAttributeByName);
-
-  const result: DisplayVertexTypeConfig = {
+  return {
     type: typeConfig.type,
-    displayLabel: typeDisplayLabel(
-      typeConfig.type,
-      displayLabel,
-      textTransform,
-    ),
-    attributes,
+    ...typeDisplayLabel(typeConfig.type, displayLabel, textTransform),
+    attributes: mapToDisplayConfigAttributes(typeConfig, textTransform),
   };
-  return result;
 }
 
 export function mapToDisplayEdgeTypeConfig(
@@ -205,25 +218,29 @@ export function mapToDisplayEdgeTypeConfig(
   displayLabel: string | undefined,
   textTransform: TextTransformer,
 ): DisplayEdgeTypeConfig {
-  const attributes: DisplayConfigAttribute[] = typeConfig.attributes
-    .map(attr => ({
-      name: attr.name,
-      displayLabel: textTransform(attr.name),
-      dataType: attr.dataType ?? LABELS.MISSING_TYPE,
-      isSearchable: isAttributeSearchable(attr),
-    }))
-    .toSorted(sortAttributeByName);
-
-  const result: DisplayEdgeTypeConfig = {
+  return {
     type: typeConfig.type,
-    displayLabel: typeDisplayLabel(
-      typeConfig.type,
-      displayLabel,
-      textTransform,
-    ),
-    attributes,
+    ...typeDisplayLabel(typeConfig.type, displayLabel, textTransform),
+    attributes: mapToDisplayConfigAttributes(typeConfig, textTransform),
   };
-  return result;
+}
+
+function mapToDisplayConfigAttributes(
+  typeConfig: VertexTypeConfig | EdgeTypeConfig,
+  textTransform: TextTransformer,
+): DisplayConfigAttribute[] {
+  return typeConfig.attributes
+    .map(attr => {
+      const displayLabel = textTransform(attr.name);
+      return {
+        name: attr.name,
+        displayLabel,
+        displayLabelIri: iriIfShortened(attr.name, displayLabel),
+        dataType: attr.dataType ?? LABELS.MISSING_TYPE,
+        isSearchable: isAttributeSearchable(attr),
+      };
+    })
+    .toSorted(sortAttributeByName);
 }
 
 function isAttributeSearchable(attribute: AttributeConfig) {

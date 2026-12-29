@@ -2,6 +2,7 @@ import { BracketsIcon } from "lucide-react";
 
 import {
   CollapsibleContent,
+  IriTooltip,
   SearchResultCollapsible,
   SearchResultCollapsibleTrigger,
   SearchResultSubtitle,
@@ -12,7 +13,7 @@ import {
   getDisplayValueForBundle,
   type PatchedResultBundle,
 } from "@/connector/entities";
-import { useTextTransform, useValueTransform } from "@/hooks";
+import { iriIfShortened, useTextTransform, useValueTransform } from "@/hooks";
 
 import { createEntityKey, EntitySearchResult } from "./EntitySearchResult";
 
@@ -25,11 +26,18 @@ export function BundleSearchResult({
 }) {
   const textTransformer = useTextTransform();
   const valueTransform = useValueTransform();
-  const title = bundle.name ? textTransformer(bundle.name) : bundle.name;
+  const name = bundle.name ?? "";
+  const title = textTransformer(name);
+  const titleIri = iriIfShortened(name, title);
   const subtitle = getDisplayValueForBundle(
     bundle,
     textTransformer,
     valueTransform,
+  );
+  // Without transforms, every name and value in the bundle shows as written
+  const subtitleIri = iriIfShortened(
+    getDisplayValueForBundle(bundle),
+    subtitle,
   );
 
   return (
@@ -39,8 +47,18 @@ export function BundleSearchResult({
           <BracketsIcon className="size-5" />
         </SearchResultSymbol>
         <div>
-          {title && <SearchResultTitle>{title}</SearchResultTitle>}
-          <SearchResultSubtitle>{subtitle}</SearchResultSubtitle>
+          {title && (
+            <SearchResultTitle>
+              <IriTooltip iri={titleIri}>
+                <span>{title}</span>
+              </IriTooltip>
+            </SearchResultTitle>
+          )}
+          <SearchResultSubtitle>
+            <IriTooltip iri={subtitleIri}>
+              <span>{subtitle}</span>
+            </IriTooltip>
+          </SearchResultSubtitle>
         </div>
       </SearchResultCollapsibleTrigger>
       <CollapsibleContent>

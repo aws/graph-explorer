@@ -27,6 +27,7 @@ export default function useNeighborsOptions(
 
       return {
         label: vtConfig.displayLabel,
+        labelIri: vtConfig.displayLabelIri,
         value: vtConfig.type,
         isDisabled: neighbors.unfetched === 0,
         config: vtConfig,

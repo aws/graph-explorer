@@ -1,19 +1,19 @@
-import type { EdgeStyle, VertexStyle } from "@/core";
 import type { TextTransformer } from "@/hooks";
 
-import { LABELS, RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
+import { type EdgeStyle, typeDisplayLabel, type VertexStyle } from "@/core";
+import { RESERVED_ID_PROPERTY, RESERVED_TYPES_PROPERTY } from "@/utils";
 
 /**
- * The type-line text for a style preview: the display-type override, or the
- * transformed type (SPARQL IRIs become prefixed), falling back to the
- * missing-type label. Matches the canvas derivation in `displayTypeConfigs.ts`
- * so a preview reads the same as the node badge / edge label it stands in for.
+ * The type-line text for a style preview, derived by `typeDisplayLabel` like
+ * the canvas, so a preview reads the same as the node badge / edge label it
+ * stands in for.
  */
 function typeText(
   style: VertexStyle | EdgeStyle,
   transform: TextTransformer,
 ): string {
-  return style.displayLabel || transform(style.type) || LABELS.MISSING_TYPE;
+  return typeDisplayLabel(style.type, style.displayLabel, transform)
+    .displayLabel;
 }
 
 /**
