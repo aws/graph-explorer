@@ -111,7 +111,7 @@ function asSentence(text: string): string {
  * @param error Any thrown error or error response.
  * @returns A `DisplayError` that contains a title and message.
  */
-export function createDisplayError(error: any): DisplayError {
+export function createDisplayError(error: unknown): DisplayError {
   const data: unknown =
     error instanceof NetworkError
       ? error.data

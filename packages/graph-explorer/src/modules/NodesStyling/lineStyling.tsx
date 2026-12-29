@@ -7,7 +7,7 @@ import {
   type SelectOption,
 } from "@/components";
 
-const Wrapper = ({ children }: PropsWithChildren<any>) => (
+const Wrapper = ({ children }: PropsWithChildren) => (
   <div
     style={{
       display: "flex",

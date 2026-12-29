@@ -24,6 +24,9 @@ import TabularControlsProvider from "@/components/Tabular/TabularControlsProvide
 import { useViewToggles } from "@/core";
 import useTranslations from "@/hooks/useTranslations";
 
+import type { ToggleEdge } from "./components/EdgesTabular";
+import type { ToggleVertex } from "./components/NodesTabular";
+
 import { EdgesTabular, NodesTabular } from "./components";
 
 const TableId = {
@@ -37,12 +40,10 @@ function EntitiesTabular() {
 
   const [selectedTable, setSelectedTable] = useState<TableId>(TableId.nodes);
   // Store tabular instances to allow use external tabular controls in the header
-  const [nodeInstance, setNodeInstance] = useState<TabularInstance<any> | null>(
-    null,
-  );
-  const [edgeInstance, setEdgeInstance] = useState<TabularInstance<any> | null>(
-    null,
-  );
+  const [nodeInstance, setNodeInstance] =
+    useState<TabularInstance<ToggleVertex> | null>(null);
+  const [edgeInstance, setEdgeInstance] =
+    useState<TabularInstance<ToggleEdge> | null>(null);
   const tableList = [
     {
       id: TableId.nodes,

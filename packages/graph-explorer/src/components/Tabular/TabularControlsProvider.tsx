@@ -8,29 +8,23 @@ import {
   useState,
 } from "react";
 
-import type { TabularInstance } from "./helpers/tableInstanceToTabularInstance";
+import type { AnyTabularInstance } from "./helpers/tableInstanceToTabularInstance";
 
-type TabularContextValue<T extends object> = {
+type TabularContextValue = {
   tableRef: RefObject<HTMLDivElement | null>;
-  instance: TabularInstance<T>;
+  instance: AnyTabularInstance;
   headerControlsRef: RefObject<HTMLDivElement | null>;
   headerControlsPosition?: string;
   setHeaderControlsPosition(position: CSSProperties["position"]): void;
   disablePagination?: boolean;
 };
 
-const createTabularContext = <T extends object = any>(
-  defaultValue: TabularContextValue<T>,
-) => {
-  return createContext<TabularContextValue<T>>(defaultValue);
-};
+const TabularContext = createContext<TabularContextValue>(undefined!);
 
-const TabularContext = createTabularContext(undefined!);
-
-const TabularControlsProvider = <T extends object>({
+const TabularControlsProvider = ({
   tabularInstance,
   children,
-}: PropsWithChildren<{ tabularInstance: TabularInstance<T> }>) => {
+}: PropsWithChildren<{ tabularInstance: AnyTabularInstance }>) => {
   const tableRef = useRef<HTMLDivElement | null>(null);
   const headerControlsRef = useRef<HTMLDivElement | null>(null);
   const [headerControlsPosition, setHeaderControlsPosition] =

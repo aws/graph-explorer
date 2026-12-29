@@ -58,8 +58,6 @@ declare global {
   type PartiallyDeepRequired<T, Keys extends keyof T> = T &
     DeepRequired<Pick<T, Keys>>;
 
-  type ValuesOf<T extends any[]> = T[number];
-
   /**
    * This allows to create actions types for reducers.
    * Example:

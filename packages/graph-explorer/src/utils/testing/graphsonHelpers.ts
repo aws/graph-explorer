@@ -226,7 +226,7 @@ function createGVertexProperties(
     createGVertexProperty(key, createGValue(value)),
   );
 
-  const result = {} as Record<string, any>;
+  const result: GVertex["@value"]["properties"] = {};
   mapped.forEach(prop => {
     result[prop["@value"].label] = [prop];
   });

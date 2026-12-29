@@ -16,9 +16,9 @@ const HTTP_STATUS_TEXT: Record<number, string> = {
 export class NetworkError extends Error {
   statusCode: number;
   statusText: string | undefined;
-  data: any;
+  data: unknown;
 
-  constructor(message: string, statusCode: number, data: any) {
+  constructor(message: string, statusCode: number, data: unknown) {
     super(message);
     this.name = "NetworkError";
     this.statusCode = statusCode;

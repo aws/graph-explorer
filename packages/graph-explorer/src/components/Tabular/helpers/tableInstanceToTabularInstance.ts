@@ -146,6 +146,12 @@ export type TabularInstance<T extends object> = {
   initialHiddenColumns: Array<IdType<T>>;
 };
 
+/**
+ * A `TabularInstance` whose row type isn't known, for code that holds the instance of whichever table is shown. `TabularInstance` is invariant in its row type, because react-table's types take the row type in both argument and return positions, so no single row type accepts every table.
+ */
+// oxlint-disable-next-line typescript/no-explicit-any -- no row type is assignable from every TabularInstance; see above
+export type AnyTabularInstance = TabularInstance<any>;
+
 type TabularInstanceProps<T extends object> = Pick<
   TabularProps<T>,
   | "data"

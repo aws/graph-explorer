@@ -420,7 +420,7 @@ describe("parseExportedGraph", () => {
     const exportedGraph = createRandomExportedGraph();
     const malformed = {
       ...exportedGraph,
-      data: { ...exportedGraph.data, vertices: [false, true] as any },
+      data: { ...exportedGraph.data, vertices: [false, true] },
     };
 
     const error = await parseExportedGraph(toGraphFileBlob(malformed)).catch(

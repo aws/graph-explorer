@@ -64,7 +64,10 @@ function Button({
   asChild = false,
   ...props
 }: ButtonProps) {
-  const Component = asChild ? (Slot.Root as any) : "button";
+  // Slot types its props for any element because it passes them to the caller's child, which here takes button props.
+  const Component = asChild
+    ? (Slot.Root as React.ElementType<React.ComponentPropsWithRef<"button">>)
+    : "button";
   const content = (
     <Component
       data-slot="button"

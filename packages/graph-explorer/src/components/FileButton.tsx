@@ -79,7 +79,8 @@ export const FileButton = ({
   }));
 
   // Use the child as the component, or fall back to a button
-  const Component = asChild ? (Slot.Root as any) : Button;
+  // Slot types its props for any element because it passes them to the caller's child, which here takes button props.
+  const Component = asChild ? (Slot.Root as typeof Button) : Button;
 
   return (
     <>

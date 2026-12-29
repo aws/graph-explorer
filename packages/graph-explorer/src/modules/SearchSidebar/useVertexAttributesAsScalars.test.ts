@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { createResultScalar } from "@/connector/entities";
 import {
+  createVertex,
   createVertexId,
   createVertexType,
   type DisplayAttribute,
@@ -42,9 +43,7 @@ describe("useVertexAttributesAsScalars", () => {
       },
     ] as DisplayAttribute[],
     isBlankNode: false,
-    original: {
-      types: ["Person"],
-    } as any,
+    original: createVertex({ id: "vertex-1", types: ["Person"] }),
   };
 
   beforeEach(() => {
@@ -130,9 +129,6 @@ describe("useVertexAttributesAsScalars", () => {
       const blankNodeVertex = {
         ...vertex,
         isBlankNode: true,
-        original: {
-          types: ["Person"],
-        } as any,
       };
 
       const { result } = renderHookWithState(
@@ -154,9 +150,6 @@ describe("useVertexAttributesAsScalars", () => {
     const vertexWithNoAttributes = {
       ...vertex,
       attributes: [],
-      original: {
-        types: ["Person"],
-      } as any,
     };
 
     const { result } = renderHookWithState(
@@ -182,7 +175,7 @@ describe("useVertexAttributesAsScalars", () => {
       displayDescription: "A person",
       attributes: [],
       isBlankNode: false,
-      original: { types: [] } as any,
+      original: createVertex({ id: "vertex-1" }),
     };
 
     const { result } = renderHookWithState(

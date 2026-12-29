@@ -1,7 +1,7 @@
 import { createRandomUrlString } from "@shared/utils/testing";
 import { describe, expect, test, vi } from "vite-plus/test";
 
-import { createVertex } from "@/core";
+import { createVertex, createVertexId } from "@/core";
 import {
   createQuadBindingsForEntities,
   createQuadSparqlResponse,
@@ -242,10 +242,10 @@ describe("fetchNeighbors", () => {
   test("should pass request parameters to oneHopNeighborsTemplate", async () => {
     // Arrange
     const request: SPARQLNeighborsRequest = {
-      resourceURI: createRandomUrlString() as any,
+      resourceURI: createVertexId(createRandomUrlString()),
       subjectClasses: [createRandomUrlString()],
       attributeFilters: [{ name: "http://example.com/name", value: "test" }],
-      excludedVertices: new Set([createRandomUrlString() as any]),
+      excludedVertices: new Set([createVertexId(createRandomUrlString())]),
       limit: 10,
     };
 
