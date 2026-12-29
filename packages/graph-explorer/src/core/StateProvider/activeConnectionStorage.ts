@@ -54,3 +54,14 @@ export function createActiveConnectionIdAtom({
     sessionStorage,
   });
 }
+
+/**
+ * This tab's stored active connection id.
+ *
+ * The graph canvas, its graph session, and the restore offer belong to the
+ * active connection, so changing the id must reset them. Only
+ * `useActivateConnection` writes this atom, and lint keeps every other app
+ * file from importing it. Everything else reads `activeConnectionIdAtom`,
+ * which is read-only.
+ */
+export const activeConnectionIdStorageAtom = createActiveConnectionIdAtom();

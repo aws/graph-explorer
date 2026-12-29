@@ -1,3 +1,5 @@
+import { atom } from "jotai";
+
 import type { ConnectionId, SavedConnection } from "@/connections";
 
 // Deep import: the `@/connections` barrel re-exports modules that import
@@ -13,7 +15,7 @@ import type { EdgeStyleStorage, VertexStyleStorage } from "./graphStyles";
 import type { SchemaStorageModel } from "./schema";
 
 import { storedPositiveWholeNumberSchema } from "../positiveWholeNumber";
-import { createActiveConnectionIdAtom } from "./activeConnectionStorage";
+import { activeConnectionIdStorageAtom } from "./activeConnectionStorage";
 import { atomWithLocalForage, reconcileMapByKey } from "./atomWithLocalForage";
 import { transformEdgeStyles } from "./edgeStylesTransform";
 import {
@@ -61,7 +63,14 @@ export async function loadPersistedState(): Promise<void> {
   }
 }
 
-export const activeConnectionIdAtom = createActiveConnectionIdAtom();
+/**
+ * This tab's active connection id, read-only. Change it with
+ * `useActivateConnection`, which also resets the state that belongs to the
+ * active connection.
+ */
+export const activeConnectionIdAtom = atom(get =>
+  get(activeConnectionIdStorageAtom),
+);
 
 export const savedConnectionsAtom = atomWithLocalForage<
   Map<ConnectionId, SavedConnection>

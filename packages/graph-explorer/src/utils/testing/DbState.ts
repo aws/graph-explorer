@@ -3,7 +3,6 @@ import type { Explorer } from "@/connector";
 import type { SchemaViewLayout } from "@/core/StateProvider/schemaViewLayoutDefaults";
 
 import {
-  activeConnectionIdAtom,
   allGraphSessionsAtom,
   allowLoggingDbQueryAtom,
   type AppStore,
@@ -36,6 +35,7 @@ import {
   userVertexStylesAtom,
   type VertexType,
 } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 
 import { createMockExplorer } from "./createMockExplorer";
 import {
@@ -267,7 +267,7 @@ export class DbState {
       store.set(schemaAtom, new Map());
     }
     store.set(
-      activeConnectionIdAtom,
+      activeConnectionIdStorageAtom,
       this.#hasActiveConnection ? this.activeConnection.id : null,
     );
 

@@ -7,11 +7,9 @@ import { describe, expect, test } from "vite-plus/test";
 
 import type { SavedConnection } from "@/connections";
 
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { displayVertexTypeConfigsSelector } from "@/core/StateProvider/displayTypeConfigs";
-import {
-  activeConnectionIdAtom,
-  savedConnectionsAtom,
-} from "@/core/StateProvider/storageAtoms";
+import { savedConnectionsAtom } from "@/core/StateProvider/storageAtoms";
 import {
   createRandomSavedConnection,
   DbState,
@@ -36,7 +34,7 @@ function connectionWithEngine(queryEngine: QueryEngine): SavedConnection {
 function storeWithActiveConnection(connection: SavedConnection) {
   const store = createStore();
   store.set(savedConnectionsAtom, new Map([[connection.id, connection]]));
-  store.set(activeConnectionIdAtom, connection.id);
+  store.set(activeConnectionIdStorageAtom, connection.id);
   return store;
 }
 
@@ -57,7 +55,7 @@ describe("activeSavedConnectionSelector", () => {
     const deletedConnection = createRandomSavedConnection();
     const store = createStore();
     store.set(savedConnectionsAtom, new Map());
-    store.set(activeConnectionIdAtom, deletedConnection.id);
+    store.set(activeConnectionIdStorageAtom, deletedConnection.id);
 
     expect(store.get(activeSavedConnectionSelector)).toBeNull();
   });
@@ -123,14 +121,14 @@ describe("queryEngineSelector", () => {
     dbState.activeConnection = gremlin;
     const store = createStore();
     dbState.applyTo(store);
-    store.set(activeConnectionIdAtom, sparql.id);
+    store.set(activeConnectionIdStorageAtom, sparql.id);
     // Like the Connections page's node type list, this reads the engine only
     // while the active schema has node types.
     store.sub(displayVertexTypeConfigsSelector, () => {});
     store.sub(queryEngineSelector, () => {});
 
-    store.set(activeConnectionIdAtom, gremlin.id);
-    store.set(activeConnectionIdAtom, openCypher.id);
+    store.set(activeConnectionIdStorageAtom, gremlin.id);
+    store.set(activeConnectionIdStorageAtom, openCypher.id);
 
     expect(store.get(queryEngineSelector)).toBe("openCypher");
     expect(store.get(activeConnectionAtom)?.queryEngine).toBe("openCypher");

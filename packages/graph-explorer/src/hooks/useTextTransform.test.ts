@@ -4,12 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
-import {
-  activeConnectionIdAtom,
-  type AppStore,
-  savedConnectionsAtom,
-  schemaAtom,
-} from "@/core";
+import { type AppStore, savedConnectionsAtom, schemaAtom } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import {
   createRandomSavedConnection,
   createRandomSchema,
@@ -33,7 +29,7 @@ function initializeConfigWithPrefix(store: AppStore) {
   store.set(schemaAtom, new Map([[config.id, schema]]));
 
   // Make config active
-  store.set(activeConnectionIdAtom, config.id);
+  store.set(activeConnectionIdStorageAtom, config.id);
 }
 
 describe("useTextTransform", () => {

@@ -24,13 +24,9 @@ import {
   createNewConnectionId,
   normalizeConnection,
   type SavedConnection,
+  useActivateConnection,
 } from "@/connections";
-import {
-  activeConnectionIdAtom,
-  allGraphSessionsAtom,
-  savedConnectionsAtom,
-  schemaAtom,
-} from "@/core";
+import { allGraphSessionsAtom, savedConnectionsAtom, schemaAtom } from "@/core";
 import useResetState from "@/core/StateProvider/useResetState";
 import { logger } from "@/utils";
 
@@ -77,6 +73,7 @@ const CreateConnection = ({
   onClose,
 }: CreateConnectionProps) => {
   const queryClient = useQueryClient();
+  const activateConnection = useActivateConnection();
 
   const connectionId = existingConnection?.id;
   // Compared and shown with the app's defaults, so a stored connection without a query language or with a trailing slash does not look changed.
@@ -103,7 +100,7 @@ const CreateConnection = ({
             updatedConnections.set(newConnectionId, newConnection);
             return updatedConnections;
           });
-          set(activeConnectionIdAtom, newConnectionId);
+          activateConnection(newConnectionId);
           return;
         }
 
@@ -155,7 +152,7 @@ const CreateConnection = ({
           queryClient.removeQueries();
         }
       },
-      [connectionId, existingConnectionConfig, queryClient],
+      [activateConnection, connectionId, existingConnectionConfig, queryClient],
     ),
   );
 

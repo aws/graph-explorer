@@ -6,10 +6,11 @@ import { describe, expect, test } from "vite-plus/test";
 import type { SavedConnection } from "@/connections";
 
 import { emptyExplorer } from "@/connector/emptyExplorer";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { createRandomSavedConnection } from "@/utils/testing";
 
 import { explorerAtom, explorerForTestingAtom } from "./connector";
-import { activeConnectionIdAtom, savedConnectionsAtom } from "./StateProvider";
+import { savedConnectionsAtom } from "./StateProvider";
 
 function connectionWithEngine(queryEngine: QueryEngine): SavedConnection {
   const config = createRandomSavedConnection();
@@ -22,7 +23,7 @@ function connectionWithEngine(queryEngine: QueryEngine): SavedConnection {
 function storeWithActiveConnection(config: SavedConnection) {
   const store = createStore();
   store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-  store.set(activeConnectionIdAtom, config.id);
+  store.set(activeConnectionIdStorageAtom, config.id);
   return store;
 }
 

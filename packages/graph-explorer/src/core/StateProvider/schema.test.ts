@@ -8,11 +8,11 @@ import { describe, expect, it, test } from "vite-plus/test";
 import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import {
-  activeConnectionIdAtom,
   savedConnectionsAtom,
   createEdgeConnectionId,
   schemaAtom,
 } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { LABELS } from "@/utils";
 import {
   createRandomEdge,
@@ -1323,7 +1323,7 @@ describe("maybeActiveSchemaAtom", () => {
       () => useAtomValue(maybeActiveSchemaAtom),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map());
       },
     );
@@ -1339,7 +1339,7 @@ describe("maybeActiveSchemaAtom", () => {
       () => useAtomValue(maybeActiveSchemaAtom),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map([[config.id, schema]]));
       },
     );
@@ -1362,7 +1362,7 @@ describe("useMaybeActiveSchema", () => {
       () => useMaybeActiveSchema(),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map());
       },
     );
@@ -1378,7 +1378,7 @@ describe("useMaybeActiveSchema", () => {
       () => useMaybeActiveSchema(),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map([[config.id, schema]]));
       },
     );
@@ -1405,7 +1405,7 @@ describe("useActiveSchema", () => {
       () => useActiveSchema(),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map());
       },
     );
@@ -1425,7 +1425,7 @@ describe("useActiveSchema", () => {
       () => useActiveSchema(),
       store => {
         store.set(savedConnectionsAtom, new Map([[config.id, config]]));
-        store.set(activeConnectionIdAtom, config.id);
+        store.set(activeConnectionIdStorageAtom, config.id);
         store.set(schemaAtom, new Map([[config.id, schema]]));
       },
     );

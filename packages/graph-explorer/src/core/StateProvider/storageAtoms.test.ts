@@ -14,6 +14,7 @@ import {
 
 import type { EdgeStyleStorage, LegacyUserStylingStorage } from "./graphStyles";
 
+import { activeConnectionIdStorageAtom } from "./activeConnectionStorage";
 import { defaultGraphViewLayout } from "./graphViewLayoutDefaults";
 import { PersistedStateLoadError } from "./PersistedStateLoadError";
 import { defaultSchemaViewLayout } from "./schemaViewLayoutDefaults";
@@ -81,7 +82,7 @@ describe("storageAtoms", () => {
 
   it("tags each atom with the key it is stored under", () => {
     expect({
-      activeConnectionIdAtom: activeConnectionIdAtom.storageKey,
+      activeConnectionIdAtom: activeConnectionIdStorageAtom.storageKey,
       savedConnectionsAtom: savedConnectionsAtom.storageKey,
       schemaAtom: schemaAtom.storageKey,
       userVertexStylesAtom: userVertexStylesAtom.storageKey,

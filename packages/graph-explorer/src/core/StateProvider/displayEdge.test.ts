@@ -10,7 +10,6 @@ import type { IriNamespace, RdfPrefix } from "@/utils/rdf";
 
 import { getDisplayValueForScalar } from "@/connector/entities";
 import {
-  activeConnectionIdAtom,
   type AppStore,
   savedConnectionsAtom,
   createEdgeType,
@@ -22,6 +21,7 @@ import {
   type SchemaStorageModel,
   userEdgeStylesAtom,
 } from "@/core";
+import { activeConnectionIdStorageAtom } from "@/core/StateProvider/activeConnectionStorage";
 import { formatDate, RESERVED_ID_PROPERTY } from "@/utils";
 import {
   createRandomEdge,
@@ -250,7 +250,7 @@ describe("useDisplayEdgeFromEdge", () => {
     return (store: AppStore) => {
       store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConnectionIdAtom, config.id);
+      store.set(activeConnectionIdStorageAtom, config.id);
     };
   }
 
@@ -263,7 +263,7 @@ describe("useDisplayEdgeFromEdge", () => {
     return (store: AppStore) => {
       store.set(savedConnectionsAtom, new Map([[config.id, config]]));
       store.set(schemaAtom, new Map([[config.id, schema]]));
-      store.set(activeConnectionIdAtom, config.id);
+      store.set(activeConnectionIdStorageAtom, config.id);
     };
   }
 });
