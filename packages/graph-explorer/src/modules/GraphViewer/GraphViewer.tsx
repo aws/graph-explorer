@@ -7,8 +7,6 @@ import {
   useState,
 } from "react";
 
-import type { ElementEventCallback } from "@/components/Graph/canvas/canvasEvents";
-
 import {
   Button,
   Panel,
@@ -28,7 +26,6 @@ import {
   GraphProvider,
   MinimapToggleButton,
   RerunLayoutButton,
-  type SelectedElements,
   SelectLayout,
   ZoomInButton,
   ZoomOutButton,
@@ -37,12 +34,7 @@ import {
 import {
   createRenderedEdgeId,
   createRenderedVertexId,
-  getEdgeIdFromRenderedEdgeId,
-  getVertexIdFromRenderedVertexId,
   graphViewLayoutAlgorithmAtom,
-  type RenderedEdgeId,
-  type RenderedVertex,
-  type RenderedVertexId,
   useDisplayVertexTypeConfigs,
   useGraphViewMinimap,
   useHighlightOnExpand,
@@ -59,9 +51,9 @@ import { GraphViewerEmptyState } from "./GraphViewerEmptyState";
 import { HighlightOnExpandSetting } from "./HighlightOnExpandSetting";
 import { ImportGraphButton } from "./ImportGraphButton";
 import ContextMenu from "./internalComponents/ContextMenu";
+import { useCanvasSelection } from "./useCanvasSelection";
 import useContextMenu from "./useContextMenu";
 import { useForgetNodesOutsideSession } from "./useForgetNodesOutsideSession";
-import { useGraphSelection } from "./useGraphSelection";
 import useGraphStyles from "./useGraphStyles";
 import useNodeBadges from "./useNodeBadges";
 
@@ -89,10 +81,6 @@ function GraphViewerContent({
   className,
   ...props
 }: Omit<ComponentPropsWithRef<"div">, "children" | "onContextMenu">) {
-  const { graphSelection, replaceGraphSelection } = useGraphSelection();
-  const selectedVertices = graphSelection.vertices.map(createRenderedVertexId);
-  const selectedEdges = graphSelection.edges.map(createRenderedEdgeId);
-
   const nodesOutIds = useAtomValue(nodesOutOfFocusIdsAtom);
   const edgesOutIds = useAtomValue(edgesOutOfFocusIdsAtom);
 
@@ -103,22 +91,6 @@ function GraphViewerContent({
   const edgesOutRenderedIds = new Set(
     Array.from(edgesOutIds).map(createRenderedEdgeId),
   );
-
-  const onSelectedElementIdsChange = ({
-    nodeIds,
-    edgeIds,
-  }: SelectedElements) => {
-    // Map the rendered ids to the original ids and change selection
-    replaceGraphSelection({
-      vertices: Array.from((nodeIds as Set<RenderedVertexId>).values()).map(
-        getVertexIdFromRenderedVertexId,
-      ),
-      edges: Array.from((edgeIds as Set<RenderedEdgeId>).values()).map(
-        getEdgeIdFromRenderedEdgeId,
-      ),
-      disableSideEffects: false,
-    });
-  };
 
   const [legendOpen, setLegendOpen] = useState(false);
 
@@ -140,15 +112,12 @@ function GraphViewerContent({
 
   const { expandNode } = useExpandNode();
   const defaultNeighborExpansionLimit = useDefaultNeighborExpansionLimit();
-  const onNodeDoubleClick: ElementEventCallback<RenderedVertex["data"]> = (
-    _,
-    vertex,
-  ) => {
+  const canvasSelection = useCanvasSelection(vertexId => {
     expandNode({
-      vertexId: vertex.vertexId,
+      vertexId,
       limit: defaultNeighborExpansionLimit ?? undefined,
     });
-  };
+  });
 
   const layout = useAtomValue(graphViewLayoutAlgorithmAtom);
   const [highlightOnExpand] = useHighlightOnExpand();
@@ -203,12 +172,9 @@ function GraphViewerContent({
             edges={edges}
             badgesEnabled={false}
             getNodeBadges={getNodeBadges(nodesOutRenderedIds)}
-            selectedNodesIds={selectedVertices}
-            selectedEdgesIds={selectedEdges}
+            {...canvasSelection}
             outOfFocusNodesIds={nodesOutRenderedIds}
             outOfFocusEdgesIds={edgesOutRenderedIds}
-            onSelectedElementIdsChange={onSelectedElementIdsChange}
-            onNodeDoubleClick={onNodeDoubleClick}
             onNodeRightClick={onNodeRightClick}
             onEdgeRightClick={onEdgeRightClick}
             onGraphRightClick={onGraphRightClick}
