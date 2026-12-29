@@ -52,8 +52,46 @@ describe("drawNodeBadges", () => {
       [
         cy.$id("a").data(),
         { x: 387, y: 287, width: 26, height: 26 },
-        { context, zoomLevel: "medium" },
+        {
+          context,
+          zoomLevel: "medium",
+          body: {
+            x: 400,
+            y: 300,
+            width: 24,
+            height: 24,
+            shape: "ellipse",
+            color: "rgb(153,153,153)",
+          },
+        },
       ],
+    ]);
+  });
+
+  test("passes the shape, size, and color the node is drawn with as its body", () => {
+    const cy = createViewport([{ id: "a", x: 400, y: 300 }]);
+    cy.$id("a").style({
+      shape: "round-rectangle",
+      "background-color": "#128EE5",
+      width: 40,
+      height: 30,
+    });
+    const { context } = createRecordingCanvasContext();
+    const getNodeBadges = vi.fn<BadgeRenderer>(() => []);
+
+    drawNodeBadges(cy, context, getNodeBadges);
+
+    expect(
+      getNodeBadges.mock.calls.map(([, , { body }]) => body),
+    ).toStrictEqual([
+      {
+        x: 400,
+        y: 300,
+        width: 40,
+        height: 30,
+        shape: "round-rectangle",
+        color: "rgb(18,142,229)",
+      },
     ]);
   });
 
