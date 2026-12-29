@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const EdgeIcon = (props: IconBaseProps) => {
   return (
@@ -14,5 +14,3 @@ export const EdgeIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default EdgeIcon;

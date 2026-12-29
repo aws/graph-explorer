@@ -9,7 +9,7 @@ import {
 } from "./minimapGeometry";
 
 /** An edge as the segment between its endpoints' centers, in model coordinates. */
-export type Segment = { x1: number; y1: number; x2: number; y2: number };
+type Segment = { x1: number; y1: number; x2: number; y2: number };
 
 /** What the minimap draws of a graph, read from Cytoscape in model coordinates. */
 export type MinimapGraph = {
@@ -26,7 +26,7 @@ const MIN_NODE_RADIUS = 1;
 const EDGE_ALPHA = 0.35;
 const EDGE_LINE_WIDTH = 1;
 const VIEWPORT_FILL_ALPHA = 0.06;
-export const VIEWPORT_LINE_WIDTH = 1.5;
+const VIEWPORT_LINE_WIDTH = 1.5;
 /** The light line under the outline; also how much of the rectangle the canvas edge must keep. */
 export const VIEWPORT_HALO_WIDTH = 3.5;
 

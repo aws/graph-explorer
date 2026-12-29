@@ -13,7 +13,6 @@ export * from "./fetchEntityDetails";
 
 // Export helper functions that are used outside this folder
 export {
-  updateNeighborCountCache,
   setVertexDetailsQueryCache,
   setEdgeDetailsQueryCache,
 } from "./helpers";

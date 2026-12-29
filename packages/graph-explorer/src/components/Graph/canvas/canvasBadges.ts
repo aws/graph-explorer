@@ -1,11 +1,12 @@
-import type { DrawBoxWithAdornmentOptions } from "@/components/utils";
 import type {
   AutoBoundingBox,
   BoundingBox,
 } from "@/components/utils/canvas/types";
 import type { RenderedVertex } from "@/core";
 
-import drawBoxWithAdornment from "@/components/utils/canvas/drawBoxWithAdornment";
+import drawBoxWithAdornment, {
+  type DrawBoxWithAdornmentOptions,
+} from "@/components/utils/canvas/drawBoxWithAdornment";
 import { env } from "@/utils";
 
 import type { CytoscapeCanvas, CytoscapeType } from "../Graph.model";

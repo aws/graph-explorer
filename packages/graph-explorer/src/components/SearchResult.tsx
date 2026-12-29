@@ -116,21 +116,6 @@ export function SearchResultSymbol({
   );
 }
 
-export function SearchResultExpandChevron({
-  className,
-  ...props
-}: ComponentPropsWithRef<typeof ChevronRightIcon>) {
-  return (
-    <ChevronRightIcon
-      className={cn(
-        "text-primary-foreground/50 size-5 shrink-0 transition-transform duration-200 ease-in-out group-data-closed:rotate-0 group-data-open:rotate-90",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export function SearchResultAttribute({
   level = 0,
   className,

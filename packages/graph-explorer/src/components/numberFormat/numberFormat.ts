@@ -38,12 +38,12 @@ function precise(num: number, digits: number) {
   return Number.parseFloat(toPrecision(num, digits));
 }
 
-export const getSymbolForNumber = (num: number) => {
+const getSymbolForNumber = (num: number) => {
   const e = Math.max(Math.min(3 * Math.floor(getExponent(num) / 3), 24), -24);
   return PREFIXES[e];
 };
 
-export const formatWithoutSymbol = (num: number, digits = 2) => {
+const formatWithoutSymbol = (num: number, digits = 2) => {
   const exponent = Math.max(
     Math.min(3 * Math.floor(getExponent(num) / 3), 24),
     -24,

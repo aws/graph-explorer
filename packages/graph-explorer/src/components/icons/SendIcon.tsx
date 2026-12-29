@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const SendIcon = (props: IconBaseProps) => {
   return (
@@ -12,5 +12,3 @@ export const SendIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default SendIcon;

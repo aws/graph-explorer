@@ -21,7 +21,7 @@ import {
   WorkspaceContent,
 } from "@/components";
 import { EmptyWidgetIcon, GraphIcon } from "@/components/icons";
-import GridIcon from "@/components/icons/GridIcon";
+import { GridIcon } from "@/components/icons/GridIcon";
 import { useActiveSavedConnection } from "@/connections";
 import {
   DEFAULT_TABLE_VIEW_HEIGHT,

@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const LineDotted = (props: IconBaseProps) => {
   return (
@@ -38,5 +38,3 @@ export const LineDotted = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default LineDotted;

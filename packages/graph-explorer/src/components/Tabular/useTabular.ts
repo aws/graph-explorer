@@ -31,21 +31,21 @@ import { z } from "zod";
 
 import { useDeepMemo } from "@/hooks";
 
-import TextFilter from "./filters/TextFilter";
+import { TextFilter } from "./filters/TextFilter";
 import columnDefinitionToColumn from "./helpers/columnDefinitionToColumn";
 import useDiffState from "./plugins/useDiffState";
 import useFullWidth from "./plugins/useFullWidth";
 
 export type CellComponentProps<T extends object> = CellProps<T>;
-export type OnDataFilteredChange<T extends object> = (
+type OnDataFilteredChange<T extends object> = (
   filteredRows: Row<T>[],
   filters: Array<{ id: IdType<T>; value: unknown }>,
 ) => void;
-export type OnColumnSortedChange<T extends object> = (
+type OnColumnSortedChange<T extends object> = (
   sorts: Array<{ id: IdType<T>; desc?: boolean }>,
 ) => void;
 
-export type TabularFilterType =
+type TabularFilterType =
   | {
       name: "number";
       options?: {
@@ -438,5 +438,3 @@ export const useTabular = <T extends object>(options: TabularOptions<T>) => {
     useRowSelect,
   );
 };
-
-export default useTabular;

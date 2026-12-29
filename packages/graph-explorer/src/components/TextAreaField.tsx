@@ -10,7 +10,7 @@ import { cn } from "@/utils";
 import { FormError } from "./FormError";
 import { TextArea } from "./TextArea";
 
-export interface TextAreaProps
+interface TextAreaProps
   extends
     Omit<
       AriaTextFieldOptions<"textarea">,

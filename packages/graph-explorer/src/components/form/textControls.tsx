@@ -17,7 +17,7 @@ type BoundControlProps = {
 };
 
 /** The props that bind a text control to the surrounding field and its field.Wrapper. */
-export function useBoundControlProps(part: string): BoundControlProps {
+function useBoundControlProps(part: string): BoundControlProps {
   const field = useFieldContext<string>();
   const { controlId, describedBy } = useFieldParts(part);
   const isInvalid = useIsFieldInvalid();

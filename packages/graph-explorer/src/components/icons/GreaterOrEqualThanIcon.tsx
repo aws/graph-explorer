@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const GreaterOrEqualThanIcon = (props: IconBaseProps) => {
   return (
@@ -13,5 +13,3 @@ export const GreaterOrEqualThanIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default GreaterOrEqualThanIcon;

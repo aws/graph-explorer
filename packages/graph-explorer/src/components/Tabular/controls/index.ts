@@ -1,4 +1,4 @@
 export { default as TabularFooterControls } from "./TabularFooterControls";
 export { default as TabularEmptyBodyControls } from "./TabularEmptyBodyControls";
-export { default as PaginationControl } from "./PaginationControl";
-export { default as ExportControl } from "./ExportControl/ExportControl";
+export { PaginationControl } from "./PaginationControl";
+export { ExportControl } from "./ExportControl/ExportControl";

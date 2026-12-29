@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Input } from "@/components";
-import SearchIcon from "@/components/icons/SearchIcon";
+import { SearchIcon } from "@/components/icons/SearchIcon";
 import { useDebounceValue } from "@/hooks";
 import { cn } from "@/utils";
 

@@ -12,7 +12,7 @@ export * from "./CheckboxList";
 
 export * from "./Card";
 
-export { default as Chip } from "./Chip";
+export { Chip } from "./Chip";
 export * from "./Chip";
 
 export * from "./CodeEditor";
@@ -89,7 +89,6 @@ export * from "./SearchResult";
 export * from "./Select";
 export { default as SelectField } from "./SelectField";
 export * from "./SelectField";
-export * from "./Separator";
 
 export * from "./SettingsPage";
 

@@ -1,11 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
 import type { PrettyOptions } from "pino-pretty";
 
-import { type LevelWithSilent, pino } from "pino";
+import { pino } from "pino";
 
 import type { EnvironmentValues } from "./env.ts";
-
-export type LogLevel = LevelWithSilent;
 
 /** Create a logger instance with pino. */
 export function createLogger(env: EnvironmentValues) {

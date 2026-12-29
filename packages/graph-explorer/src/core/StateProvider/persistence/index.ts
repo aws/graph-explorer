@@ -1,12 +1,6 @@
 import { createPersistenceStatusStore } from "./persistenceStatusStore";
 import { createWriteQueue, type Flush } from "./writeQueue";
 
-export type {
-  PersistenceStatus,
-  PersistenceStatusSnapshot,
-  PersistenceFailure,
-} from "./persistenceStatusStore";
-
 /**
  * The app-wide persistence-status store. A single global instance because the
  * Persistence Status Indicator shows one aggregated status for the whole app.

@@ -33,7 +33,7 @@ export type EnvelopeVersion = z.input<typeof versionSchema>;
  * are diagnostic only — they are part of the write contract but nothing reads
  * them back, so the read schema below does not require them.
  */
-export type FileEnvelopeMeta = {
+type FileEnvelopeMeta = {
   kind: string;
   version: EnvelopeVersion;
   timestamp: string;

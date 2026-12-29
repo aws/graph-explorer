@@ -36,7 +36,7 @@ import { cn } from "@/utils";
 
 import { ConnectionRow } from "./ConnectionRow";
 
-export type AvailableConnectionsProps = {
+type AvailableConnectionsProps = {
   isSync: boolean;
 };
 

@@ -71,7 +71,7 @@ export type GraphEdge = {
   };
 };
 
-export type TextStyle = {
+type TextStyle = {
   background: string;
   border: {
     width: number;
@@ -119,7 +119,7 @@ export type RenderedNodeStyle = {
   underlayColor?: string;
 };
 
-export type CyTextStyle = {
+type CyTextStyle = {
   textBackgroundColor: string;
   textBackgroundOpacity: number;
   textBackgroundPadding: number;
@@ -164,7 +164,7 @@ export type CyNodeStyle = CyTextStyle & {
   width: number;
 };
 
-export type CurveStyle =
+type CurveStyle =
   | "haystack"
   | "straight"
   | "bezier"

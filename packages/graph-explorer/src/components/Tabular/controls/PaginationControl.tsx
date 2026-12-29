@@ -140,5 +140,3 @@ export function PaginationControl({
     </div>
   );
 }
-
-export default PaginationControl;

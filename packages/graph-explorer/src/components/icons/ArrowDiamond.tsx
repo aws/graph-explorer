@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const ArrowDiamond = (props: IconBaseProps) => {
   return (
@@ -18,5 +18,3 @@ export const ArrowDiamond = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ArrowDiamond;

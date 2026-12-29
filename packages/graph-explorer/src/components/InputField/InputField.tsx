@@ -12,7 +12,7 @@ import { FormItem } from "../FormItem";
 import { Input } from "../Input";
 import { Label } from "../Label";
 
-export interface BaseInputProps extends Omit<
+interface BaseInputProps extends Omit<
   AriaTextFieldOptions<"input">,
   "value" | "defaultValue" | "onChange"
 > {
@@ -107,5 +107,3 @@ export function InputField({
     </FormItem>
   );
 }
-
-export default InputField;

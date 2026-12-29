@@ -34,7 +34,7 @@ export type NodeExpandFilter = {
   value: string;
 };
 
-export type NodeExpandFiltersProps = {
+type NodeExpandFiltersProps = {
   neighborsOptions: SelectOption[];
   selectedType: string;
   onSelectedTypeChange(type: string): void;

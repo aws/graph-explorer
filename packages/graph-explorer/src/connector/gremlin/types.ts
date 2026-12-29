@@ -115,11 +115,6 @@ export type GBulkSet = {
   "@value": Array<GAnyValue>;
 };
 
-export type GEntityList = {
-  "@type": "g:List";
-  "@value": Array<GVertex | GEdge>;
-};
-
 export type GType = {
   "@type": "g:T";
   "@value": string;

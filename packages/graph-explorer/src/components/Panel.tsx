@@ -134,7 +134,7 @@ export function PanelHeaderCloseButton({
 }
 PanelHeaderCloseButton.displayName = "PanelHeaderCloseButton";
 
-export type PanelHeaderActionsProps = React.PropsWithChildren<
+type PanelHeaderActionsProps = React.PropsWithChildren<
   React.ComponentPropsWithoutRef<"div">
 >;
 

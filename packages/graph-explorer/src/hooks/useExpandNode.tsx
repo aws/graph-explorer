@@ -25,7 +25,7 @@ import { createDisplayError } from "@/utils/createDisplayError";
 
 import { useAddToGraph } from "./useAddToGraph";
 
-export type ExpandNodeFilters = Omit<
+type ExpandNodeFilters = Omit<
   NeighborsRequest,
   "vertexId" | "vertexTypes" | "excludedVertices"
 >;

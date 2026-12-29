@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const EqualsIcon = (props: IconBaseProps) => {
   return (
@@ -14,5 +14,3 @@ export const EqualsIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default EqualsIcon;

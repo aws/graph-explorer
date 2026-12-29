@@ -290,5 +290,3 @@ const tableInstanceToTabularInstance = <T extends object>(
     toggleHideColumn: tableInstance.toggleHideColumn,
   };
 };
-
-export default tableInstanceToTabularInstance;

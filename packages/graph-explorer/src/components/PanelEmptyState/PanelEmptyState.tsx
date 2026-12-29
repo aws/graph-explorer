@@ -10,7 +10,7 @@ import {
   EmptyStateTitle,
 } from "../EmptyState";
 
-export type PanelEmptyStateProps = {
+type PanelEmptyStateProps = {
   variant?: "info" | "error";
   icon?: ReactNode;
   title?: ReactNode;

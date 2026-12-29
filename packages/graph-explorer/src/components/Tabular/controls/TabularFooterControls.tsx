@@ -2,7 +2,7 @@ import type { FC, PropsWithChildren } from "react";
 
 import { cn } from "@/utils";
 
-export type TabularFooterControlsProps = PropsWithChildren<{
+type TabularFooterControlsProps = PropsWithChildren<{
   className?: string;
   /**
    * Disables the sticky footer controls. By default, it is pinned to the bottom of the view

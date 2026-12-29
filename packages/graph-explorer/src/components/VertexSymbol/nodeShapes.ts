@@ -104,7 +104,7 @@ const POLYGON_POINTS: Record<string, Points> = {
 };
 
 /** Maps a [-1,1] point list to an SVG `points` string in a [0,size] box. */
-export function toSvgPoints(points: Points, size: number): string {
+function toSvgPoints(points: Points, size: number): string {
   const half = size / 2;
   const parts: string[] = [];
   for (let i = 0; i < points.length / 2; i++) {
@@ -115,7 +115,7 @@ export function toSvgPoints(points: Points, size: number): string {
   return parts.join(" ");
 }
 
-export function getPolygonPoints(shape: string): Points | null {
+function getPolygonPoints(shape: string): Points | null {
   return POLYGON_POINTS[shape] ?? null;
 }
 
@@ -228,10 +228,7 @@ function formatCoord(x: number, y: number): string {
  * mirrors cytoscape's `getRoundPolygonRadius` (size/10), without the absolute
  * 8px cap so the preview stays proportional at larger display sizes.
  */
-export function getRoundPolygonPath(
-  shape: string,
-  size: number,
-): string | null {
+function getRoundPolygonPath(shape: string, size: number): string | null {
   if (!ROUND_POLYGON_SHAPES.has(shape)) {
     return null;
   }
@@ -283,7 +280,7 @@ export function getRoundPolygonPath(
  * is square and proportional, we drop the absolute 8px cap (it would shrink
  * relative to the rendered box at large sizes).
  */
-export function getRoundRectanglePath(size: number): string {
+function getRoundRectanglePath(size: number): string {
   const r = size / 4;
   return [
     `M ${formatCoord(r, 0)}`,
@@ -306,7 +303,7 @@ export function getRoundRectanglePath(size: number): string {
  * length matches cytoscape's `getCutRectangleCornerLength()` = 8, scaled
  * proportionally to the viewBox.
  */
-export function getCutRectanglePath(size: number): string {
+function getCutRectanglePath(size: number): string {
   const cl = size * (8 / 24);
   return [
     `M ${formatCoord(cl, 0)}`,
@@ -328,7 +325,7 @@ export function getCutRectanglePath(size: number): string {
  * draw: straight vertical sides with quadratic bezier curved top/bottom.
  * Constants from `getBarrelCurveConstants(width, height)`.
  */
-export function getBarrelPath(size: number): string {
+function getBarrelPath(size: number): string {
   const hOffset = Math.min(15, 0.05 * size);
   const wOffset = Math.min(100, 0.25 * size);
   const ctrlPtXOffset = 0.05 * wOffset;

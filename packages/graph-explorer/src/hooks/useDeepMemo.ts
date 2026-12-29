@@ -25,5 +25,3 @@ export const useDeepMemo = <TKey, TValue>(
   // oxlint-disable-next-line react-compiler/refs -- returns the value the check above cached in the ref
   return ref.current.value;
 };
-
-export default useDeepMemo;

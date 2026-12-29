@@ -8,7 +8,7 @@ import { cn } from "@/utils";
  * `foreground` (the app theme has no dedicated card tokens) and shadcn's
  * `cn-font-heading` utility dropped so titles inherit the default sans.
  * Compose the slot parts — `CardHeader`, `CardTitle`, `CardDescription`,
- * `CardAction`, `CardContent`, `CardFooter` — inside it.
+ * `CardContent`, `CardFooter` — inside it.
  */
 function Card({
   className,
@@ -64,19 +64,6 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-action"
-      className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -105,7 +92,6 @@ export {
   CardHeader,
   CardFooter,
   CardTitle,
-  CardAction,
   CardDescription,
   CardContent,
 };

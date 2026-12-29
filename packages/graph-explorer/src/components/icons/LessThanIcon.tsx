@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const LessThanIcon = (props: IconBaseProps) => {
   return (
@@ -16,5 +16,3 @@ export const LessThanIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default LessThanIcon;

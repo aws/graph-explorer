@@ -30,5 +30,3 @@ export const IconBase = ({
     </svg>
   );
 };
-
-export default IconBase;

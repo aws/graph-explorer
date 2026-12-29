@@ -5,7 +5,7 @@ import adjustAnchor, { type AdjustAnchorOptions } from "./adjustAnchor";
 import applyStyle from "./applyStyle";
 import drawRectangle, { type DrawRectangleOptions } from "./drawRectangle";
 
-export type TextStyle = {
+type TextStyle = {
   bold?: boolean;
   color?: string;
   fontFamily?: string;

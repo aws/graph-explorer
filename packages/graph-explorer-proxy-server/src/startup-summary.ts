@@ -27,7 +27,7 @@ import {
 } from "./startup-settings.ts";
 
 /** Where a summary line's value came from: a setting's origin, its code default, the port's default for HTTPS on or off, or the query language's default for the service type. */
-export type SummaryOrigin =
+type SummaryOrigin =
   | Exclude<SettingOrigin, "unset">
   | "default"
   | "HTTP default"
@@ -39,14 +39,14 @@ export type SummarySource = {
   origin: SummaryOrigin;
   overridesConfigJson: boolean;
 };
-export type SummaryLine = {
+type SummaryLine = {
   label: string;
   value: string;
   /** The settings behind the value, or none for a line no setting sets, which prints without a source. */
   sources: SummarySource[];
 };
 /** A line that lists settings by key, such as the ones that aren't set. */
-export type KeyList = { label: string; keys: string[] };
+type KeyList = { label: string; keys: string[] };
 /** A group's title, then its lines and key lists, or one line of text when it has no settings to list. */
 export type SummaryGroup = { title: string } & (
   | { lines: SummaryLine[]; keyLists: KeyList[] }

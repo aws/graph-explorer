@@ -73,7 +73,7 @@ import {
   InfoItemValue,
 } from "./InfoBar";
 
-export type ConnectionDetailProps = {
+type ConnectionDetailProps = {
   connection: SavedConnection;
 };
 

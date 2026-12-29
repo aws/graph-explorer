@@ -39,5 +39,3 @@ export function Chip({
     </div>
   );
 }
-
-export default Chip;

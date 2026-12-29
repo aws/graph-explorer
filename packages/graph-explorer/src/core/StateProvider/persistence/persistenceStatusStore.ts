@@ -13,10 +13,10 @@ import type { StorageErrorClassification } from "./classifyStorageError";
  * - `saving` — at least one write is queued or in flight, including retries.
  * - `failed` — at least one terminal failure is outstanding.
  */
-export type PersistenceStatus = "idle" | "saving" | "failed";
+type PersistenceStatus = "idle" | "saving" | "failed";
 
 /** A terminal write failure, surfaced for the drill-in detail view. */
-export interface PersistenceFailure {
+interface PersistenceFailure {
   key: string;
   reason: StorageErrorClassification;
   /** How many attempts were made before giving up (including the first try). */
@@ -27,7 +27,7 @@ export interface PersistenceFailure {
   details: ErrorDetails;
 }
 
-export interface PersistenceStatusSnapshot {
+interface PersistenceStatusSnapshot {
   status: PersistenceStatus;
   failures: PersistenceFailure[];
   /**

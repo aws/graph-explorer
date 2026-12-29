@@ -1,7 +1,5 @@
 export type { GraphProps } from "./Graph";
-export type { Badge } from "./canvas/canvasBadges";
-export { availableLayoutsConfig } from "./helpers/layoutConfig";
-export { GraphProvider, useGraphRef } from "./GraphContext";
+export { GraphProvider } from "./GraphContext";
 export * from "./Graph.model";
 export * from "./useGraphGlobalActions";
 export * from "./GraphControlButtons";

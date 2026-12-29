@@ -86,4 +86,3 @@ function GroupItem({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 export { Group, GroupHeader, GroupMedia, GroupTitle, GroupItem };
-export type { VariantProps };

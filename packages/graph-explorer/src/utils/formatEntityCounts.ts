@@ -4,7 +4,7 @@ export function formatEntityCounts(vertexCount: number, edgeCount: number) {
     .join(" and ");
 }
 
-export function formatVertexCount(count: number) {
+function formatVertexCount(count: number) {
   if (count === 0) {
     return null;
   }
@@ -13,7 +13,7 @@ export function formatVertexCount(count: number) {
     : `${count.toLocaleString()} node`;
 }
 
-export function formatEdgeCount(count: number) {
+function formatEdgeCount(count: number) {
   if (count === 0) {
     return null;
   }

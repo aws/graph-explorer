@@ -1,8 +1,8 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
-const ExpandGraphIcon = (props: IconBaseProps) => {
+export const ExpandGraphIcon = (props: IconBaseProps) => {
   return (
     <IconBase {...props}>
       <path
@@ -25,5 +25,3 @@ const ExpandGraphIcon = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ExpandGraphIcon;

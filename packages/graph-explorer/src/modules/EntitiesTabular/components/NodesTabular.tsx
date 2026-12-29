@@ -12,7 +12,7 @@ import {
 } from "@/components";
 import { makeIconToggleCell } from "@/components/Tabular/builders";
 import { TabularEmptyBodyControls } from "@/components/Tabular/controls";
-import Tabular from "@/components/Tabular/Tabular";
+import { Tabular } from "@/components/Tabular/Tabular";
 import {
   type DisplayVertex,
   useAllNeighbors,

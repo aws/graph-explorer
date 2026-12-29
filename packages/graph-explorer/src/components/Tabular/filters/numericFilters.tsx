@@ -11,7 +11,7 @@ import {
 
 import type { TextFilterProps } from "./TextFilter";
 
-import TextFilter from "./TextFilter";
+import { TextFilter } from "./TextFilter";
 
 type FilterFn<T extends object = object> = (
   rows: Row<T>[],

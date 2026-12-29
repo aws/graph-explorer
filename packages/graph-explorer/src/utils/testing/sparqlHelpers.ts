@@ -11,7 +11,7 @@ export function createUriValue(value: string) {
   };
 }
 
-export function createBNodeValue(value: string) {
+function createBNodeValue(value: string) {
   return {
     type: "bnode" as const,
     value,

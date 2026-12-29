@@ -1,6 +1,6 @@
 import type { IconBaseProps } from "./IconBase";
 
-import IconBase from "./IconBase";
+import { IconBase } from "./IconBase";
 
 export const ArrowTee = (props: IconBaseProps) => {
   return (
@@ -20,5 +20,3 @@ export const ArrowTee = (props: IconBaseProps) => {
     </IconBase>
   );
 };
-
-export default ArrowTee;

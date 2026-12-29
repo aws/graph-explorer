@@ -73,7 +73,7 @@ export type SettingsDefinition<S extends Record<string, unknown>> = {
 };
 
 /** A setting's value, and the source it came from. */
-export type ResolvedSetting<V> = { value: V; source: SettingSource };
+type ResolvedSetting<V> = { value: V; source: SettingSource };
 export type ResolvedSettings<S> = { [K in keyof S]?: ResolvedSetting<S[K]> };
 
 type TierReading<V> =

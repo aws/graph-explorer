@@ -17,5 +17,3 @@ export const ExportControl: FunctionComponent<ExportControlProps> = props => {
 
   return <ExternalExportControl instance={instance} {...props} />;
 };
-
-export default ExportControl;

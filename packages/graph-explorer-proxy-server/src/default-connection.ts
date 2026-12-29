@@ -139,7 +139,7 @@ export type ConnectionChecks = {
  * for IAM on with a region and a URL that isn't https://, so the proxy
  * refuses every query.
  */
-export type IamSigning = "off" | "on" | "not-a-flag" | "no-region" | "refused";
+type IamSigning = "off" | "on" | "not-a-flag" | "no-region" | "refused";
 
 /** AWS_REGION as the proxy gets it, without the spaces around it: `unset` when that leaves nothing, a region `name` such as us-east-1, or `other` text. */
 export type RegionReading =
@@ -151,7 +151,7 @@ const directlyIgnoredSettings = ["SERVICE_TYPE", "IAM", "AWS_REGION"] as const;
 type DirectlyIgnoredSetting = (typeof directlyIgnoredSettings)[number];
 
 /** What `/defaultConnection` serves for a connection, before it becomes JSON. A field that is `undefined` is left out. */
-export type DefaultConnectionFields = {
+type DefaultConnectionFields = {
   GRAPH_EXP_CONNECTION_URL: DefaultConnectionUrl;
   GRAPH_EXP_GRAPH_TYPE: string | undefined;
   GRAPH_EXP_SERVICE_TYPE: string | undefined;

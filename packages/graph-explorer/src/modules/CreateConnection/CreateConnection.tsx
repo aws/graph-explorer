@@ -57,7 +57,7 @@ const CONNECTIONS_OP: {
   { label: "SPARQL - RDF (Resource Description Framework)", value: "sparql" },
 ];
 
-export type CreateConnectionProps = {
+type CreateConnectionProps = {
   existingConnection?: SavedConnection;
   /**
    * Seeds a new connection form with prefilled, fully editable values. Unlike

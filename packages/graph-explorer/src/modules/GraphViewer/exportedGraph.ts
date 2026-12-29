@@ -25,7 +25,7 @@ import { type LayoutName, optionalLayoutNameSchema } from "@/core/graphLayout";
 import { logger } from "@/utils";
 
 /** The envelope `kind` discriminator for graph export files. */
-export const GRAPH_EXPORT_KIND = "graph-export";
+const GRAPH_EXPORT_KIND = "graph-export";
 
 /**
  * Format generation. A single integer that bumps only on a breaking change
@@ -34,7 +34,7 @@ export const GRAPH_EXPORT_KIND = "graph-export";
  * value the version dispatch switches on after the envelope normalizes the
  * wire form.
  */
-export const GRAPH_EXPORT_VERSION = 1;
+const GRAPH_EXPORT_VERSION = 1;
 
 /**
  * The version value written into new graph-export files. Generation 1 is
@@ -44,7 +44,7 @@ export const GRAPH_EXPORT_VERSION = 1;
  * normalizes both forms to {@link GRAPH_EXPORT_VERSION} on read. See the
  * shared-file-envelope ADR.
  */
-export const GRAPH_EXPORT_WIRE_VERSION: EnvelopeVersion = "1.0";
+const GRAPH_EXPORT_WIRE_VERSION: EnvelopeVersion = "1.0";
 
 const graphExportPayloadSchema = z.object({
   connection: z.object({
