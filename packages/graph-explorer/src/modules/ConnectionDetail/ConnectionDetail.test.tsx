@@ -47,4 +47,25 @@ describe("ConnectionDetail", () => {
       screen.getByTitle(graphDbUrl.replace(/\/$/, "")),
     ).toBeInTheDocument();
   });
+
+  test("shows that the last sync failed after a reload", () => {
+    const state = new DbState();
+    // A failed first sync persists only the failure, not the error.
+    state.activeSchema = { vertices: [], edges: [], lastSyncFail: true };
+    const store = getAppStore();
+    state.applyTo(store);
+
+    render(
+      <TestProvider client={createQueryClient()} store={store}>
+        <TooltipProvider>
+          <ConnectionDetail connection={state.activeConnection} />
+        </TooltipProvider>
+      </TestProvider>,
+    );
+
+    expect(screen.queryByText("No Schema Available")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Retry" }).length,
+    ).toBeGreaterThan(0);
+  });
 });

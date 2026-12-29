@@ -166,7 +166,29 @@ describe("schemaSyncQuery", () => {
     expect(storedSchema?.lastSyncFail).toBe(true);
   });
 
-  it("should clear edgeConnections on success", async () => {
+  it("should clear edgeConnections on success when the edge types change", async () => {
+    const activeConnectionId = store.get(activeConnectionIdAtom)!;
+    const existingEdgeConnections = [createRandomEdgeConnection()];
+    store.set(schemaAtom, prev => {
+      const updated = new Map(prev);
+      updated.set(activeConnectionId, {
+        vertices: [],
+        edges: [{ type: createEdgeType("removed"), attributes: [] }],
+        edgeConnections: existingEdgeConnections,
+        lastEdgeConnectionSyncFail: true,
+      });
+      return updated;
+    });
+
+    const queryClient = createQueryClient();
+    await queryClient.fetchQuery(defaultOptions());
+
+    const storedSchema = store.get(schemaAtom).get(activeConnectionId);
+    expect(storedSchema?.edgeConnections).toBeUndefined();
+    expect(storedSchema?.lastEdgeConnectionSyncFail).toBe(false);
+  });
+
+  it("should keep edgeConnections on success when the edge types are unchanged", async () => {
     const activeConnectionId = store.get(activeConnectionIdAtom)!;
     const existingEdgeConnections = [createRandomEdgeConnection()];
     store.set(schemaAtom, prev => {
@@ -183,7 +205,9 @@ describe("schemaSyncQuery", () => {
     await queryClient.fetchQuery(defaultOptions());
 
     const storedSchema = store.get(schemaAtom).get(activeConnectionId);
-    expect(storedSchema?.edgeConnections).toBeUndefined();
+    expect(storedSchema?.edgeConnections).toStrictEqual(
+      existingEdgeConnections,
+    );
   });
 
   it("should clear lastSyncFail on success", async () => {

@@ -63,6 +63,21 @@ export type SchemaStorageModel = {
   totalEdges?: number;
 };
 
+/**
+ * The schema's edge types in sorted order. Edge connections are discovered for
+ * one set of edge types, so this list identifies which set they belong to.
+ */
+export function sortedEdgeTypes(
+  schema: Pick<SchemaStorageModel, "edges"> | undefined,
+): EdgeType[] {
+  return schema?.edges.map(e => e.type).toSorted() ?? [];
+}
+
+/** Whether two lists from `sortedEdgeTypes` hold the same edge types. */
+export function isSameEdgeTypes(a: EdgeType[], b: EdgeType[]) {
+  return a.length === b.length && a.every((type, i) => type === b[i]);
+}
+
 /** Grabs a specific schema out of the map, or returns the empty schema */
 const schemaByIdAtom = atomFamily((id: ConnectionId | null) => {
   if (!id) {

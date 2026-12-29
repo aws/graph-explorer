@@ -22,12 +22,12 @@ import {
   Panel,
   PanelContent,
   PanelEmptyState,
-  PanelError,
   PanelHeader,
   PanelHeaderActions,
   PanelHeaderDivider,
   PanelTitle,
   Spinner,
+  SyncFailed,
   SyncIcon,
   toHumanString,
   Tooltip,
@@ -200,7 +200,8 @@ function ConnectionDetail({ connection }: ConnectionDetailProps) {
 
 /** Shows the vertex list, loading, or error state. */
 function MainContentLayout(_props: { connection: SavedConnection }) {
-  const { isFetching, schemaDiscoveryQuery, refreshSchema } = useSchemaSync();
+  const { isFetching, schemaDiscoveryQuery, refreshSchema, lastSyncFailed } =
+    useSchemaSync();
   const hasSchema = useHasActiveSchema();
   const cancel = useCancelSchemaSync();
 
@@ -219,9 +220,9 @@ function MainContentLayout(_props: { connection: SavedConnection }) {
   }
 
   // Only show error for main schema discovery here, edge connections are secondary
-  if (schemaDiscoveryQuery.error) {
+  if (schemaDiscoveryQuery.error || (lastSyncFailed && !hasSchema)) {
     return (
-      <PanelError
+      <SyncFailed
         error={schemaDiscoveryQuery.error}
         onRetry={() => void refreshSchema()}
         className="p-6"
@@ -248,19 +249,15 @@ function MainContentLayout(_props: { connection: SavedConnection }) {
 
 function LastSyncInfo() {
   const t = useTranslations();
-  const {
-    schemaDiscoveryQuery,
-    edgeDiscoveryQuery,
-    refreshSchema,
-    isFetching,
-  } = useSchemaSync();
+  const { edgeDiscoveryQuery, refreshSchema, isFetching, lastSyncFailed } =
+    useSchemaSync();
   const schema = useMaybeActiveSchema();
 
   if (isFetching) {
     return <InfoItemValue>Synchronizing…</InfoItemValue>;
   }
 
-  if (schemaDiscoveryQuery.error || schema?.lastSyncFail) {
+  if (lastSyncFailed) {
     return (
       <InfoItemValue className="inline">
         <span>Synchronization Failed </span>
