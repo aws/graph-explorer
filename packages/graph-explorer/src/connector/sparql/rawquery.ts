@@ -37,7 +37,7 @@ export async function rawQuery(
   }
 
   // Fetch the results
-  const data = (await dbFetch(request.query)) as unknown;
+  const data = await dbFetch(request.query);
   if (isErrorResponse(data)) {
     logger.error(data.detailedMessage);
     throw new Error(data.detailedMessage);

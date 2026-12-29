@@ -16,7 +16,7 @@ export type OCEdge = {
   "~properties": OCProperties;
 };
 
-export type OpenCypherFetch = <TResult = any>(
+export type OpenCypherFetch = <TResult = unknown>(
   queryTemplate: string,
 ) => Promise<TResult>;
 

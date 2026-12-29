@@ -5,7 +5,7 @@ import type { Edge, Vertex, VertexId, VertexType } from "@/core";
 
 import type { AttributeFilter, NeighborCount } from "../useGEFetchTypes";
 
-export type SparqlFetch = <TResult = any>(
+export type SparqlFetch = <TResult = unknown>(
   queryTemplate: string,
 ) => Promise<TResult>;
 

@@ -49,7 +49,7 @@ function createEdgeForTable(
 }
 
 /** Table data type with visibility flag */
-type ToggleEdge = ReturnType<typeof createEdgeForTable> & {
+export type ToggleEdge = ReturnType<typeof createEdgeForTable> & {
   __is_visible: boolean;
 };
 

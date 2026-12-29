@@ -66,7 +66,7 @@ export function deserializeData(data: unknown): unknown {
     } else if (data.__type === "Map" && Array.isArray(data.value)) {
       // Deserialize inner array values to Map entries
       return new Map(
-        data.value.map(([key, value]: [string, any]) => [
+        data.value.map(([key, value]: [string, unknown]) => [
           key,
           deserializeData(value),
         ]),

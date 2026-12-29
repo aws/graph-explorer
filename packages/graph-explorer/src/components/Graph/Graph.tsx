@@ -40,10 +40,7 @@ const EMPTY_SET = new Set<string>();
 
 export type GraphRef = { cytoscape?: CytoscapeType } & GraphLayoutHandle;
 
-export interface GraphProps<
-  TNode extends object = any,
-  TEdge extends object = any,
->
+export interface GraphProps<TNode = unknown, TEdge = unknown>
   extends
     Config,
     Selection,
@@ -63,14 +60,12 @@ export interface GraphProps<
   layout?: LayoutName;
   /** Per-layout Cytoscape option overrides. Layouts run in a worker, so values must be serializable data; a function option throws a `LayoutError`. */
   additionalLayoutsConfig?: LayoutsConfig;
-  onLayoutUpdated?: (cy: CytoscapeType, layout: string) => any;
+  onLayoutUpdated?: (cy: CytoscapeType, layout: string) => void;
   /** How Graph View shows what a graph change added; see `ExpandBehavior`. */
   expandBehavior?: ExpandBehavior;
   //callbacks
-  // TODO: Update callbacks type
-  onGraphClick?: (...args: any) => any;
-  onZoomChanged?: (...args: any) => any;
-  onPanChanged?: (...args: any) => any;
+  onZoomChanged?: (zoom: unknown) => void;
+  onPanChanged?: (pan: unknown) => void;
   //components
   outOfFocusNodesIds?: Set<string>;
   outOfFocusEdgesIds?: Set<string>;

@@ -19,24 +19,29 @@ export type GraphEventCallback = (
   position: Position,
 ) => void;
 
-export type ElementEventCallback<TElement extends object = any> = (
-  event: cytoscape.EventObject,
-  element: TElement,
-  bounds: BoundingRect,
-) => void;
+/**
+ * A handler for a pointer event on a node or an edge. `element` is the Cytoscape data of the element, which is the `data` of the node or edge the graph was given. Cytoscape doesn't type that data, so a handler names the type it expects: the method signature makes `element` bivariant, so a handler that takes a narrower type is still accepted.
+ */
+export type ElementEventCallback<TElement = unknown> = {
+  bivarianceHack(
+    event: cytoscape.EventObject,
+    element: TElement,
+    bounds: BoundingRect,
+  ): void;
+}["bivarianceHack"];
 
-type GroupElementEventCallback<TNode extends object = any> = (
-  event: cytoscape.EventObject,
-  node: TNode,
-  children: TNode[],
-  bounds: BoundingRect,
-) => void;
+/** A handler for a pointer event on a group node, given the group's data and its children's data, typed as in `ElementEventCallback`. */
+type GroupElementEventCallback<TNode = unknown> = {
+  bivarianceHack(
+    event: cytoscape.EventObject,
+    node: TNode,
+    children: TNode[],
+    bounds: BoundingRect,
+  ): void;
+}["bivarianceHack"];
 
 /** The callbacks the canvas calls for pointer events on the graph and its elements. */
-export interface CanvasEventHandlers<
-  TNode extends object = any,
-  TEdge extends object = any,
-> {
+export interface CanvasEventHandlers<TNode = unknown, TEdge = unknown> {
   // Graph events
   onGraphClick?: GraphEventCallback;
   onGraphRightClick?: GraphEventCallback;

@@ -370,9 +370,9 @@ test("Remove prefix from restored entries", async () => {
 
 /** Fake database using a map as the data source. */
 function createFakeLocalDb(
-  initialState?: Iterable<readonly [string, any]> | null,
+  initialState?: Iterable<readonly [string, unknown]> | null,
 ): LocalDb {
-  const map = new Map<string, any>(initialState);
+  const map = new Map<string, unknown>(initialState);
 
   return {
     // oxlint-disable-next-line @typescript-eslint/require-await -- the fake must return Promises to match the LocalDb interface

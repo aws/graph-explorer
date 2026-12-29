@@ -7,7 +7,7 @@ export class DatabaseTimeoutError extends NetworkError {
   constructor(
     message: string,
     statusCode: number,
-    data: any,
+    data: unknown,
     databaseCode: string,
   ) {
     super(message, statusCode, data);

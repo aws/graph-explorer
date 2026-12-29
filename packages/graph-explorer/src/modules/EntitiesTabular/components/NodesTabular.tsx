@@ -28,7 +28,7 @@ import {
 import { useDeepMemo, useTranslations } from "@/hooks";
 import { useGraphSelection } from "@/modules/GraphViewer/useGraphSelection";
 
-type ToggleVertex = DisplayVertex & {
+export type ToggleVertex = DisplayVertex & {
   __is_visible: boolean;
   neighborCounts: number;
 };

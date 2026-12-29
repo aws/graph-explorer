@@ -137,7 +137,7 @@ export type GAnyValue =
   | GType
   | null;
 
-export type GremlinFetch = <TResult = any>(
+export type GremlinFetch = <TResult = unknown>(
   queryTemplate: string,
 ) => Promise<TResult>;
 
