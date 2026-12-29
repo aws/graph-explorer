@@ -67,4 +67,4 @@ packageExtensions:
   use-deep-compare-effect: *typesReactPeer
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
-  vite-plus: 1.11.1
+  vite-plus: 1.12.0
