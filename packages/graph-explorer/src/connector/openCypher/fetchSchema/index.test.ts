@@ -8,6 +8,7 @@ import { createEdgeType, createVertexType } from "@/core";
 import { normalize } from "@/utils/testing";
 
 import fetchSchema from ".";
+import verticesSchemaTemplate from "./verticesSchemaTemplate";
 
 describe("OpenCypher > fetchSchema", () => {
   it("Should return a schema", async () => {
@@ -109,6 +110,40 @@ describe("OpenCypher > fetchSchema", () => {
     };
 
     expect(schema).toStrictEqual(expected);
+  });
+
+  it("Should count and sample every label of multi-label vertices", async () => {
+    const openCypherFetchFn = vi
+      .fn()
+      .mockResolvedValueOnce({
+        results: [
+          { label: ["A"], count: 5 },
+          { label: ["A", "B"], count: 3 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        results: [{ object: { "~labels": ["A", "B"], "~properties": {} } }],
+      })
+      .mockResolvedValueOnce({ results: [] });
+
+    const schema = await fetchSchema(
+      openCypherFetchFn,
+      new ClientLoggerConnector(),
+    );
+
+    expect(schema).toStrictEqual({
+      totalVertices: 8,
+      vertices: [
+        { type: "A", attributes: [], total: 8 },
+        { type: "B", attributes: [], total: 3 },
+      ],
+      totalEdges: 0,
+      edges: [],
+    });
+    expect(openCypherFetchFn).toHaveBeenNthCalledWith(
+      2,
+      verticesSchemaTemplate({ types: ["A", "B"] }),
+    );
   });
 
   it("Should handle vertex with empty string label in response object", async () => {

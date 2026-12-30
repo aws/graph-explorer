@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { ClientLoggerConnector } from "@/connector/LoggerConnector";
 import { globalMockFetch } from "@/connector/testUtils/globalMockFetch";
@@ -135,6 +135,37 @@ describe("Gremlin > fetchSchema", () => {
           ],
         },
       ],
+    });
+  });
+
+  it("Should count every label of multi-label vertices", async () => {
+    const mapResponse = (map: Record<string, unknown>) => ({
+      result: {
+        data: { "@value": [{ "@value": Object.entries(map).flat() }] },
+      },
+    });
+    const sample = { "@value": { id: "1", label: "A::B" } };
+    const gremlinFetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(
+        mapResponse({ A: { "@value": 5 }, "A::B": { "@value": 3 } }),
+      )
+      .mockResolvedValueOnce(mapResponse({ A: sample }))
+      .mockResolvedValueOnce(mapResponse({}));
+
+    const schema = await fetchSchema(
+      gremlinFetchFn,
+      new ClientLoggerConnector(),
+    );
+
+    expect(schema).toStrictEqual({
+      totalVertices: 8,
+      vertices: [
+        { type: "A", attributes: [], total: 8 },
+        { type: "B", attributes: [], total: 3 },
+      ],
+      totalEdges: 0,
+      edges: [],
     });
   });
 });
