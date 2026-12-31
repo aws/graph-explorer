@@ -8,7 +8,9 @@ import { edgesAtom, getAppStore, nodesAtom } from "@/core";
 import {
   createRandomEntities,
   createRandomGraphViewLayout,
+  createRandomVertex,
   DbState,
+  FakeExplorer,
 } from "@/utils/testing";
 import { renderHookWithState } from "@/utils/testing/renderHookWithJotai";
 
@@ -16,6 +18,7 @@ import type { GraphSessionStorageModel } from "./storage";
 
 import { graphViewLayoutAlgorithmAtom } from "./graphViewLayoutAlgorithm";
 import { activeGraphSessionAtom } from "./storage";
+import { useAvailablePreviousSession } from "./useAvailablePreviousSession";
 import { useRestoreGraphSession } from "./useRestoreGraphSession";
 
 function fetchResultWith(
@@ -65,6 +68,42 @@ describe("useRestoreGraphSession", () => {
     expect(store.get(activeGraphSessionAtom)?.layout).toBe("CONCENTRIC");
   });
 
+  it("stops offering a session when all its entities are gone", async () => {
+    const session: GraphSessionStorageModel = {
+      vertices: new Set([createRandomVertex().id]),
+      edges: new Set(),
+      layout: "CONCENTRIC",
+    };
+    const { result } = renderHookWithState(
+      () => ({
+        restore: useRestoreGraphSession(),
+        previous: useAvailablePreviousSession(),
+      }),
+      new DbState(new FakeExplorer()),
+    );
+    const store = getAppStore();
+    act(() => {
+      store.set(activeGraphSessionAtom, session);
+    });
+    expect(result.current.previous).toStrictEqual(session);
+
+    await act(async () => {
+      const restored = await result.current.restore.mutateAsync(session);
+      expect(restored.counts.notFound).toStrictEqual({
+        vertices: 1,
+        edges: 0,
+        total: 1,
+      });
+    });
+
+    expect(result.current.previous).toBeNull();
+    expect(store.get(activeGraphSessionAtom)).toStrictEqual({
+      vertices: new Set(),
+      edges: new Set(),
+      layout: "CONCENTRIC",
+    });
+  });
+
   it("keeps the current layout when the session has none", async () => {
     vi.spyOn(Connector, "fetchEntityDetails").mockResolvedValue(
       fetchResultWith({ vertices: [], edges: [] }),
@@ -95,7 +134,7 @@ describe("useRestoreGraphSession", () => {
     expect(store.get(graphViewLayoutAlgorithmAtom)).toBe("DAGRE_LR");
   });
 
-  it("leaves the layout unchanged when the restore fetch fails", async () => {
+  it("keeps the layout and saved session when the restore fetch fails", async () => {
     const dbState = new DbState().withGraphViewLayout({
       ...createRandomGraphViewLayout(),
       layoutAlgorithm: "DAGRE_LR",
@@ -111,10 +150,14 @@ describe("useRestoreGraphSession", () => {
     );
 
     const session: GraphSessionStorageModel = {
-      vertices: new Set(),
+      vertices: new Set([createRandomVertex().id]),
       edges: new Set(),
       layout: "CONCENTRIC",
     };
+
+    act(() => {
+      store.set(activeGraphSessionAtom, session);
+    });
 
     await act(async () => {
       await expect(result.current.mutateAsync(session)).rejects.toThrow(
@@ -122,6 +165,7 @@ describe("useRestoreGraphSession", () => {
       );
     });
 
+    expect(store.get(activeGraphSessionAtom)).toStrictEqual(session);
     expect(store.get(graphViewLayoutAlgorithmAtom)).toBe("DAGRE_LR");
   });
 });
